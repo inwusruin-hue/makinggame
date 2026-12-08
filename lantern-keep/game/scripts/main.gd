@@ -590,10 +590,14 @@ func use_item(idx: int) -> void:
 
 const SAVE_PATH := "user://lantern_save.cfg"
 
-func save_game() -> void:
+var last_save_ms := 0
+var saved_flash := 0.0
+
+func save_game(silent := false) -> void:
+	last_save_ms = Time.get_ticks_msec()
 	var c := ConfigFile.new()
 	c.set_value("s", "job", job)
-	c.set_value("s", "wave", wave)
+	c.set_value("s", "wave", wave - (1 if phase == "night" and wave > 0 else 0))
 	c.set_value("s", "level", level)
 	c.set_value("s", "xp", xp)
 	c.set_value("s", "gold", gold)
@@ -611,7 +615,8 @@ func save_game() -> void:
 	c.set_value("s", "weapon", weapon_lv)
 	c.set_value("s", "stats", stats)
 	c.save(SAVE_PATH)
-	Fx.popup_text(self, player_pos + Vector2(0, -80), "Saved (wave %d)" % wave, Color(0.6, 1.0, 0.8))
+	if silent: saved_flash = 1.5
+	else: Fx.popup_text(self, player_pos + Vector2(0, -80), "Saved (wave %d)" % wave, Color(0.6, 1.0, 0.8))
 
 func load_game() -> void:
 	var c := ConfigFile.new()
@@ -713,6 +718,8 @@ func _process(delta: float) -> void:
 		attack()
 	for ci in cds.size(): cds[ci] = maxf(0.0, cds[ci] - delta)
 	Fx.skill_t = maxf(0.0, Fx.skill_t - delta)
+	saved_flash = maxf(0.0, saved_flash - delta)
+	if Time.get_ticks_msec() - last_save_ms > 10000 and wave > 0: save_game(true)
 	hurt_t = maxf(0.0, hurt_t - delta)
 	for cf in coin_fx.duplicate():
 		cf.t += delta
@@ -2274,3 +2281,5 @@ func _draw_hud() -> void:
 	hudc.draw_rect(Rect2(20, 176, 204, 18), Color(0.85, 0.7, 0.3), false, 2.0)
 	for vi in 9:
 		hudc.draw_rect(Rect2(vi * 16, vi * 9, 1280 - vi * 32, 720 - vi * 18), Color(0, 0, 0, 0.05), false, 16.0)
+	if saved_flash > 0.0:
+		hudc.draw_string(font, Vector2(20, 232), "Autosaved", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.6, 1.0, 0.8, minf(1.0, saved_flash)))
