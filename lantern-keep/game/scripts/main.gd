@@ -257,6 +257,10 @@ var slashes: Array = []
 var ghosts: Array = []
 var lightning: Array = []
 var boss_ref = null
+var gear := {}
+const GEAR_SLOTS := ["Helm", "Armor", "Ring", "Boots"]
+const GEAR_EPIC := ["Dragon", "Phoenix", "Abyss", "Titan"]
+const GEAR_RARE := ["Silver", "Azure", "Crimson", "Jade"]
 var select_box: Control
 var pause_box: Control
 var card_box: Control
@@ -791,6 +795,7 @@ func save_game(silent := false, snapshot_name := "") -> void:
 	c.set_value("s", "sub_job", sub_job)
 	c.set_value("s", "atk", atk_bonus)
 	c.set_value("s", "mag", mag_bonus)
+	c.set_value("s", "gear", gear)
 	c.set_value("s", "castle_mult", castle_mult)
 	c.set_value("s", "speed_mult", speed_mult)
 	c.set_value("s", "cd_mult", cd_mult)
@@ -844,6 +849,7 @@ func load_game(path: String) -> void:
 	sub_job = str(c.get_value("s", "sub_job", ""))
 	atk_bonus = int(c.get_value("s", "atk", 0))
 	mag_bonus = int(c.get_value("s", "mag", 0))
+	gear = Dictionary(c.get_value("s", "gear", {}))
 	castle_mult = float(c.get_value("s", "castle_mult", 1.0))
 	speed_mult = float(c.get_value("s", "speed_mult", 1.0))
 	cd_mult = float(c.get_value("s", "cd_mult", 1.0))
@@ -1077,6 +1083,7 @@ func on_enemy_died(e) -> void:
 		sfx("boom", 6.0, 0.7)
 		lantern_hp = mini(lantern_max, lantern_hp + int(lantern_max * 0.2))
 		Fx.popup_text(self, e.position, "BOSS DOWN!", Color(1.0, 0.85, 0.3))
+		if randf() < 0.03: drop_gear(true, e.position)
 		var kinds2 := ["heal", "atk", "mag"]
 		for bi in 3:
 			apply_drop(kinds2[bi], e.position + Vector2(randf_range(-60, 60), randf_range(-40, 40)))
@@ -1084,6 +1091,34 @@ func on_enemy_died(e) -> void:
 	if randf() < drop_rate:
 		var kinds := ["heal", "atk", "mag"]
 		apply_drop(kinds[randi() % 3], e.position)
+
+func gear_score(g: Dictionary) -> int:
+	return int(g.atk) + int(g.mag)
+
+func drop_gear(epic: bool, pos: Vector2) -> void:
+	# rare every 3rd wave, epic from bosses (3%): auto-equipped if better than the current piece in that slot
+	var slot: String = GEAR_SLOTS[randi() % GEAR_SLOTS.size()]
+	var tier_pow := 1.0 + 0.15 * wave
+	var base: int = (24 if epic else 6) * 1
+	var a := int(base * tier_pow * randf_range(0.8, 1.2))
+	var m := int(base * tier_pow * randf_range(0.8, 1.2))
+	var nm: String = "%s %s" % [(GEAR_EPIC if epic else GEAR_RARE)[randi() % 4], slot]
+	var g := {"name": nm, "atk": a, "mag": m, "epic": epic}
+	var col := Color(0.8, 0.4, 1.0) if epic else Color(0.4, 0.7, 1.0)
+	var old: Dictionary = gear.get(slot, {})
+	if old.is_empty() or gear_score(g) > gear_score(old):
+		if not old.is_empty():
+			atk_bonus -= int(old.atk)
+			mag_bonus -= int(old.mag)
+		gear[slot] = g
+		atk_bonus += a
+		mag_bonus += m
+		Fx.popup_text(self, pos, "%s %s equipped! ATK+%d MAG+%d" % ["EPIC" if epic else "RARE", nm, a, m], col)
+		cam_punch = maxf(cam_punch, 0.05 if epic else 0.02)
+		add_ring(pos, col, 120.0 if epic else 70.0, 0.5)
+		sfx("rise", 0.0, 1.3 if epic else 1.0)
+	else:
+		Fx.popup_text(self, pos, "%s %s (weaker, kept current)" % ["EPIC" if epic else "RARE", nm], Color(0.7, 0.7, 0.8))
 
 func apply_drop(kind: String, pos: Vector2) -> void:
 	sfx("note", -6.0, 1.5)
@@ -1158,7 +1193,8 @@ func start_night() -> void:
 	lantern_hp += lantern_max - old_max
 	to_spawn = int(5.0 * pow(1.8, wave - 1))
 	spawn_cd = 0.0
-	if wave % 5 == 0: spawn_boss()
+	if wave % 10 == 0: spawn_boss()
+	if wave % 3 == 0: drop_gear(false, lantern_pos + Vector2(0, 70))
 
 func pick_kind() -> String:
 	var kinds := ["slime"]

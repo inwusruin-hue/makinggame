@@ -136,9 +136,9 @@ func _init() -> void:
 	if not m.paused: fails += 1; print("FAIL pause")
 	m.toggle_pause()
 	if m.paused: fails += 1; print("FAIL unpause")
-	m.wave = 4
+	m.wave = 9
 	m.start_night()
-	if m.boss_ref == null or m.wave != 5: fails += 1; print("FAIL boss spawn")
+	if m.boss_ref == null or m.wave != 10: fails += 1; print("FAIL boss spawn")
 	m.level = 1
 	m.xp = 0
 	m.gain_xp(m.xp_need())
