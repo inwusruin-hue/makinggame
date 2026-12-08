@@ -3948,24 +3948,18 @@ func draw_weapon(a: float) -> void:
 		"ranger":
 			pass
 		"cleric":
-			var lb := base + Vector2(sgn * 4, 6)
-			draw_circle(lb, 11, Color(0.1, 0.07, 0.04))
-			draw_circle(lb, 9, Color(0.6, 0.38, 0.16))
-			draw_circle(lb, 4, Color(0.2, 0.12, 0.06))
-			draw_line(lb, lb + Vector2(sgn * 18, -22), Color(0.4, 0.26, 0.12), 4)
 			if swing > 0.0:
+				var lb := base + Vector2(sgn * 4, 6)
 				for ni in 3:
 					var npos := lb + Vector2(sgn * (16 + ni * 14), -14 - ni * 10 - (1.0 - swing / swing_len) * 12.0)
 					draw_circle(npos, 4, Color(1.0, 0.95, 0.5, 0.9))
 					draw_line(npos + Vector2(4, 0), npos + Vector2(4, -12), Color(1.0, 0.95, 0.5, 0.9), 2)
 		"wizard":
-			var top := base + Vector2(sgn * 4, -30)
-			draw_line(base + Vector2(0, 14), top, Color(0.1, 0.06, 0.03), 7)
-			draw_line(base + Vector2(0, 14), top, Color(0.5, 0.35, 0.2), 4)
-			var pul := 1.0 + 0.2 * sin(Time.get_ticks_msec() * 0.015)
-			draw_circle(top, 14 * pul, Color(ec.r, ec.g, ec.b, 0.3))
-			draw_circle(top, 8 * pul, ec)
-			draw_circle(top, 4, Color(1.0, 0.95, 0.6))
+			if swing > 0.0:
+				var top := base + Vector2(sgn * 4, -30)
+				var pul := 1.0 + 0.3 * sin(Time.get_ticks_msec() * 0.03)
+				draw_circle(top, 16 * pul, Color(ec.r, ec.g, ec.b, 0.35))
+				draw_circle(top, 7 * pul, Color(1.0, 0.95, 0.6, 0.8))
 
 var keep_badge: Label
 var atk_anim := 0.0
