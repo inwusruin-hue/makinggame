@@ -3945,8 +3945,7 @@ func draw_weapon(a: float) -> void:
 				draw_arc(player_pos, 66 * reach_mult(), facing.angle() - sw, ang, 24, Color(0.8, 0.92, 1.0, 0.85), 2.5)
 				draw_sword(hilt, tip, blade)
 			else:
-				var gp0 := base + Vector2(0, 10)
-				draw_sword(gp0, base + Vector2(sgn * 5, -46), blade)
+				pass
 		"ranger":
 			pass
 		"cleric":

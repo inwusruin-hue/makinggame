@@ -103,6 +103,7 @@ static func ai_hero(ci: CanvasItem, p: Vector2, fx: float, style: String, pose: 
 	var sc := (0.75 + 0.02 * hero_tier)
 	var name := "ai_" + style
 	if face_vy < -0.45 and tex(name + "_back") != null: name += "_back"
+	elif face_vy > 0.5 and tex(name + "_front") != null: name += "_front"
 	# glow behind the sprite for rare / epic gear
 	if rares + epics > 0:
 		var gcol := Color(0.55, 0.8, 1.0, (0.22 + 0.12 * pulse) * a) if epics == 0 else Color(0.85, 0.55, 1.0, (0.30 + 0.15 * pulse) * a)

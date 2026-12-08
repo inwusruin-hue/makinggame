@@ -9,13 +9,17 @@ OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'game', 'ar
 
 # name -> (file, target height px in the png (drawn at ~half), mirror)
 JOBS = {
-    'monk': ('monk_cute.png', 124, False), 'knight': ('geomho_cute.png', 124, False),
+    'monk': ('monk_cute.png', 124, False), 'knight': ('knight_side.jpg', 124, False),
     'ranger': ('ranger_cute.jpg', 124, False), 'cleric': ('cleric_cute.jpg', 124, False), 'wizard': ('wizard_cute.jpg', 130, False),
     'monk_back': ('monk_back.jpg', 124, False), 'knight_back': ('knight_back.jpg', 124, False),
     'ranger_back': ('ranger_back.jpg', 124, False), 'cleric_back': ('cleric_back.jpg', 124, False), 'wizard_back': ('wizard_back.jpg', 130, False),
+    'monk_front': ('monk_front.jpg', 124, False), 'knight_front': ('knight_front.jpg', 124, False),
+    'ranger_front': ('ranger_front.jpg', 124, False), 'cleric_front': ('cleric_front.jpg', 124, False), 'wizard_front': ('wizard_front.jpg', 130, False),
     'slime': ('m_slime.jpg', 110, True), 'bat': ('m_bat.jpg', 120, True), 'spider': ('m_spider.jpg', 104, True),
     'archer': ('m_archer.jpg', 150, True), 'ogre': ('m_ogre.jpg', 210, True), 'boss': ('m_boss.jpg', 400, True),
 }
+
+CENTER = {'knight': 0.30}
 
 def cut(im, THR=34):
     im = im.convert('RGB')
@@ -46,9 +50,15 @@ def main():
         if mir: im = im.transpose(Image.FLIP_LEFT_RIGHT)
         s = th / im.height
         im = im.resize((max(1, round(im.width * s)), th), Image.LANCZOS)
-        W = im.width + 8
-        c = Image.new('RGBA', (W, th + 4), (0, 0, 0, 0))
-        c.alpha_composite(im, (4, 0))
+        cxf = CENTER.get(name)
+        if cxf:  # keep the body on the sprite's centre line even when a weapon sticks out sideways
+            cx = int(im.width * cxf)
+            half = max(cx, im.width - cx) + 4
+            c = Image.new('RGBA', (half * 2, th + 4), (0, 0, 0, 0))
+            c.alpha_composite(im, (half - cx, 0))
+        else:
+            c = Image.new('RGBA', (im.width + 8, th + 4), (0, 0, 0, 0))
+            c.alpha_composite(im, (4, 0))
         c.save(os.path.join(OUT, 'ai_%s.png' % name))
         print(name, c.size)
 
