@@ -504,6 +504,15 @@ func _ready() -> void:
 	st.add_theme_font_size_override("font_size", 42)
 	st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	svb.add_child(st)
+	var slatest := slot_list()
+	if not slatest.is_empty():
+		var cbtn := Button.new()
+		var ls: Dictionary = slatest[0]
+		cbtn.text = "CONTINUE   %s  Lv %d  Wave %d" % [JOBS[ls.job].name if JOBS.has(ls.job) else ls.job, ls.level, ls.wave]
+		cbtn.add_theme_font_size_override("font_size", 28)
+		cbtn.modulate = Color(1.0, 0.9, 0.4)
+		cbtn.pressed.connect(load_game.bind(str(ls.path)))
+		svb.add_child(cbtn)
 	var srow := HBoxContainer.new()
 	srow.add_theme_constant_override("separation", 14)
 	svb.add_child(srow)
@@ -933,6 +942,10 @@ func slot_list() -> Array:
 		var c := ConfigFile.new()
 		if c.load("%s/%s" % [SAVE_DIR, fn]) != OK: continue
 		out.append({"path": "%s/%s" % [SAVE_DIR, fn], "name": str(c.get_value("meta", "name", fn)), "job": str(c.get_value("s", "job", "monk")), "wave": int(c.get_value("s", "wave", 0)), "level": int(c.get_value("s", "level", 1)), "time": str(c.get_value("meta", "time", "")), "unix": int(c.get_value("meta", "unix", 0))})
+	# legacy single-slot save from earlier versions
+	var lc := ConfigFile.new()
+	if lc.load("user://lantern_save.cfg") == OK:
+		out.append({"path": "user://lantern_save.cfg", "name": "Old save", "job": str(lc.get_value("s", "job", "monk")), "wave": int(lc.get_value("s", "wave", 0)), "level": int(lc.get_value("s", "level", 1)), "time": "earlier version", "unix": 0})
 	out.sort_custom(func(x, y): return x.unix > y.unix)
 	return out
 
