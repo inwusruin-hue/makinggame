@@ -2026,9 +2026,12 @@ func _process(delta: float) -> void:
 	else:
 		spawn_cd -= delta
 		if to_spawn > 0 and spawn_cd <= 0.0 and enemies.size() < 120:
-			spawn_cd = clampf(40.0 / maxf(to_spawn, 1.0), 0.04, 0.7) * (0.7 if wave <= 3 else 1.0)
-			to_spawn -= 1
-			spawn_enemy()
+			var grp := mini(to_spawn, 1 + (1 if wave >= 2 else 0) + (1 if to_spawn >= 20 else 0))
+			spawn_cd = clampf(16.0 * grp / maxf(to_spawn, 1.0), 0.05, 0.45)
+			var gang := randf() * TAU
+			for gi in grp:
+				to_spawn -= 1
+				spawn_enemy(gang + randf_range(-0.12, 0.12))
 		if to_spawn == 0 and enemies.is_empty():
 			phase = "day"; timer = DAY_TIME
 			var bonus := 10 * wave
@@ -2512,10 +2515,10 @@ func spawn_boss() -> void:
 	Fx.popup_text(self, Vector2(1280, 260), "BOSS APPEARS!", Color(1.0, 0.3, 0.3))
 	sfx("boom", 4.0, 0.6)
 
-func spawn_enemy() -> void:
+func spawn_enemy(ang := -99.0) -> void:
 	var e := Enemy.new()
-	var ang := randf() * TAU
-	e.position = lantern_pos + Vector2.from_angle(ang) * 1050.0
+	if ang < -50.0: ang = randf() * TAU
+	e.position = lantern_pos + Vector2.from_angle(ang) * randf_range(780.0, 1000.0)
 	e.position = e.position.clamp(Vector2(90, 100), WORLD - Vector2(90, 90))
 	e.target = lantern_pos
 	e.setup(pick_kind(), wave)
