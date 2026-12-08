@@ -380,6 +380,14 @@ func _ready() -> void:
 	pb.focus_mode = Control.FOCUS_NONE
 	pb.pressed.connect(toggle_pause)
 	cl.add_child(pb)
+	card_mode_btn = Button.new()
+	card_mode_btn.text = "Reward: Ask me"
+	card_mode_btn.position = Vector2(1090, 158)
+	card_mode_btn.custom_minimum_size = Vector2(180, 30)
+	card_mode_btn.size = Vector2(180, 30)
+	card_mode_btn.focus_mode = Control.FOCUS_NONE
+	card_mode_btn.pressed.connect(cycle_card_mode)
+	cl.add_child(card_mode_btn)
 	speed_label = Label.new()
 	speed_label.text = "SPEED"
 	speed_label.position = Vector2(892, 14)
@@ -1936,6 +1944,13 @@ func wizard_r() -> void:
 	sfx("hit", 0.0, 1.5)
 	shake = maxf(shake, 10.0)
 
+var card_mode := 0
+var card_mode_btn: Button
+
+func cycle_card_mode() -> void:
+	card_mode = (card_mode + 1) % 4
+	if card_mode_btn != null: card_mode_btn.text = "Reward: " + ["Ask me", "Auto #1", "Auto #2", "Auto random"][card_mode]
+
 func show_cards() -> void:
 	choosing = true
 	for ch in card_row.get_children(): ch.queue_free()
@@ -1950,6 +1965,12 @@ func show_cards() -> void:
 		if cur_cards.size() >= 3: break
 		var val := randi_range(c.lo, c.hi) if c.hi > 0 else 0
 		cur_cards.append({"id": c.id, "val": val, "name": c.name, "text": (c.desc % val) if c.hi > 0 else c.desc})
+	if card_mode > 0 and cur_cards.size() > 0:
+		var ai: int = randi() % cur_cards.size() if card_mode == 3 else mini(card_mode - 1, cur_cards.size() - 1)
+		var pk: Dictionary = cur_cards[ai]
+		Fx.popup_text(self, player_pos + Vector2(0, -70), "%s: %s" % [pk.name, pk.text], Color(0.7, 0.9, 1.0))
+		apply_card(pk.id, pk.val)
+		return
 	for i in cur_cards.size():
 		var cc: Dictionary = cur_cards[i]
 		var b := Button.new()
