@@ -410,16 +410,18 @@ const AUTOATK_BTN := Vector2(1130, 385)
 var atk_auto := true
 var keep_pv: HBoxContainer
 
+func keep_can() -> bool:
+	return tier_ready() or gold >= enh_cost()
+
+func open_keep() -> void:
+	if not chosen or over or paused or choosing: return
+	ask_keep()
+
 func ask_keep() -> void:
 	keep_open = true
 	choosing = true
 	keep_box.visible = true
-	keep_mode = keep_wants()
-	if keep_mode == "":
-		keep_open = false
-		keep_box.visible = false
-		choosing = false
-		return
+	keep_mode = "tier" if tier_ready() else "enh"
 	keep_max_btn.visible = keep_mode == "enh"
 	for ch in keep_pv.get_children(): ch.queue_free()
 	make_keep_preview(keep_stage, keep_pv, keep_tot)
@@ -442,7 +444,7 @@ func keep_answer(yes: bool) -> void:
 	if yes:
 		if keep_mode == "tier": buy_keep()
 		else: buy_enh()
-		if keep_wants() != "": ask_keep()
+		if keep_can(): ask_keep()
 	else:
 		keep_decline_wave = wave
 
@@ -763,6 +765,15 @@ func _ready() -> void:
 	eqb.focus_mode = Control.FOCUS_NONE
 	eqb.pressed.connect(toggle_equip)
 	cl.add_child(eqb)
+	var kbtn := Button.new()
+	kbtn.text = "★ Castle Upgrade"
+	kbtn.position = Vector2(20, 272)
+	kbtn.custom_minimum_size = Vector2(160, 30)
+	kbtn.size = Vector2(160, 30)
+	kbtn.focus_mode = Control.FOCUS_NONE
+	kbtn.add_theme_color_override("font_color", Color(1.0, 0.88, 0.4))
+	kbtn.pressed.connect(open_keep)
+	cl.add_child(kbtn)
 	keep_box = Control.new()
 	keep_box.set_anchors_preset(Control.PRESET_FULL_RECT)
 	var kbg := ColorRect.new()
@@ -807,7 +818,7 @@ func _ready() -> void:
 	keep_max_btn.pressed.connect(keep_max)
 	kh.add_child(keep_max_btn)
 	var kno := Button.new()
-	kno.text = "Later"
+	kno.text = "Close"
 	kno.custom_minimum_size = Vector2(200, 44)
 	kno.focus_mode = Control.FOCUS_NONE
 	kno.pressed.connect(keep_answer.bind(false))
@@ -1822,8 +1833,7 @@ func _process(delta: float) -> void:
 	if pending_cards > 0 and not choosing:
 		pending_cards -= 1
 		show_cards()
-	elif not choosing and keep_wants() != "" and wave > keep_decline_wave and chosen and not over and not paused:
-		ask_keep()
+	
 	meteor_flash = maxf(0.0, meteor_flash - delta)
 	kick_t = maxf(0.0, kick_t - delta)
 	punch_t = maxf(0.0, punch_t - delta)
@@ -3783,6 +3793,9 @@ func draw_weapon(a: float) -> void:
 
 func _draw_hud() -> void:
 	var font := ThemeDB.fallback_font
+	if chosen and not over and keep_can():
+		hudc.draw_circle(Vector2(176, 272), 9.0, Color(1.0, 0.3, 0.3))
+		hudc.draw_string(font, Vector2(172, 277), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE)
 	if keep_report_t > 0.0 and keep_report.size() > 0:
 		keep_report_t -= get_process_delta_time()
 		var ra := clampf(keep_report_t, 0.0, 1.0)
