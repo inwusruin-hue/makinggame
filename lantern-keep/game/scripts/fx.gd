@@ -9,6 +9,9 @@ static var hero_elem := "earth"
 static var necklace := false
 static var force_elem := ""
 static var halt := false
+static var crit_chance := 0.05
+static var last_crit := false
+static var face_vy := 0.0
 static var player_pos := Vector2.ZERO
 static var player_visible := false
 const ELEMS := ["fire", "water", "wind", "earth"]
@@ -72,7 +75,9 @@ static func hitstop(tree: SceneTree, seconds: float) -> void:
 static func damage_number(parent: Node, pos: Vector2, amount: int, crit := false) -> void:
 	var l := Label.new()
 	amount = int(amount * last_mult)
-	l.text = str(amount)
+	crit = crit or last_crit
+	if last_crit: amount = amount
+	l.text = str(amount) + ("!" if last_crit else "")
 	l.position = pos + Vector2(-10, -30)
 	l.z_index = 100
 	l.add_theme_font_size_override("font_size", 34 if crit else 22)
@@ -321,8 +326,17 @@ static func draw_hero(ci: CanvasItem, p: Vector2, fx: float, style: String, flas
 	_box(ci, Rect2(-7, -28, 14, 15), skin, a)
 	_box(ci, Rect2(-8, -30, 16, 6), hair, a)
 	var ink := Color(0.05, 0.04, 0.07, a)
-	ci.draw_rect(Rect2(-1, -22, 2, 3), ink)
-	ci.draw_rect(Rect2(4, -22, 2, 3), ink)
+	var vy := face_vy
+	if vy < -0.8:
+		_box(ci, Rect2(-7, -28, 14, 15), hair, a)
+	elif vy > 0.8:
+		ci.draw_rect(Rect2(-4, -21, 2, 3), ink)
+		ci.draw_rect(Rect2(2, -21, 2, 3), ink)
+	else:
+		var ey := -22.0 + 4.0 * vy
+		var eh := 3.0 if vy > -0.35 else 2.0
+		ci.draw_rect(Rect2(-1 + 3.0 * absf(vy), ey, 2, eh), ink)
+		ci.draw_rect(Rect2(4 - 1.0 * absf(vy), ey, 2, eh), ink)
 	var tr := trim
 	tr.a = a
 	var rb := robe

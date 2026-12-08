@@ -75,6 +75,8 @@ func take_hit(dmg: int, dir: Vector2, force: float) -> void:
 	if kind == "boss" and dmg >= 900: dmg = int(max_hp * 0.15)
 	else:
 		var m := Fx.dmg_mult * Fx.elem_mult(element) * (Fx.skill_boost if Fx.skill_t > 0.0 else 1.0)
+		Fx.last_crit = randf() < Fx.crit_chance
+		if Fx.last_crit: m *= 2.0
 		Fx.last_mult = m
 		dmg = maxi(1, int(dmg * m) - cur_ac())
 	hp -= dmg

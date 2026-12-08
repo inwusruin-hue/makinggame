@@ -508,6 +508,7 @@ func start_job(j: String) -> void:
 	job = j
 	chosen = true
 	Fx.hero_elem = ELEM[j]
+	Fx.crit_chance = 0.30 if j == "ranger" else 0.05
 	Fx.necklace = false
 	Fx.dmg_mult = 1.0
 	Fx.skill_t = 0.0
@@ -1165,7 +1166,11 @@ func ranger_q() -> void:
 	if tgt == null: return
 	cds[0] = 6.0 * cd_mult
 	beams.append({"a": player_pos, "b": tgt.position, "t": 0.0, "life": 0.4})
-	hit_enemy(tgt, 150 + atk_bonus * 3, (tgt.position - player_pos).normalized(), 500.0, Color(1.0, 1.0, 1.0))
+	var adm := maxi(150 + atk_bonus * 3, int(tgt.max_hp * 0.6))
+	if tgt.kind == "boss": adm = int(tgt.max_hp * 0.15)
+	hit_enemy(tgt, adm, (tgt.position - player_pos).normalized(), 500.0, Color(1.0, 1.0, 1.0))
+	player_hp = mini(player_hp, maxi(1, int(player_max * 0.3)))
+	calm_t = 0.0
 	sfx("assassin", 5.0)
 	for gi in 5: ghosts.append({"pos": player_pos.lerp(tgt.position, gi / 5.0), "t": 0.0, "life": 0.4})
 	Fx.popup_text(self, tgt.position, "ASSASSINATE!", Color(0.8, 0.4, 1.0))
@@ -1556,11 +1561,13 @@ func _draw() -> void:
 				draw_colored_polygon(PackedVector2Array([ip + Vector2(0, -11), ip + Vector2(8, 0), ip + Vector2(0, 11), ip + Vector2(-8, 0)]), Color(0.4, 0.75, 1.0))
 				draw_circle(ip + Vector2(-2, -3), 2, Color.WHITE)
 	# cleric in the castle (plays music to attack)
+	Fx.face_vy = 0.0
 	var cp := cleric_pos()
 	if job != "cleric":
 		Fx.draw_hero(self, cp, -1.0, "cleric")
 		draw_circle(cp + Vector2(-8, 2), 8, Color(0.55, 0.35, 0.15))
 		draw_line(cp + Vector2(-8, 2), cp + Vector2(-22, -12), Color(0.45, 0.3, 0.12), 3)
+	Fx.face_vy = facing.y
 	for n in notes:
 		var np: Vector2 = n.pos
 		draw_circle(np, 7, Color(0.5, 0.9, 1.0))

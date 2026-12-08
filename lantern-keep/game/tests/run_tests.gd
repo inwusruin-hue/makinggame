@@ -2,6 +2,7 @@ extends SceneTree
 
 func _init() -> void:
 	Fx.force_elem = "fire"
+	Fx.crit_chance = 0.0
 	var m = load("res://scripts/main.gd").new()
 	root.add_child(m)
 	m._ready()
