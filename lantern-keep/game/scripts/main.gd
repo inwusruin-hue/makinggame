@@ -67,6 +67,155 @@ const WEAPONS := {
 const SHOP_ITEMS := {"potion": ["Potion (castle +25%, you +50%)", 80], "bomb": ["Bomb (hits all)", 150], "haste": ["Haste (8s fast attacks)", 120]}
 const NECKLACE_COST := 1000
 var weapon_lv := 0
+var cur_theme := 0
+const THEMES := [
+	{"name": "Stone Keep", "tile": Color(0.20, 0.19, 0.185), "plaza": Color(0.28, 0.29, 0.34), "wall": Color(0.26, 0.17, 0.14), "moss": Color(0.2, 0.45, 0.2), "part": Color(1.0, 0.65, 0.25), "down": false},
+	{"name": "Mossy Forest", "tile": Color(0.13, 0.2, 0.12), "plaza": Color(0.2, 0.3, 0.22), "wall": Color(0.2, 0.15, 0.1), "moss": Color(0.25, 0.6, 0.25), "part": Color(0.6, 1.0, 0.4), "down": true},
+	{"name": "Scorched Desert", "tile": Color(0.32, 0.26, 0.16), "plaza": Color(0.4, 0.34, 0.24), "wall": Color(0.4, 0.28, 0.16), "moss": Color(0.5, 0.4, 0.2), "part": Color(0.95, 0.8, 0.5), "down": false},
+	{"name": "Frozen Plains", "tile": Color(0.2, 0.26, 0.32), "plaza": Color(0.3, 0.38, 0.46), "wall": Color(0.3, 0.36, 0.44), "moss": Color(0.8, 0.92, 1.0), "part": Color(0.9, 0.97, 1.0), "down": true},
+	{"name": "Lava Hell", "tile": Color(0.2, 0.1, 0.1), "plaza": Color(0.3, 0.14, 0.14), "wall": Color(0.28, 0.1, 0.08), "moss": Color(0.8, 0.2, 0.05), "part": Color(1.0, 0.4, 0.1), "down": false},
+]
+
+func theme_idx() -> int:
+	return ((maxi(wave, 1) - 1) / 5) % 5
+
+func theme_decor(tp: Vector2, hsh: int, th_i: int, dim: float) -> void:
+	if hsh % 9 != 0: return
+	var tms := Time.get_ticks_msec() * 0.001
+	match th_i:
+		1:
+			for gi in 3: draw_line(tp + Vector2(16 + gi * 12, 44), tp + Vector2(14 + gi * 12 + (gi - 1) * 4, 30), Color(0.3 * dim, 0.7 * dim, 0.3 * dim), 2)
+			if hsh % 18 == 0: draw_circle(tp + Vector2(40, 22), 3, Color(1.0 * dim, 0.8 * dim, 0.3 * dim))
+		2:
+			draw_arc(tp + Vector2(32, 40), 22, PI * 1.1, PI * 1.9, 8, Color(0.5 * dim, 0.42 * dim, 0.24 * dim, 0.6), 2)
+			draw_arc(tp + Vector2(32, 48), 14, PI * 1.1, PI * 1.9, 8, Color(0.55 * dim, 0.46 * dim, 0.28 * dim, 0.5), 2)
+		3:
+			draw_line(tp + Vector2(12, 50), tp + Vector2(30, 20), Color(0.8 * dim, 0.92 * dim, 1.0 * dim, 0.7), 2)
+			draw_line(tp + Vector2(30, 20), tp + Vector2(46, 28), Color(0.8 * dim, 0.92 * dim, 1.0 * dim, 0.5), 2)
+			draw_circle(tp + Vector2(44, 46), 3, Color(1, 1, 1, 0.6))
+		4:
+			var pu := 0.55 + 0.35 * sin(tms * 2.0 + hsh % 7)
+			draw_line(tp + Vector2(8, 20), tp + Vector2(28, 34), Color(1.0, 0.45, 0.1, pu), 3)
+			draw_line(tp + Vector2(28, 34), tp + Vector2(52, 30), Color(1.0, 0.6, 0.15, pu), 2)
+			draw_line(tp + Vector2(28, 34), tp + Vector2(34, 56), Color(1.0, 0.35, 0.08, pu), 2)
+
+var _dm := 1.0
+
+func c3(r: float, g: float, b: float) -> Color:
+	return Color(r * _dm, g * _dm, b * _dm)
+
+func draw_tower(cx: float, by: float, w: float, h: float, roof_h: float, wall: Color, roof: Color) -> void:
+	draw_rect(Rect2(cx - w / 2.0, by - h, w, h), wall)
+	draw_rect(Rect2(cx - w / 2.0, by - h, w, 4), wall.lightened(0.2))
+	draw_rect(Rect2(cx - w / 2.0, by - 8, w, 8), wall.darkened(0.3))
+	draw_colored_polygon(PackedVector2Array([Vector2(cx - w / 2.0 - 5, by - h), Vector2(cx, by - h - roof_h), Vector2(cx + w / 2.0 + 5, by - h)]), roof)
+	draw_line(Vector2(cx - w / 2.0 - 5, by - h), Vector2(cx, by - h - roof_h), roof.lightened(0.25), 2)
+	var wf := 0.75 + 0.25 * sin(Time.get_ticks_msec() * 0.006 + cx)
+	draw_rect(Rect2(cx - 3, by - h * 0.62, 6, 10), Color(1.0, 0.85, 0.4, wf))
+	if h > 100: draw_rect(Rect2(cx - 3, by - h * 0.32, 6, 10), Color(1.0, 0.85, 0.4, wf))
+
+func draw_wall(cx: float, by: float, w: float, h: float, col: Color) -> void:
+	draw_rect(Rect2(cx - w / 2.0, by - h, w, h), col)
+	draw_rect(Rect2(cx - w / 2.0, by - h, w, 5), col.lightened(0.18))
+	var nb := int(w / 22.0)
+	for i in nb: draw_rect(Rect2(cx - w / 2.0 + i * (w / nb) + 2, by - h - 8, w / nb - 6, 9), col)
+	for i in nb: draw_line(Vector2(cx - w / 2.0 + i * (w / nb), by - h + 5), Vector2(cx - w / 2.0 + i * (w / nb), by), col.darkened(0.25), 1)
+
+func draw_gate(cx: float, by: float, w: float, h: float) -> void:
+	draw_rect(Rect2(cx - w / 2.0, by - h, w, h), c3(0.2, 0.13, 0.08))
+	draw_circle(Vector2(cx, by - h), w / 2.0, c3(0.2, 0.13, 0.08))
+	draw_line(Vector2(cx, by - h - w / 2.0), Vector2(cx, by), c3(0.12, 0.08, 0.05), 2)
+
+func draw_flag(x: float, y: float, h: float) -> void:
+	draw_line(Vector2(x, y), Vector2(x, y - h), c3(0.35, 0.28, 0.2), 3)
+	draw_colored_polygon(PackedVector2Array([Vector2(x, y - h), Vector2(x + 26, y - h + 7 + sin(Time.get_ticks_msec() * 0.006) * 3.0), Vector2(x, y - h + 16)]), c3(0.75, 0.12, 0.16))
+
+func draw_building(st: int, dim: float) -> void:
+	_dm = dim
+	var cx := lantern_pos.x
+	var by := lantern_pos.y + 14.0
+	var tms := Time.get_ticks_msec() * 0.001
+	match st:
+		0:
+			draw_rect(Rect2(cx - 34, by - 34, 68, 34), c3(0.5, 0.36, 0.2))
+			for i in 4: draw_line(Vector2(cx - 34 + i * 17, by - 34), Vector2(cx - 34 + i * 17, by), c3(0.36, 0.25, 0.14), 2)
+			draw_colored_polygon(PackedVector2Array([Vector2(cx - 46, by - 32), Vector2(cx, by - 68), Vector2(cx + 46, by - 32)]), c3(0.72, 0.6, 0.26))
+			draw_rect(Rect2(cx - 8, by - 20, 16, 20), c3(0.25, 0.15, 0.08))
+			draw_rect(Rect2(cx + 16, by - 27, 10, 10), Color(1.0, 0.85, 0.4, 0.8 + 0.2 * sin(tms * 5.0)))
+		1:
+			draw_rect(Rect2(cx - 54, by - 42, 108, 42), c3(0.62, 0.58, 0.5))
+			draw_rect(Rect2(cx + 30, by - 84, 12, 36), c3(0.4, 0.35, 0.32))
+			for i in 3: draw_circle(Vector2(cx + 36 + sin(tms + i) * 6.0, by - 92 - i * 14), 5 + i * 2, Color(0.8, 0.8, 0.85, 0.35 - i * 0.08))
+			draw_colored_polygon(PackedVector2Array([Vector2(cx - 66, by - 40), Vector2(cx, by - 84), Vector2(cx + 66, by - 40)]), c3(0.6, 0.15, 0.12))
+			draw_rect(Rect2(cx - 9, by - 24, 18, 24), c3(0.28, 0.17, 0.1))
+			for wx in [-34.0, 26.0]: draw_rect(Rect2(cx + wx, by - 30, 12, 12), Color(1.0, 0.85, 0.4, 0.8 + 0.2 * sin(tms * 5.0 + wx)))
+		2:
+			draw_wall(cx, by, 168.0, 48.0, c3(0.45, 0.45, 0.5))
+			draw_tower(cx - 84, by, 34.0, 84.0, 30.0, c3(0.5, 0.5, 0.56), c3(0.5, 0.2, 0.2))
+			draw_tower(cx + 84, by, 34.0, 84.0, 30.0, c3(0.5, 0.5, 0.56), c3(0.5, 0.2, 0.2))
+			draw_gate(cx, by, 36.0, 30.0)
+			draw_flag(cx, by - 56.0, 40.0)
+		3:
+			draw_wall(cx, by, 216.0, 54.0, c3(0.5, 0.5, 0.56))
+			draw_tower(cx - 108, by, 40.0, 96.0, 38.0, c3(0.55, 0.55, 0.62), c3(0.55, 0.15, 0.2))
+			draw_tower(cx + 108, by, 40.0, 96.0, 38.0, c3(0.55, 0.55, 0.62), c3(0.55, 0.15, 0.2))
+			draw_tower(cx, by - 40.0, 72.0, 90.0, 50.0, c3(0.56, 0.56, 0.64), c3(0.55, 0.15, 0.2))
+			draw_gate(cx, by, 40.0, 34.0)
+			draw_flag(cx, by - 180.0, 36.0)
+		4:
+			draw_circle(Vector2(cx, by - 60), 200, Color(1.0, 0.85, 0.4, 0.05))
+			draw_wall(cx, by, 270.0, 60.0, c3(0.52, 0.52, 0.6))
+			draw_tower(cx - 135, by, 48.0, 120.0, 46.0, c3(0.58, 0.58, 0.66), c3(0.6, 0.14, 0.2))
+			draw_tower(cx + 135, by, 48.0, 120.0, 46.0, c3(0.58, 0.58, 0.66), c3(0.6, 0.14, 0.2))
+			draw_tower(cx - 75, by, 36.0, 100.0, 34.0, c3(0.56, 0.56, 0.64), c3(0.6, 0.14, 0.2))
+			draw_tower(cx + 75, by, 36.0, 100.0, 34.0, c3(0.56, 0.56, 0.64), c3(0.6, 0.14, 0.2))
+			draw_tower(cx, by - 50.0, 92.0, 110.0, 66.0, c3(0.6, 0.6, 0.7), c3(0.62, 0.14, 0.22))
+			draw_rect(Rect2(cx - 46, by - 100, 92, 4), c3(0.9, 0.72, 0.25))
+			draw_gate(cx, by, 46.0, 40.0)
+			draw_flag(cx, by - 226.0, 44.0)
+		_:
+			draw_circle(Vector2(cx, by - 90), 280, Color(1.0, 0.9, 0.5, 0.07 + 0.02 * sin(tms * 2.0)))
+			draw_wall(cx, by, 360.0, 66.0, c3(0.55, 0.55, 0.64))
+			for tx in [-180.0, 180.0]: draw_tower(cx + tx, by, 54.0, 140.0, 55.0, c3(0.6, 0.6, 0.7), c3(0.65, 0.12, 0.22))
+			for tx2 in [-118.0, 118.0]: draw_tower(cx + tx2, by, 42.0, 118.0, 42.0, c3(0.58, 0.58, 0.68), c3(0.65, 0.12, 0.22))
+			for tx3 in [-66.0, 66.0]: draw_tower(cx + tx3, by - 40.0, 22.0, 190.0, 44.0, c3(0.62, 0.62, 0.72), c3(0.9, 0.72, 0.25))
+			draw_tower(cx, by - 60.0, 120.0, 130.0, 90.0, c3(0.64, 0.64, 0.74), c3(0.7, 0.12, 0.25))
+			draw_rect(Rect2(cx - 60, by - 120, 120, 5), c3(0.95, 0.78, 0.3))
+			draw_gate(cx, by, 52.0, 46.0)
+			var oy := by - 330.0 + sin(tms * 2.0) * 6.0
+			draw_line(Vector2(cx, oy), Vector2(cx, oy - 300), Color(0.7, 0.9, 1.0, 0.18), 10)
+			draw_circle(Vector2(cx, oy), 16, Color(0.6, 0.9, 1.0, 0.3))
+			draw_colored_polygon(PackedVector2Array([Vector2(cx, oy - 14), Vector2(cx + 10, oy), Vector2(cx, oy + 14), Vector2(cx - 10, oy)]), Color(0.7, 0.95, 1.0))
+			draw_arc(Vector2(cx, oy), 30, 0, TAU, 24, Color(1.0, 0.95, 0.6, 0.6), 3)
+
+func draw_castle_stage() -> void:
+	var st := mini(wave / 10, 5)
+	if st <= 0: return
+	var cs := 1.0 + 0.08 * st
+	var tms := Time.get_ticks_msec() * 0.001
+	var n := 4 + 2 * mini(st, 2)
+	for i in n:
+		var an := i * TAU / n + TAU / 16.0
+		var tp := lantern_pos + Vector2.from_angle(an) * (150.0 * cs)
+		draw_circle(tp, 50.0, Color(1.0, 0.85, 0.4, 0.05 + 0.02 * st))
+		draw_rect(Rect2(tp.x - 11, tp.y - 26, 22, 34), Color(0.3, 0.3, 0.36))
+		draw_rect(Rect2(tp.x - 11, tp.y - 26, 22, 4), Color(0.5, 0.5, 0.58))
+		draw_circle(tp + Vector2(0, -10), 4, Color(1.0, 0.9, 0.5))
+		draw_colored_polygon(PackedVector2Array([tp + Vector2(-14, -26), tp + Vector2(0, -44), tp + Vector2(14, -26)]), Color(0.6, 0.15 + 0.1 * st, 0.2))
+	if st >= 2: draw_arc(lantern_pos, 132.0 * cs, 0, TAU, 40, Color(1.0, 0.85, 0.35, 0.55), 3)
+	if st >= 3:
+		for ci in 4:
+			var cp := lantern_pos + Vector2.from_angle(tms * 0.6 + ci * TAU / 4.0) * (72.0 * cs) + Vector2(0, -40 + sin(tms * 2.0 + ci) * 6.0)
+			draw_line(cp, cp + Vector2(0, -90), Color(0.6, 0.9, 1.0, 0.18), 5)
+			draw_colored_polygon(PackedVector2Array([cp + Vector2(0, -12), cp + Vector2(8, 0), cp + Vector2(0, 12), cp + Vector2(-8, 0)]), Color(0.6, 0.9, 1.0))
+	if st >= 4:
+		for ri in 12:
+			var ra := ri * TAU / 12.0 + tms * 0.15
+			draw_line(lantern_pos, lantern_pos + Vector2.from_angle(ra) * (260.0 + 40.0 * sin(tms + ri)), Color(1.0, 0.9, 0.5, 0.07), 6)
+	if st >= 5:
+		var pu := 1.0 + 0.04 * sin(tms * 3.0)
+		draw_arc(lantern_pos, 190.0 * pu, 0, TAU, 48, Color(1.0, 0.95, 0.6, 0.6), 4)
+		draw_arc(lantern_pos, 212.0 * pu, 0, TAU, 48, Color(0.8, 0.9, 1.0, 0.35), 2)
 var stats := {"str": 0, "dex": 0, "con": 0, "int": 0}
 const MAIN_STAT := {"monk": "con", "knight": "str", "ranger": "dex", "cleric": "int", "wizard": "int"}
 var cur_cards: Array = []
@@ -265,6 +414,17 @@ func _ready() -> void:
 	pr.add_theme_font_size_override("font_size", 26)
 	pr.pressed.connect(toggle_pause)
 	pvb.add_child(pr)
+	save_edit = LineEdit.new()
+	save_edit.placeholder_text = "Save name (optional)"
+	save_edit.custom_minimum_size = Vector2(320, 36)
+	pvb.add_child(save_edit)
+	var psv := Button.new()
+	psv.text = "Save game"
+	psv.add_theme_font_size_override("font_size", 22)
+	psv.pressed.connect(func():
+		var nm := save_edit.text.strip_edges()
+		save_game(false, nm if nm != "" else slot_name + " (manual)"))
+	pvb.add_child(psv)
 	var pq := Button.new()
 	pq.text = "Change hero (back to start)"
 	pq.add_theme_font_size_override("font_size", 22)
@@ -329,12 +489,20 @@ func _ready() -> void:
 		jb.add_theme_font_size_override("font_size", 20)
 		jb.pressed.connect(start_job.bind(jk))
 		srow.add_child(jb)
-	if ConfigFile.new().load(SAVE_PATH) == OK:
-		var cb := Button.new()
-		cb.text = "Continue saved game"
-		cb.add_theme_font_size_override("font_size", 26)
-		cb.pressed.connect(load_game)
-		svb.add_child(cb)
+	var lbtn := Button.new()
+	lbtn.text = "Load game"
+	lbtn.add_theme_font_size_override("font_size", 24)
+	lbtn.pressed.connect(func():
+		load_scroll.visible = not load_scroll.visible
+		build_load_list())
+	svb.add_child(lbtn)
+	load_scroll = ScrollContainer.new()
+	load_scroll.custom_minimum_size = Vector2(780, 190)
+	load_scroll.visible = false
+	load_list = VBoxContainer.new()
+	load_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	load_scroll.add_child(load_list)
+	svb.add_child(load_scroll)
 	cl.add_child(select_box)
 	# reward cards
 	card_box = Control.new()
@@ -367,6 +535,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		toggle_pause()
 
 func _input(event: InputEvent) -> void:
+	if save_edit != null and save_edit.has_focus(): return
 	if event is InputEventKey and event.pressed and not event.echo and chosen and not over:
 		if card_box.visible:
 			if event.keycode == KEY_Q: pick_card(0)
@@ -588,14 +757,29 @@ func use_item(idx: int) -> void:
 			sfx("boom", 2.0, 1.0)
 	sfx("note", -4.0, 1.7)
 
-const SAVE_PATH := "user://lantern_save.cfg"
-
+const SAVE_DIR := "user://saves"
+var slot_id := ""
+var slot_name := ""
+var save_edit: LineEdit
+var load_scroll: ScrollContainer
+var load_list: VBoxContainer
 var last_save_ms := 0
 var saved_flash := 0.0
 
-func save_game(silent := false) -> void:
+func new_slot() -> void:
+	slot_id = "a%d" % int(Time.get_unix_time_from_system())
+	slot_name = "%s  %s" % [JOBS[job].name, Time.get_datetime_string_from_system(false, true).replace("T", " ")]
+
+func save_game(silent := false, snapshot_name := "") -> void:
 	last_save_ms = Time.get_ticks_msec()
+	if slot_id == "": new_slot()
+	DirAccess.make_dir_recursive_absolute(SAVE_DIR)
 	var c := ConfigFile.new()
+	var nm := slot_name if snapshot_name == "" else snapshot_name
+	var sid := slot_id if snapshot_name == "" else "m%d_%d" % [int(Time.get_unix_time_from_system()), randi() % 1000]
+	c.set_value("meta", "name", nm)
+	c.set_value("meta", "time", Time.get_datetime_string_from_system(false, true).replace("T", " "))
+	c.set_value("meta", "unix", int(Time.get_unix_time_from_system()))
 	c.set_value("s", "job", job)
 	c.set_value("s", "wave", wave - (1 if phase == "night" and wave > 0 else 0))
 	c.set_value("s", "level", level)
@@ -614,14 +798,42 @@ func save_game(silent := false) -> void:
 	c.set_value("s", "necklace", Fx.necklace)
 	c.set_value("s", "weapon", weapon_lv)
 	c.set_value("s", "stats", stats)
-	c.save(SAVE_PATH)
+	c.save("%s/%s.cfg" % [SAVE_DIR, sid])
 	if silent: saved_flash = 1.5
-	else: Fx.popup_text(self, player_pos + Vector2(0, -80), "Saved (wave %d)" % wave, Color(0.6, 1.0, 0.8))
+	else: Fx.popup_text(self, player_pos + Vector2(0, -80), "Saved: %s" % nm, Color(0.6, 1.0, 0.8))
 
-func load_game() -> void:
+func slot_list() -> Array:
+	var out: Array = []
+	var d := DirAccess.open(SAVE_DIR)
+	if d == null: return out
+	for fn in d.get_files():
+		if not fn.ends_with(".cfg"): continue
+		var c := ConfigFile.new()
+		if c.load("%s/%s" % [SAVE_DIR, fn]) != OK: continue
+		out.append({"path": "%s/%s" % [SAVE_DIR, fn], "name": str(c.get_value("meta", "name", fn)), "job": str(c.get_value("s", "job", "monk")), "wave": int(c.get_value("s", "wave", 0)), "level": int(c.get_value("s", "level", 1)), "time": str(c.get_value("meta", "time", "")), "unix": int(c.get_value("meta", "unix", 0))})
+	out.sort_custom(func(x, y): return x.unix > y.unix)
+	return out
+
+func build_load_list() -> void:
+	for ch in load_list.get_children(): ch.queue_free()
+	var sl := slot_list()
+	if sl.is_empty():
+		var l := Label.new()
+		l.text = "No saved games yet."
+		load_list.add_child(l)
+	for s in sl:
+		var b := Button.new()
+		b.text = "%s   |   %s  Lv %d  Wave %d   |   %s" % [s.name, JOBS[s.job].name if JOBS.has(s.job) else s.job, s.level, s.wave, s.time]
+		b.add_theme_font_size_override("font_size", 16)
+		b.pressed.connect(load_game.bind(s.path))
+		load_list.add_child(b)
+
+func load_game(path: String) -> void:
 	var c := ConfigFile.new()
-	if c.load(SAVE_PATH) != OK: return
+	if c.load(path) != OK: return
 	start_job(str(c.get_value("s", "job", "monk")))
+	slot_id = path.get_file().get_basename()
+	slot_name = str(c.get_value("meta", "name", slot_name))
 	wave = int(c.get_value("s", "wave", 0))
 	level = int(c.get_value("s", "level", 1))
 	xp = int(c.get_value("s", "xp", 0))
@@ -641,6 +853,7 @@ func load_game() -> void:
 	stats = Dictionary(c.get_value("s", "stats", {"str": 0, "dex": 0, "con": 0, "int": 0}))
 	lantern_max = castle_max(maxi(wave, 1))
 	lantern_hp = lantern_max
+	cur_theme = theme_idx()
 	refresh_power()
 
 func set_speed(v: float) -> void:
@@ -656,6 +869,7 @@ func toggle_pause() -> void:
 func start_job(j: String) -> void:
 	job = j
 	chosen = true
+	new_slot()
 	Fx.hero_elem = ELEM[j]
 	Fx.crit_chance = 0.30 if j == "ranger" else 0.05
 	stats = {"str": 0, "dex": 0, "con": 0, "int": 0}
@@ -679,6 +893,7 @@ func _process(delta: float) -> void:
 	Fx.halt = paused or not chosen or choosing or over
 	Fx.player_pos = player_pos
 	Fx.player_visible = chosen and stealth_t <= 0.0 and not over
+	Fx.player_solid = chosen and not over
 	if card_box.visible:
 		card_t -= delta / maxf(Engine.time_scale, 0.01)
 		if card_title != null: card_title.text = "Level up! Pick a reward  (Q/W/E, random in %d)" % maxi(0, ceili(card_t))
@@ -924,6 +1139,14 @@ func castle_max(w: int) -> int:
 func start_night() -> void:
 	phase = "night"
 	wave += 1
+	if theme_idx() != cur_theme:
+		cur_theme = theme_idx()
+		Fx.popup_text(self, player_pos + Vector2(0, -110), "ZONE: %s" % THEMES[cur_theme].name, Color(1.0, 0.9, 0.5))
+		flash_t = 0.2
+		cam_punch = 0.06
+	if wave % 10 == 0:
+		Fx.popup_text(self, lantern_pos + Vector2(0, -150), "YOUR KEEP GROWS: %s" % ["Hut", "Cottage", "Fort", "Castle", "Great Castle", "Grand Citadel"][mini(wave / 10, 5)], Color(1.0, 0.85, 0.35))
+		flash_t = 0.3
 	music_pen = 0.0
 	var old_max := lantern_max
 	lantern_max = castle_max(wave)
@@ -1090,20 +1313,15 @@ func attack_stab() -> void:
 	atk_cd = 0.32
 	swing_len = 0.2
 	var tgt = null
-	var bd := 230.0
+	var bd := 110.0
 	for e in enemies:
 		if e.dead: continue
 		var dd: float = e.position.distance_to(player_pos)
-		if dd < bd:
+		if dd < bd and (dd < 40.0 or (e.position - player_pos).normalized().dot(facing) > 0.2):
 			bd = dd
 			tgt = e
 	if tgt != null:
-		var to_castle: Vector2 = (lantern_pos - tgt.position).normalized()
-		var behind: Vector2 = tgt.position - to_castle * 30.0
-		for i in 4:
-			ghosts.append({"pos": player_pos.lerp(behind, i / 4.0), "t": 0.0, "life": 0.3})
-		player_pos = behind.clamp(Vector2(80, 90), WORLD - Vector2(80, 80))
-		facing = (tgt.position - player_pos).normalized()
+		if tgt.position.distance_to(player_pos) > 8.0: facing = (tgt.position - player_pos).normalized()
 		if absf(facing.x) > 0.1: face_x = signf(facing.x)
 		var dmg := (14 + atk_bonus) * 2
 		if stealth_t > 0.0: dmg = int(dmg * 1.5)
@@ -1121,7 +1339,7 @@ func attack_stab() -> void:
 		for e in enemies:
 			if e.dead: continue
 			var d2: Vector2 = e.position - player_pos
-			if d2.length() < 65.0 and d2.normalized().dot(facing) > 0.2: hit_enemy(e, 10 + atk_bonus, d2.normalized(), 160.0)
+			if d2.length() < 65.0 and (d2.length() < 30.0 or d2.normalized().dot(facing) > 0.2): hit_enemy(e, 10 + atk_bonus, d2.normalized(), 160.0)
 
 func update_bolts(delta: float) -> void:
 	for b in bolts.duplicate():
@@ -1169,7 +1387,7 @@ func attack_melee(mult: float, reach_add: float) -> void:
 	for e in enemies.duplicate():
 		if e.dead: continue
 		var d: Vector2 = e.position - player_pos
-		if d.length() <= c.reach + reach_add and d.normalized().dot(facing) > 0.2:
+		if d.length() <= c.reach + reach_add and (d.length() < 30.0 or d.normalized().dot(facing) > 0.2):
 			hit_any = true
 			var dir := d.normalized()
 			var dmgv := int(round(c.dmg * mult)) + atk_bonus
@@ -1182,7 +1400,6 @@ func attack_melee(mult: float, reach_add: float) -> void:
 		if finisher: sfx("thump", 2.0)
 		shake = maxf(shake, c.shake)
 		if is_inside_tree(): Fx.hitstop(get_tree(), c.stop * 1.4)
-	player_pos += facing * (14.0 if finisher else 6.0)  # lunge
 	combo_i = (combo_i + 1) % 3
 
 const REQ := {"wizard:Meteor": "Curse", "knight:Charge": "Iron Wall", "monk:Whirl": "Focus", "ranger:Smoke": "Vanish", "cleric:Sanctum": "Judge"}
@@ -1518,7 +1735,7 @@ func knight_q() -> void:
 	var hit := false
 	for e in living():
 		var d: Vector2 = e.position - player_pos
-		if d.length() <= 175.0 and d.normalized().dot(f) > 0.0:
+		if d.length() <= 175.0 and (d.length() < 30.0 or d.normalized().dot(f) > 0.0):
 			hit = true
 			hit_enemy(e, 120 + atk_bonus * 3, d.normalized(), 900.0, Color(1.0, 0.5, 0.3))
 	shake = maxf(shake, 18.0)
@@ -1761,7 +1978,7 @@ func update_thunder(delta: float) -> void:
 	if thunder_t <= 0.0:
 		for s in shocks.duplicate():
 			s.t += delta
-			if s.t > 0.7: shocks.erase(s)
+			if s.t > 1.5: shocks.erase(s)
 		return
 	thunder_t = maxf(0.0, thunder_t - delta)
 	var el := 0.8 - thunder_t
@@ -1786,7 +2003,7 @@ func update_thunder(delta: float) -> void:
 		if is_inside_tree() and hit_any: Fx.hitstop(get_tree(), 0.05)
 	for s in shocks.duplicate():
 		s.t += delta
-		if s.t > 0.7: shocks.erase(s)
+		if s.t > 1.5: shocks.erase(s)
 
 func skill_curse() -> void:
 	if cds[1] > 0.0: return
@@ -1856,6 +2073,7 @@ func _draw() -> void:
 	var gx1 := mini(int(vr.end.x / 64.0) + 1, int(WORLD.x / 64.0))
 	var gy0 := maxi(int(vr.position.y / 64.0), 0)
 	var gy1 := mini(int(vr.end.y / 64.0) + 1, int(WORLD.y / 64.0))
+	var th: Dictionary = THEMES[theme_idx()]
 	# stone floor
 	for gx in range(gx0, gx1):
 		for gy in range(gy0, gy1):
@@ -1863,8 +2081,10 @@ func _draw() -> void:
 			var tp := Vector2(gx * 64, gy * 64)
 			var plaza := (tp + Vector2(32, 32)).distance_to(lantern_pos) < 330.0
 			var base := 0.20 + (hsh % 5) * 0.006
-			var col := Color(base, base * 0.96, base * 0.92)
-			if plaza: col = Color(0.27 + (hsh % 5) * 0.01, 0.28 + (hsh % 5) * 0.01, 0.33 + (hsh % 5) * 0.01)
+			var tcol: Color = th.tile
+			var kk: float = base / 0.2
+			var col := Color(tcol.r * kk, tcol.g * kk, tcol.b * kk)
+			if plaza: col = Color(th.plaza).lightened((hsh % 5) * 0.012)
 			col = Color(col.r * dim, col.g * dim, col.b * dim)
 			draw_rect(Rect2(tp, Vector2(64, 64)), col)
 			draw_rect(Rect2(tp + Vector2(0, 63), Vector2(64, 1)), col.darkened(0.28))
@@ -1873,7 +2093,8 @@ func _draw() -> void:
 				draw_line(tp + Vector2(10, 14), tp + Vector2(30, 30), col.darkened(0.45), 2)
 				draw_line(tp + Vector2(30, 30), tp + Vector2(26, 52), col.darkened(0.45), 2)
 			if hsh % 13 == 0 and not plaza:
-				draw_circle(tp + Vector2(20 + hsh % 30, 20 + hsh % 23), 11, Color(0.2 * dim, 0.45 * dim, 0.2 * dim, 0.35))
+				draw_circle(tp + Vector2(20 + hsh % 30, 20 + hsh % 23), 11, Color(th.moss.r * dim, th.moss.g * dim, th.moss.b * dim, 0.3))
+			theme_decor(tp, hsh, theme_idx(), dim)
 			if hsh % 17 == 0:
 				draw_circle(tp + Vector2(40, 18), 3, col.lightened(0.15))
 				draw_circle(tp + Vector2(18, 44), 2, col.darkened(0.3))
@@ -1909,7 +2130,7 @@ func _draw() -> void:
 			draw_circle(pp2, 26, Color(0.3 * dim, 0.3 * dim, 0.36 * dim))
 			draw_circle(pp2 + Vector2(-6, -6), 12, Color(0.4 * dim, 0.4 * dim, 0.46 * dim))
 	# outer walls + torches
-	var wallc := Color(0.26 * dim, 0.17 * dim, 0.14 * dim)
+	var wallc := Color(th.wall.r * dim, th.wall.g * dim, th.wall.b * dim)
 	draw_rect(Rect2(0, 0, WORLD.x, 64), wallc)
 	draw_rect(Rect2(0, WORLD.y - 64, WORLD.x, 64), wallc)
 	draw_rect(Rect2(0, 0, 64, WORLD.y), wallc)
@@ -1928,27 +2149,28 @@ func _draw() -> void:
 	# castle: octagon platform, steps, banners, brazier
 	var fl2 := 0.8 + 0.2 * sin(Time.get_ticks_msec() * 0.015)
 	draw_circle(lantern_pos, 170 * fl2, Color(1, 0.8, 0.3, 0.07 + 0.08 * lantern_hp / lantern_max))
+	var cs: float = [0.55, 0.7, 0.85, 1.0, 1.2, 1.45][mini(wave / 10, 5)]
 	var oct := PackedVector2Array()
 	var oct2 := PackedVector2Array()
 	for oi in 8:
-		oct.append(lantern_pos + Vector2.from_angle(oi * TAU / 8.0 + TAU / 16.0) * 118)
-		oct2.append(lantern_pos + Vector2.from_angle(oi * TAU / 8.0 + TAU / 16.0) * 96)
+		oct.append(lantern_pos + Vector2.from_angle(oi * TAU / 8.0 + TAU / 16.0) * 118 * cs)
+		oct2.append(lantern_pos + Vector2.from_angle(oi * TAU / 8.0 + TAU / 16.0) * 96 * cs)
 	draw_colored_polygon(oct, Color(0.28 * dim, 0.28 * dim, 0.33 * dim))
 	draw_colored_polygon(oct2, Color(0.42 * dim, 0.42 * dim, 0.48 * dim))
+	draw_building(mini(wave / 10, 5), dim)
 	for oi in 8:
 		draw_line(oct2[oi], oct2[(oi + 1) % 8], Color(0.6 * dim, 0.6 * dim, 0.68 * dim), 3)
-	for bpos in [Vector2(-92, -92), Vector2(92, -92), Vector2(-92, 92), Vector2(92, 92)]:
-		var bp: Vector2 = lantern_pos + bpos
+	for bpos in ([Vector2(-92, -92), Vector2(92, -92), Vector2(-92, 92), Vector2(92, 92)] if wave / 10 >= 3 else []):
+		var bp: Vector2 = lantern_pos + bpos * cs
 		draw_rect(Rect2(bp.x - 3, bp.y - 34, 6, 46), Color(0.4 * dim, 0.3 * dim, 0.2 * dim))
 		draw_colored_polygon(PackedVector2Array([bp + Vector2(3, -32), bp + Vector2(30, -26 + sin(Time.get_ticks_msec() * 0.006 + bp.x) * 3), bp + Vector2(3, -8)]), Color(0.7 * dim, 0.12 * dim, 0.15 * dim))
-	draw_rect(Rect2(lantern_pos.x - 31, lantern_pos.y + 126, 62, 8), Color.BLACK)
-	draw_rect(Rect2(lantern_pos.x - 30, lantern_pos.y + 127, 60.0 * clampf(float(lantern_hp) / float(lantern_max), 0.0, 1.0), 6), Color(0.3, 0.9, 0.4))
-	draw_rect(Rect2(lantern_pos.x - 30, lantern_pos.y + 8, 60, 34), Color(0.45, 0.45, 0.52))
-	draw_rect(Rect2(lantern_pos.x - 30, lantern_pos.y + 8, 60, 5), Color(0.62, 0.62, 0.7))
-	draw_rect(Rect2(lantern_pos.x - 22, lantern_pos.y - 6, 44, 16), Color(0.36, 0.36, 0.43))
-	draw_circle(lantern_pos + Vector2(0, -16), 24 * fl2, Color(1, 0.55, 0.15))
-	draw_circle(lantern_pos + Vector2(0, -20), 15 * fl2, Color(1, 0.8, 0.3))
-	draw_circle(lantern_pos + Vector2(0, -22), 8 * fl2, Color(1, 0.97, 0.7))
+	draw_rect(Rect2(lantern_pos.x - 31, lantern_pos.y + 118.0 * cs + 8.0, 62, 8), Color.BLACK)
+	draw_rect(Rect2(lantern_pos.x - 30, lantern_pos.y + 118.0 * cs + 9.0, 60.0 * clampf(float(lantern_hp) / float(lantern_max), 0.0, 1.0), 6), Color(0.3, 0.9, 0.4))
+	draw_rect(Rect2(lantern_pos.x - 16, lantern_pos.y + 44, 32, 12), Color(0.45, 0.45, 0.52))
+	draw_rect(Rect2(lantern_pos.x - 12, lantern_pos.y + 38, 24, 8), Color(0.36, 0.36, 0.43))
+	draw_circle(lantern_pos + Vector2(0, 30), 18 * fl2, Color(1, 0.55, 0.15))
+	draw_circle(lantern_pos + Vector2(0, 27), 11 * fl2, Color(1, 0.8, 0.3))
+	draw_circle(lantern_pos + Vector2(0, 25), 6 * fl2, Color(1, 0.97, 0.7))
 	# torches around the castle circle + drifting embers
 	var tms := Time.get_ticks_msec() * 0.001
 	for ti in 10:
@@ -1963,7 +2185,9 @@ func _draw() -> void:
 	for ei in 34:
 		var ex := fmod(ei * 137.5 + tms * (6.0 + ei % 5), WORLD.x)
 		var ey := fmod(WORLD.y - fmod(ei * 91.3 + tms * (14.0 + ei % 7 * 3.0), WORLD.y), WORLD.y)
-		draw_circle(Vector2(ex + sin(tms + ei) * 12.0, ey), 1.5 + (ei % 3) * 0.6, Color(1.0, 0.65, 0.25, 0.35 + 0.25 * sin(tms * 3.0 + ei)))
+		if th.down: ey = WORLD.y - ey
+		var pc: Color = th.part
+		draw_circle(Vector2(ex + sin(tms + ei) * 12.0, ey), 1.5 + (ei % 3) * 0.6, Color(pc.r, pc.g, pc.b, 0.35 + 0.25 * sin(tms * 3.0 + ei)))
 	for it in items:
 		var ip: Vector2 = it.pos + Vector2(0, sin(Time.get_ticks_msec() * 0.008 + it.pos.x) * 3.0)
 		if it.t > 9.0 and int(it.t * 6.0) % 2 == 0: continue
@@ -2079,36 +2303,43 @@ func _draw() -> void:
 				draw_circle(b.pos, 6, Color(0.9, 0.97, 1.0))
 	for s in shocks:
 		var sp: Vector2 = s.pos
-		var fade: float = 1.0 - clampf((s.t - 0.35) / 0.35, 0.0, 1.0)
-		# cracked ground
-		for j in 7:
+		var fade: float = 1.0 - clampf((s.t - 1.05) / 0.45, 0.0, 1.0)
+		var gk: float = minf(s.t / 0.6, 1.0)
+		# ground splits slowly, glowing from within
+		for j in 9:
 			var sd: float = s.seed
-			var ang: float = j * TAU / 7.0 + sd
-			var ln: float = (30.0 + 38.0 * fmod(sd * (j + 1), 1.0)) * minf(s.t / 0.1, 1.0)
-			var mid: Vector2 = sp + Vector2.from_angle(ang + 0.25) * ln * 0.5
-			draw_line(sp, mid, Color(0.02, 0.03, 0.08, fade), 5)
-			draw_line(mid, sp + Vector2.from_angle(ang) * ln, Color(0.02, 0.03, 0.08, fade), 4)
-			draw_line(sp, sp + Vector2.from_angle(ang) * ln * 0.8, Color(0.4, 0.8, 1.0, 0.7 * fade), 2)
-		draw_circle(sp, 26 * fade, Color(0.3, 0.7, 1.0, 0.35 * fade))
-		# blue dragon rising from the crack
-		var rise: float = minf(s.t / 0.16, 1.0)
-		var segs := 9
+			var ang: float = j * TAU / 9.0 + sd
+			var ln: float = (50.0 + 80.0 * fmod(sd * (j + 1), 1.0)) * gk
+			var mid: Vector2 = sp + Vector2.from_angle(ang + 0.3) * ln * 0.5
+			var tip: Vector2 = sp + Vector2.from_angle(ang) * ln
+			draw_line(sp, mid, Color(0.02, 0.03, 0.08, fade), 9)
+			draw_line(mid, tip, Color(0.02, 0.03, 0.08, fade), 7)
+			draw_line(sp, mid, Color(0.4, 0.8, 1.0, 0.8 * fade), 3)
+			draw_line(mid, tip, Color(0.4, 0.8, 1.0, 0.8 * fade), 2)
+		draw_circle(sp, 60 * gk, Color(0.02, 0.03, 0.08, 0.7 * fade))
+		draw_circle(sp, 46 * gk * (0.8 + 0.2 * sin(s.t * 14.0)), Color(0.3, 0.7, 1.0, 0.45 * fade))
+		# huge blue dragon slowly rising from the crack
+		var rise: float = clampf((s.t - 0.25) / 0.7, 0.0, 1.0)
+		rise = rise * rise * (3.0 - 2.0 * rise)
+		var segs := 11
 		for j in segs:
 			var jf := float(j) / segs
-			var yy := -j * 17.0 * rise
-			var xx := sin(j * 0.9 + s.t * 22.0 + s.seed) * 11.0 * rise
-			var r := (17.0 - j * 1.2)
-			draw_circle(sp + Vector2(xx, yy), r + 6, Color(0.2, 0.5, 1.0, 0.25 * fade))
-			draw_circle(sp + Vector2(xx, yy), r, Color(0.3 + 0.4 * jf, 0.7 + 0.2 * jf, 1.0, 0.9 * fade))
-		var hx := sin((segs - 1) * 0.9 + s.t * 22.0 + s.seed) * 11.0 * rise
-		var hp := sp + Vector2(hx, -(segs - 1) * 17.0 * rise - 8)
-		draw_circle(hp, 15, Color(0.75, 0.95, 1.0, fade))
-		draw_colored_polygon(PackedVector2Array([hp + Vector2(-12, -8), hp + Vector2(-20, -26), hp + Vector2(-4, -12)]), Color(0.5, 0.85, 1.0, fade))
-		draw_colored_polygon(PackedVector2Array([hp + Vector2(12, -8), hp + Vector2(20, -26), hp + Vector2(4, -12)]), Color(0.5, 0.85, 1.0, fade))
-		draw_circle(hp + Vector2(-6, -2), 3, Color(1, 1, 1, fade))
-		draw_circle(hp + Vector2(6, -2), 3, Color(1, 1, 1, fade))
-		draw_circle(hp + Vector2(-6, -2), 1.5, Color(0.1, 0.2, 0.6, fade))
-		draw_circle(hp + Vector2(6, -2), 1.5, Color(0.1, 0.2, 0.6, fade))
+			var yy := -j * 30.0 * rise
+			var xx := sin(j * 0.8 + s.t * 5.0 + s.seed) * 26.0 * rise
+			var r := (34.0 - j * 2.2)
+			draw_circle(sp + Vector2(xx, yy), r + 10, Color(0.2, 0.5, 1.0, 0.25 * fade))
+			draw_circle(sp + Vector2(xx, yy), r, Color(0.3 + 0.4 * jf, 0.7 + 0.2 * jf, 1.0, 0.92 * fade))
+			if j % 2 == 0:
+				draw_circle(sp + Vector2(xx - r * 0.35, yy - r * 0.3), r * 0.35, Color(0.9, 1.0, 1.0, 0.5 * fade))
+		var hx := sin((segs - 1) * 0.8 + s.t * 5.0 + s.seed) * 26.0 * rise
+		var hp := sp + Vector2(hx, -(segs - 1) * 30.0 * rise - 16)
+		draw_circle(hp, 30, Color(0.75, 0.95, 1.0, fade))
+		draw_colored_polygon(PackedVector2Array([hp + Vector2(-24, -16), hp + Vector2(-40, -52), hp + Vector2(-8, -24)]), Color(0.5, 0.85, 1.0, fade))
+		draw_colored_polygon(PackedVector2Array([hp + Vector2(24, -16), hp + Vector2(40, -52), hp + Vector2(8, -24)]), Color(0.5, 0.85, 1.0, fade))
+		draw_circle(hp + Vector2(-12, -4), 6, Color(1, 1, 1, fade))
+		draw_circle(hp + Vector2(12, -4), 6, Color(1, 1, 1, fade))
+		draw_circle(hp + Vector2(-12, -4), 3, Color(0.1, 0.2, 0.6, fade))
+		draw_circle(hp + Vector2(12, -4), 3, Color(0.1, 0.2, 0.6, fade))
 	if swing > 0.0 and job != "knight" and job != "ranger" and job != "cleric" and job != "wizard":
 		draw_arc(player_pos, 60, facing.angle() - 0.9, facing.angle() + 0.9, 12, Color(1, 1, 1, 0.8), 6)
 	for m in meteors:

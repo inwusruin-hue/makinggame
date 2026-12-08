@@ -65,6 +65,11 @@ func _process(delta: float) -> void:
 			atk_cd = 1.0
 			if chasing: hit_player.emit(atk_dmg)
 			else: hit_lantern.emit(atk_dmg)
+	if Fx.player_solid:
+		var pd: Vector2 = position - Fx.player_pos
+		var pl := pd.length()
+		var minr := 38.0 if kind != "boss" else 70.0
+		if pl < minr: position = Fx.player_pos + (pd / pl if pl > 0.5 else Vector2.RIGHT) * minr
 	queue_redraw()
 
 func cur_ac() -> int:

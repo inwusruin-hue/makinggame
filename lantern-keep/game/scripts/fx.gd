@@ -9,6 +9,7 @@ static var hero_elem := "earth"
 static var necklace := false
 static var force_elem := ""
 static var halt := false
+static var player_solid := false
 static var hero_tier := 0
 static var power := 0.0
 static var int_mult := 1.0
