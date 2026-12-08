@@ -190,7 +190,7 @@ func draw_building(st: int, dim: float) -> void:
 			draw_arc(Vector2(cx, oy), 30, 0, TAU, 24, Color(1.0, 0.95, 0.6, 0.6), 3)
 
 func draw_castle_stage() -> void:
-	var st := mini(wave / 10, 5)
+	var st := keep_stage
 	if st <= 0: return
 	var cs := 1.0 + 0.08 * st
 	var tms := Time.get_ticks_msec() * 0.001
@@ -288,6 +288,24 @@ var ghosts: Array = []
 var lightning: Array = []
 var boss_ref = null
 var gear := {}
+var keep_stage := 0
+var total_kills := 0
+const KEEP_NAMES := ["Hut", "Cottage", "Fort", "Castle", "Great Castle", "Grand Citadel"]
+const KEEP_COST := [3000, 10000, 25000, 60000, 150000]
+
+func buy_keep() -> void:
+	if keep_stage >= 5 or gold < KEEP_COST[keep_stage]: return
+	gold -= KEEP_COST[keep_stage]
+	keep_stage += 1
+	var old := lantern_max
+	lantern_max = castle_max(maxi(wave, 1))
+	lantern_hp += lantern_max - old
+	Fx.popup_text(self, lantern_pos + Vector2(0, -150), "YOUR KEEP GROWS: %s  (Castle HP x%.1f)" % [KEEP_NAMES[keep_stage], 1.0 + 0.6 * keep_stage], Color(1.0, 0.85, 0.35))
+	flash_t = 0.3
+	cam_punch = maxf(cam_punch, 0.05)
+	add_ring(lantern_pos, Color(1.0, 0.85, 0.4), 260.0, 0.8)
+	sfx("boom", 2.0, 0.8)
+	build_shop()
 const GEAR_SLOTS := ["Helm", "Armor", "Ring", "Boots"]
 const GEAR_EPIC := ["Dragon", "Phoenix", "Abyss", "Titan"]
 const GEAR_RARE := ["Silver", "Azure", "Crimson", "Jade"]
@@ -794,6 +812,11 @@ func draw_shop_icon(c: Control, kind: String, enabled: bool) -> void:
 			c.draw_circle(p + Vector2(0, -8), 7, Color(0.96, 0.8, 0.66, a))
 			c.draw_rect(Rect2(p.x - 9, p.y - 1, 18, 16), Color(0.4, 0.5, 0.9, a))
 			c.draw_colored_polygon(PackedVector2Array([p + Vector2(10, -14), p + Vector2(16, -8), p + Vector2(10, -2)]), Color(1.0, 0.85, 0.3, a))
+		"keep":
+			c.draw_rect(Rect2(p.x - 14, p.y - 2, 28, 16), Color(0.7, 0.72, 0.8, a))
+			c.draw_rect(Rect2(p.x - 14, p.y - 10, 7, 8), Color(0.7, 0.72, 0.8, a))
+			c.draw_rect(Rect2(p.x + 7, p.y - 10, 7, 8), Color(0.7, 0.72, 0.8, a))
+			c.draw_rect(Rect2(p.x - 4, p.y + 4, 8, 10), Color(0.3, 0.2, 0.1, a))
 		"promote":
 			c.draw_colored_polygon(PackedVector2Array([p + Vector2(-14, 8), p + Vector2(-14, -8), p + Vector2(-6, 0), p + Vector2(0, -14), p + Vector2(6, 0), p + Vector2(14, -8), p + Vector2(14, 8)]), Color(1.0, 0.82, 0.2, a))
 		_:
@@ -818,9 +841,9 @@ func build_shop() -> void:
 	shop_label("Weapon: %s     Rank: %s" % [WEAPONS[job][weapon_tier()], ["Novice", "Class Change", "Promoted"][rank]], 15, Color(0.8, 0.9, 1.0))
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 8)
-	for ti in 4:
+	for ti in 5:
 		var tb := Button.new()
-		tb.text = ["Gear", "Items", "Skill Upgrade", "Class"][ti]
+		tb.text = ["Gear", "Items", "Skill Upgrade", "Class", "Keep"][ti]
 		tb.custom_minimum_size = Vector2(150, 36)
 		tb.focus_mode = Control.FOCUS_NONE
 		tb.add_theme_font_size_override("font_size", 18)
@@ -850,6 +873,12 @@ func build_shop() -> void:
 			for i in 4:
 				var sk: Array = JOBS[job].skills[i]
 				shop_card("skill" + keys[i], "%s %s  Lv %d" % [keys[i], sk[0], skill_lv[i]], SKILL_DESC[job][i], "%dg" % skill_cost(i) if level >= SKILL_LEVELS[i] else "Unlocks at Lv %d" % SKILL_LEVELS[i], gold >= skill_cost(i) and level >= SKILL_LEVELS[i] and skill_lv[i] < 30, upgrade_skill.bind(i))
+		4:
+			if keep_stage < 5:
+				var kc: int = KEEP_COST[keep_stage]
+				shop_card("keep", "Upgrade: %s" % KEEP_NAMES[keep_stage + 1], "Castle max HP x%.1f. Bigger, brighter keep." % (1.0 + 0.6 * (keep_stage + 1)), "%dg" % kc, gold >= kc, buy_keep)
+			else:
+				shop_card("keep", "Grand Citadel", "Your keep is fully upgraded.", "MAX", false, func(): pass)
 		3:
 			if rank == 0:
 				for jk in ["monk", "knight", "ranger", "cleric", "wizard"]:
@@ -966,6 +995,8 @@ func save_game(silent := false, snapshot_name := "") -> void:
 	c.set_value("s", "atk", atk_bonus)
 	c.set_value("s", "mag", mag_bonus)
 	c.set_value("s", "gear", gear)
+	c.set_value("s", "keep", keep_stage)
+	c.set_value("s", "kills", total_kills)
 	c.set_value("s", "prio", prio)
 	c.set_value("s", "card_mode", card_mode)
 	c.set_value("s", "castle_mult", castle_mult)
@@ -1026,6 +1057,8 @@ func load_game(path: String) -> void:
 	atk_bonus = int(c.get_value("s", "atk", 0))
 	mag_bonus = int(c.get_value("s", "mag", 0))
 	gear = Dictionary(c.get_value("s", "gear", {}))
+	keep_stage = int(c.get_value("s", "keep", 0))
+	total_kills = int(c.get_value("s", "kills", 0))
 	prio = Array(c.get_value("s", "prio", prio))
 	card_mode = int(c.get_value("s", "card_mode", 0))
 	if card_mode_btn != null:
@@ -1251,6 +1284,7 @@ func gain_xp(n: int) -> void:
 func on_enemy_died(e) -> void:
 	enemies.erase(e)
 	kill_streak += 1
+	total_kills += 1
 	kill_t = 1.5
 	add_ring(e.position, Color(1.0, 0.95, 0.7), 60.0, 0.25)
 	if enemies.size() < 60: Fx.sparks(self, e.position, Vector2.UP, true, Color(1.0, 0.8, 0.4))
@@ -1364,7 +1398,7 @@ func sfx(kind: String, db := 0.0, pitch := 1.0) -> void:
 	p.finished.connect(p.queue_free)
 
 func castle_max(w: int) -> int:
-	return int(50.0 * pow(1.5, maxi(w - 1, 0)) * castle_mult)
+	return int(50.0 * pow(1.5, maxi(w - 1, 0)) * castle_mult * (1.0 + 0.6 * keep_stage))
 
 func start_night() -> void:
 	phase = "night"
@@ -1374,9 +1408,6 @@ func start_night() -> void:
 		Fx.popup_text(self, player_pos + Vector2(0, -110), "ZONE: %s" % THEMES[cur_theme].name, Color(1.0, 0.9, 0.5))
 		flash_t = 0.2
 		cam_punch = 0.06
-	if wave % 10 == 0:
-		Fx.popup_text(self, lantern_pos + Vector2(0, -150), "YOUR KEEP GROWS: %s" % ["Hut", "Cottage", "Fort", "Castle", "Great Castle", "Grand Citadel"][mini(wave / 10, 5)], Color(1.0, 0.85, 0.35))
-		flash_t = 0.3
 	music_pen = 0.0
 	var old_max := lantern_max
 	lantern_max = castle_max(wave)
@@ -2446,7 +2477,7 @@ func _draw() -> void:
 	# castle: octagon platform, steps, banners, brazier
 	var fl2 := 0.8 + 0.2 * sin(Time.get_ticks_msec() * 0.015)
 	draw_circle(lantern_pos, 170 * fl2, Color(1, 0.8, 0.3, 0.07 + 0.08 * lantern_hp / lantern_max))
-	var cs: float = [0.55, 0.7, 0.85, 1.0, 1.2, 1.45][mini(wave / 10, 5)]
+	var cs: float = [0.55, 0.7, 0.85, 1.0, 1.2, 1.45][keep_stage]
 	var oct := PackedVector2Array()
 	var oct2 := PackedVector2Array()
 	for oi in 8:
@@ -2454,10 +2485,10 @@ func _draw() -> void:
 		oct2.append(lantern_pos + Vector2.from_angle(oi * TAU / 8.0 + TAU / 16.0) * 96 * cs)
 	draw_colored_polygon(oct, Color(0.28 * dim, 0.28 * dim, 0.33 * dim))
 	draw_colored_polygon(oct2, Color(0.42 * dim, 0.42 * dim, 0.48 * dim))
-	draw_building(mini(wave / 10, 5), dim)
+	draw_building(keep_stage, dim)
 	for oi in 8:
 		draw_line(oct2[oi], oct2[(oi + 1) % 8], Color(0.6 * dim, 0.6 * dim, 0.68 * dim), 3)
-	for bpos in ([Vector2(-92, -92), Vector2(92, -92), Vector2(-92, 92), Vector2(92, 92)] if wave / 10 >= 3 else []):
+	for bpos in ([Vector2(-92, -92), Vector2(92, -92), Vector2(-92, 92), Vector2(92, 92)] if keep_stage >= 3 else []):
 		var bp: Vector2 = lantern_pos + bpos * cs
 		draw_rect(Rect2(bp.x - 3, bp.y - 34, 6, 46), Color(0.4 * dim, 0.3 * dim, 0.2 * dim))
 		draw_colored_polygon(PackedVector2Array([bp + Vector2(3, -32), bp + Vector2(30, -26 + sin(Time.get_ticks_msec() * 0.006 + bp.x) * 3), bp + Vector2(3, -8)]), Color(0.7 * dim, 0.12 * dim, 0.15 * dim))
@@ -2788,6 +2819,7 @@ func _draw_hud() -> void:
 		hudc.draw_rect(Rect2(338, 130, 604, 22), Color.BLACK)
 		hudc.draw_rect(Rect2(340, 132, 600 * br, 18), Color(0.8, 0.15, 0.2))
 		hudc.draw_string(font, Vector2(590, 148), "BOSS  %d/%d" % [boss_ref.hp, boss_ref.max_hp], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE)
+	hudc.draw_string(font, Vector2(20, 158), "Kills %d    Keep: %s" % [total_kills, KEEP_NAMES[keep_stage]], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1, 0.8, 0.8))
 	var xr := clampf(float(xp) / float(xp_need()), 0.0, 1.0)
 	hudc.draw_rect(Rect2(438, 130 if boss_ref == null else 160, 404, 14), Color.BLACK)
 	hudc.draw_rect(Rect2(440, (130 if boss_ref == null else 160) + 2, 400 * xr, 10), Color(0.5, 0.8, 1.0))
