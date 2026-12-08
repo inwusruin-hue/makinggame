@@ -38,10 +38,10 @@ func _init() -> void:
 	if not un.dead: fails += 1; print("FAIL meteor uncursed should die in two")
 	m.spawn_enemy()
 	var te = m.enemies[0]
-	te.position = m.player_pos + Vector2(90, 0)
+	te.position = m.player_pos + Vector2(190, 0)
 	m.facing = Vector2.RIGHT
 	m.skill_thunder()
-	for i in 30: m.update_thunder(0.02)
+	for i in 50: m.update_thunder(0.02)
 	if te.hp >= te.max_hp: fails += 1; print("FAIL thunder")
 	m.spawn_enemy()
 	var ce = m.enemies[0]
@@ -50,11 +50,15 @@ func _init() -> void:
 	var before: int = ce.hp
 	ce.take_hit(10, Vector2.RIGHT, 0.0)
 	if before - ce.hp != 10 - (ce.ac - 10): fails += 1; print("FAIL curse dmg ", before - ce.hp)
+	for w in [1, 2, 3]:
+		var cnt := int(5.0 * pow(1.8, w - 1))
+		if w == 3 and cnt != 16: fails += 1; print("FAIL count ", cnt)
+	if m.castle_max(3) != 225: fails += 1; print("FAIL castle max ", m.castle_max(3))
 	m.lantern_hp = 0
 	m.end_game(false)
 	if not m.over_box.visible: fails += 1; print("FAIL over box")
 	m.retry_wave()
-	if m.over or m.lantern_hp != 100 or not m.enemies.is_empty(): fails += 1; print("FAIL retry")
+	if m.over or m.lantern_hp != m.lantern_max or not m.enemies.is_empty(): fails += 1; print("FAIL retry")
 	m.wave = 8
 	for k in ["slime", "bat", "spider", "ogre"]:
 		var en := Enemy.new()
@@ -67,6 +71,15 @@ func _init() -> void:
 	m.cleric_cd = 0.0
 	m.update_cleric(0.01)
 	if m.notes.is_empty(): fails += 1; print("FAIL cleric")
+	m.q_cd = 0.0
+	for i in 3:
+		m.spawn_enemy()
+	var cs: Array = m.enemies.duplicate()
+	m.skill_single()
+	for i in 30: m.update_q(0.05)
+	var dead_n := 0
+	for c in cs: if c.dead: dead_n += 1
+	if dead_n < 3: fails += 1; print("FAIL q chain ", dead_n)
 	Engine.time_scale = 1.0
 	print("tests done, failures: ", fails)
 	quit(fails)

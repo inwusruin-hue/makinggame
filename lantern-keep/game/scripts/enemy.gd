@@ -28,10 +28,11 @@ func setup(k: String, wave: int) -> void:
 		"bat": hp_m = 0.6; sp_m = 1.7
 		"spider": hp_m = 0.9; sp_m = 1.25
 		"ogre": hp_m = 3.5; sp_m = 0.55; ac += 2; atk_dmg = 12; reach = 62.0
-	max_hp = int((30 + (wave - 1) * 6) * hp_m)
+	max_hp = int(30.0 * pow(1.3, wave - 1) * hp_m)
 	hp = max_hp
 	ac += int(wave * 0.5)
 	speed = (70.0 + minf(wave * 3.0, 60.0)) * sp_m
+	atk_dmg = int(atk_dmg * pow(1.15, wave - 1))
 
 func _process(delta: float) -> void:
 	if dead: return

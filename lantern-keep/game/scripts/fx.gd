@@ -24,7 +24,7 @@ static func damage_number(parent: Node, pos: Vector2, amount: int, crit := false
 	t.tween_property(l, "modulate:a", 0.0, 0.5).set_delay(0.2)
 	t.chain().tween_callback(l.queue_free)
 
-static func sparks(parent: Node, pos: Vector2, dir: Vector2, big := false) -> void:
+static func sparks(parent: Node, pos: Vector2, dir: Vector2, big := false, col := Color(1.0, 0.9, 0.5)) -> void:
 	var p := CPUParticles2D.new()
 	p.position = pos
 	p.emitting = true
@@ -38,7 +38,7 @@ static func sparks(parent: Node, pos: Vector2, dir: Vector2, big := false) -> vo
 	p.initial_velocity_max = 320.0
 	p.scale_amount_min = 3.0
 	p.scale_amount_max = 6.0
-	p.color = Color(1.0, 0.9, 0.5)
+	p.color = col
 	p.z_index = 90
 	parent.add_child(p)
 	var tr: SceneTree = parent.get_tree() if parent.is_inside_tree() else null
@@ -82,6 +82,8 @@ static func synth(kind: String) -> AudioStreamWAV:
 		"thump": dur = 0.3
 		"curse": dur = 0.7
 		"note": dur = 0.3
+		"crack": dur = 0.25
+		"rise": dur = 0.4
 	var n := int(rate * dur)
 	var data := PackedByteArray()
 	data.resize(n * 2)
@@ -100,7 +102,16 @@ static func synth(kind: String) -> AudioStreamWAV:
 				ph += TAU * (1500.0 - 1200.0 * k) / rate
 				v = sin(ph) * 0.3 * k
 			"hit":
-				v = randf_range(-1, 1) * exp(-t * 40.0)
+				ph += TAU * (200.0 - 140.0 * k) / rate
+				v = randf_range(-1, 1) * exp(-t * 45.0) * 0.7 + sin(ph) * exp(-t * 25.0)
+			"crack":
+				ph += TAU * (260.0 - 200.0 * k) / rate
+				y = y * 0.6 + randf_range(-1, 1) * 0.4
+				v = (y * exp(-t * 55.0) * 1.2 + sin(ph) * exp(-t * 14.0) * 0.9)
+			"rise":
+				ph += TAU * (180.0 + 900.0 * k * k) / rate
+				y = y * 0.7 + randf_range(-1, 1) * 0.3
+				v = (sin(ph) * 0.35 + y * 0.5) * sin(PI * minf(k * 1.3, 1.0)) * (1.0 - k * 0.5)
 			"whoosh":
 				y = y * 0.8 + randf_range(-1, 1) * 0.2
 				v = y * 2.5 * sin(PI * k)

@@ -13,6 +13,7 @@ var player_pos := Vector2(560, 360)
 var facing := Vector2.RIGHT
 var lantern_pos := Vector2(640, 360)
 var lantern_hp := 100
+var lantern_max := 100
 var phase := "day"
 var timer := DAY_TIME
 var wave := 0
@@ -32,9 +33,12 @@ var booms: Array = []
 var meteor_flash := 0.0
 var face_x := 1.0
 var kick_t := 0.0
+var q_targets: Array = []
+var q_i := 0
+var q_timer := 0.0
 var f_cd := 0.0
 var thunder_t := 0.0
-var thunder_hit := false
+var thunder_stage := 0
 var thunder_dir := Vector2.RIGHT
 var shocks: Array = []
 var notes: Array = []
@@ -127,6 +131,7 @@ func _process(delta: float) -> void:
 	r_cd = maxf(0.0, r_cd - delta)
 	f_cd = maxf(0.0, f_cd - delta)
 	update_thunder(delta)
+	update_q(delta)
 	curse_wave = maxf(0.0, curse_wave - delta)
 	boom_cd = maxf(0.0, boom_cd - delta)
 	if Input.is_key_pressed(KEY_Q): skill_single()
@@ -141,13 +146,13 @@ func _process(delta: float) -> void:
 		if timer <= 0.0: start_night()
 	else:
 		spawn_cd -= delta
-		if to_spawn > 0 and spawn_cd <= 0.0:
-			spawn_cd = maxf(0.2, 0.7 - wave * 0.03)
+		if to_spawn > 0 and spawn_cd <= 0.0 and enemies.size() < 120:
+			spawn_cd = clampf(40.0 / maxf(to_spawn, 1.0), 0.04, 0.7)
 			to_spawn -= 1
 			spawn_enemy()
 		if to_spawn == 0 and enemies.is_empty():
 			phase = "day"; timer = DAY_TIME
-			lantern_hp = mini(100, lantern_hp + 10)
+			lantern_hp = mini(lantern_max, lantern_hp + int(lantern_max * 0.1))
 	if lantern_hp <= 0: end_game(false)
 	# shake
 	shake = move_toward(shake, 0.0, 40.0 * delta)
@@ -160,8 +165,9 @@ func on_enemy_died(e) -> void:
 	enemies.erase(e)
 	match randi() % 3:
 		0:
-			lantern_hp = mini(100, lantern_hp + 5)
-			Fx.popup_text(self, e.position, "Castle HP +5", Color(0.4, 1.0, 0.5))
+			var heal := maxi(5, int(lantern_max * 0.03))
+			lantern_hp = mini(lantern_max, lantern_hp + heal)
+			Fx.popup_text(self, e.position, "Castle HP +%d" % heal, Color(0.4, 1.0, 0.5))
 		1:
 			atk_bonus += 1
 			Fx.popup_text(self, e.position, "ATK +1", Color(1.0, 0.7, 0.3))
@@ -179,10 +185,16 @@ func sfx(kind: String, db := 0.0, pitch := 1.0) -> void:
 	p.play()
 	p.finished.connect(p.queue_free)
 
+func castle_max(w: int) -> int:
+	return int(100.0 * pow(1.5, maxi(w - 1, 0)))
+
 func start_night() -> void:
 	phase = "night"
 	wave += 1
-	to_spawn = 5 + wave * 4
+	var old_max := lantern_max
+	lantern_max = castle_max(wave)
+	lantern_hp += lantern_max - old_max
+	to_spawn = int(5.0 * pow(1.8, wave - 1))
 	spawn_cd = 0.0
 
 func pick_kind() -> String:
@@ -199,8 +211,9 @@ func retry_wave() -> void:
 	meteors.clear()
 	over = false
 	over_box.visible = false
-	lantern_hp = 100
 	wave = maxi(wave - 1, 0)
+	lantern_max = castle_max(wave)
+	lantern_hp = lantern_max
 	phase = "day"
 	timer = 3.0
 	to_spawn = 0
@@ -273,59 +286,80 @@ func attack() -> void:
 
 func skill_single() -> void:
 	if q_cd > 0.0 or enemies.is_empty(): return
-	var best = null
+	var cands: Array = []
 	for e in enemies:
-		if e.dead: continue
-		if best == null or e.position.distance_to(player_pos) < best.position.distance_to(player_pos): best = e
-	if best == null: return
+		if not e.dead: cands.append(e)
+	if cands.is_empty(): return
+	cands.sort_custom(func(a, b): return a.position.distance_to(player_pos) < b.position.distance_to(player_pos))
 	q_cd = 4.0
+	q_targets = cands.slice(0, 3)
+	q_i = 0
+	q_timer = 0.0
+	update_q(0.0)
+
+func update_q(delta: float) -> void:
+	if q_i >= q_targets.size(): return
+	q_timer -= delta
+	if q_timer > 0.0: return
+	var best = q_targets[q_i]
+	q_i += 1
+	q_timer = 0.13
+	if not is_instance_valid(best) or best.dead:
+		update_q(0.0)
+		return
 	var dir: Vector2 = (best.position - player_pos).normalized()
 	kick_from = player_pos
 	player_pos = best.position - dir * 30.0
 	kick_to = best.position
-	kick_t = 0.35
+	kick_t = 0.3
 	if absf(dir.x) > 0.1: face_x = signf(dir.x)
-	sfx("whoosh", 2.0, 1.3)
-	sfx("thump", 4.0)
-	for j in 3:
-		Fx.damage_number(self, best.position + Vector2(randf_range(-26, 26), -j * 24), 333, true)
-		Fx.sparks(self, best.position, dir.rotated(randf_range(-0.6, 0.6)), true)
-	facing = dir
+	sfx("whoosh", 0.0, 1.4 + 0.1 * q_i)
+	sfx("crack", 5.0, 1.0 + 0.12 * q_i)
+	sfx("hit", 2.0, 0.9 + 0.1 * q_i)
 	best.take_hit(999, dir, 700.0)
-	shake = maxf(shake, 16.0)
-	if is_inside_tree(): Fx.hitstop(get_tree(), 0.15)
+	Fx.damage_number(self, best.position, 999, true)
+	Fx.sparks(self, best.position, dir, true)
+	shake = maxf(shake, 14.0)
+	if is_inside_tree(): Fx.hitstop(get_tree(), 0.06)
 
 func skill_thunder() -> void:
 	if f_cd > 0.0 or thunder_t > 0.0: return
 	f_cd = 6.0
-	thunder_t = 0.45
-	thunder_hit = false
-	thunder_dir = facing
-	sfx("whoosh", 2.0, 0.8)
+	thunder_t = 0.8
+	thunder_stage = 0
+	thunder_dir = facing.normalized()
+	sfx("whoosh", 0.0, 0.7)
 
 func update_thunder(delta: float) -> void:
-	if thunder_t <= 0.0: return
+	if thunder_t <= 0.0:
+		for s in shocks.duplicate():
+			s.t += delta
+			if s.t > 0.7: shocks.erase(s)
+		return
 	thunder_t = maxf(0.0, thunder_t - delta)
-	if not thunder_hit and thunder_t <= 0.2:
-		thunder_hit = true
+	var el := 0.8 - thunder_t
+	while thunder_stage < 3 and el >= 0.12 + 0.2 * thunder_stage:
+		var i := thunder_stage
+		thunder_stage += 1
+		var center := player_pos + thunder_dir * (100.0 + 100.0 * i)
+		shocks.append({"pos": center, "dir": thunder_dir, "t": 0.0, "seed": randf() * 10.0})
 		var hit_any := false
 		for e in enemies.duplicate():
 			if e.dead: continue
-			var d: Vector2 = e.position - player_pos
-			if d.length() <= 190.0 and d.normalized().dot(thunder_dir) > -0.1:
+			if e.position.distance_to(center) <= 90.0:
 				hit_any = true
-				var dmg := 60 + atk_bonus * 3
-				e.take_hit(dmg, d.normalized(), 850.0)
+				var dmg := 30 + atk_bonus * 2
+				e.take_hit(dmg, thunder_dir, 700.0)
 				Fx.damage_number(self, e.position, dmg, true)
-				Fx.sparks(self, e.position, d.normalized(), true)
-		shocks.append({"pos": player_pos, "dir": thunder_dir, "t": 0.0})
-		shake = maxf(shake, 26.0)
-		sfx("thump", 6.0)
-		sfx("boom", 0.0, 1.2)
-		if is_inside_tree() and hit_any: Fx.hitstop(get_tree(), 0.12)
+				Fx.sparks(self, e.position, Vector2.UP, true, Color(0.4, 0.8, 1.0))
+		Fx.sparks(self, center, Vector2.UP, true, Color(0.5, 0.85, 1.0))
+		shake = maxf(shake, 12.0 + 3.0 * i)
+		sfx("crack", 3.0, 1.0 + 0.15 * i)
+		sfx("rise", -2.0, 1.0 + 0.1 * i)
+		if is_inside_tree() and hit_any: Fx.hitstop(get_tree(), 0.05)
 	for s in shocks.duplicate():
 		s.t += delta
-		if s.t > 0.5: shocks.erase(s)
+		if s.t > 0.7: shocks.erase(s)
 
 func skill_curse() -> void:
 	if r_cd > 0.0: return
@@ -407,9 +441,9 @@ func _draw() -> void:
 		draw_circle(Vector2(tx, 10), 7 * fl, Color(1, 0.7, 0.2))
 	# lantern: stone brazier
 	var fl2 := 0.8 + 0.2 * sin(Time.get_ticks_msec() * 0.015)
-	draw_circle(lantern_pos, 130 * fl2, Color(1, 0.8, 0.3, 0.07 + 0.08 * lantern_hp / 100.0))
+	draw_circle(lantern_pos, 130 * fl2, Color(1, 0.8, 0.3, 0.07 + 0.08 * lantern_hp / lantern_max))
 	draw_rect(Rect2(lantern_pos.x - 31, lantern_pos.y + 36, 62, 8), Color.BLACK)
-	draw_rect(Rect2(lantern_pos.x - 30, lantern_pos.y + 37, 60.0 * clampf(lantern_hp / 100.0, 0.0, 1.0), 6), Color(0.3, 0.9, 0.4))
+	draw_rect(Rect2(lantern_pos.x - 30, lantern_pos.y + 37, 60.0 * clampf(float(lantern_hp) / float(lantern_max), 0.0, 1.0), 6), Color(0.3, 0.9, 0.4))
 	draw_rect(Rect2(lantern_pos.x - 22, lantern_pos.y + 6, 44, 24), Color(0.45, 0.45, 0.5))
 	draw_rect(Rect2(lantern_pos.x - 16, lantern_pos.y - 4, 32, 12), Color(0.35, 0.35, 0.4))
 	draw_circle(lantern_pos + Vector2(0, -12), 14 * fl2, Color(1, 0.55, 0.15))
@@ -426,31 +460,53 @@ func _draw() -> void:
 		draw_line(np + Vector2(6, -16), np + Vector2(13, -12), Color(0.5, 0.9, 1.0), 3)
 	# kick afterimages + flying kick
 	if kick_t > 0.0:
-		draw_line(kick_from, kick_to, Color(1, 1, 1, 0.55 * kick_t / 0.35), 22)
+		draw_line(kick_from, kick_to, Color(1, 1, 1, 0.55 * kick_t / 0.3), 22)
 		for i in 5:
 			var gp := kick_from.lerp(kick_to, i / 5.0)
-			Fx.draw_person(self, gp, face_x, Color(0.9, 0.55, 0.2), Color(0.95, 0.8, 0.65), Color(0.1, 0.1, 0.1), false, "kick", 0.5 * (i / 5.0) * kick_t / 0.35)
+			Fx.draw_person(self, gp, face_x, Color(0.9, 0.55, 0.2), Color(0.95, 0.8, 0.65), Color(0.1, 0.1, 0.1), false, "kick", 0.5 * (i / 5.0) * kick_t / 0.3)
 		for j in 8:
 			var ang := j * TAU / 8.0
-			draw_line(kick_to + Vector2.from_angle(ang) * 14, kick_to + Vector2.from_angle(ang) * (46 + 40 * (1.0 - kick_t / 0.35)), Color(1, 0.95, 0.6, kick_t / 0.35), 4)
+			draw_line(kick_to + Vector2.from_angle(ang) * 14, kick_to + Vector2.from_angle(ang) * (46 + 40 * (1.0 - kick_t / 0.3)), Color(1, 0.95, 0.6, kick_t / 0.3), 4)
 	if curse_wave > 0.0:
 		var k := 1.0 - curse_wave / 0.7
 		draw_arc(player_pos, 40 + 1100 * k, 0, TAU, 48, Color(0.9, 0.1, 0.1, 1.0 - k), 14)
 		draw_arc(player_pos, 20 + 1000 * k, 0, TAU, 48, Color(0.5, 0.0, 0.05, 0.6 * (1.0 - k)), 30)
 	var jump_y := 0.0
 	if thunder_t > 0.0:
-		jump_y = -90.0 * sin(PI * clampf((0.45 - thunder_t) / 0.3, 0.0, 1.0))
-		draw_circle(player_pos + Vector2(0, 16), 14, Color(0, 0, 0, 0.3))
-	Fx.draw_person(self, player_pos + Vector2(0, jump_y), face_x, Color(0.9, 0.55, 0.2), Color(0.95, 0.8, 0.65), Color(0.1, 0.1, 0.1), false, "kick" if (kick_t > 0.0 or thunder_t > 0.0) else ("punch" if punch_t > 0.0 else ""))
-	# else ("punch" if punch_t > 0.0 else ""))
+		jump_y = 6.0 if thunder_t > 0.55 else 0.0
+	Fx.draw_person(self, player_pos + Vector2(0, jump_y), face_x, Color(0.9, 0.55, 0.2), Color(0.95, 0.8, 0.65), Color(0.1, 0.1, 0.1), false, "kick" if (kick_t > 0.0 or thunder_t > 0.55) else ("punch" if punch_t > 0.0 else ""))
 	for s in shocks:
-		var k: float = s.t / 0.5
-		var a0: float = s.dir.angle()
-		draw_arc(s.pos, 40 + 170 * k, a0 - 1.2, a0 + 1.2, 24, Color(1.0, 0.85, 0.3, 1.0 - k), 12)
-		draw_arc(s.pos, 20 + 120 * k, a0 - 1.0, a0 + 1.0, 24, Color(1.0, 1.0, 1.0, 0.8 * (1.0 - k)), 6)
+		var sp: Vector2 = s.pos
+		var fade: float = 1.0 - clampf((s.t - 0.35) / 0.35, 0.0, 1.0)
+		# cracked ground
 		for j in 7:
-			var ang: float = a0 - 0.9 + j * 0.3
-			draw_line(s.pos + Vector2.from_angle(ang) * 30, s.pos + Vector2.from_angle(ang) * (60 + 140 * k), Color(0.2, 0.15, 0.1, 1.0 - k), 4)
+			var sd: float = s.seed
+			var ang: float = j * TAU / 7.0 + sd
+			var ln: float = (30.0 + 38.0 * fmod(sd * (j + 1), 1.0)) * minf(s.t / 0.1, 1.0)
+			var mid: Vector2 = sp + Vector2.from_angle(ang + 0.25) * ln * 0.5
+			draw_line(sp, mid, Color(0.02, 0.03, 0.08, fade), 5)
+			draw_line(mid, sp + Vector2.from_angle(ang) * ln, Color(0.02, 0.03, 0.08, fade), 4)
+			draw_line(sp, sp + Vector2.from_angle(ang) * ln * 0.8, Color(0.4, 0.8, 1.0, 0.7 * fade), 2)
+		draw_circle(sp, 26 * fade, Color(0.3, 0.7, 1.0, 0.35 * fade))
+		# blue dragon rising from the crack
+		var rise: float = minf(s.t / 0.16, 1.0)
+		var segs := 9
+		for j in segs:
+			var jf := float(j) / segs
+			var yy := -j * 17.0 * rise
+			var xx := sin(j * 0.9 + s.t * 22.0 + s.seed) * 11.0 * rise
+			var r := (17.0 - j * 1.2)
+			draw_circle(sp + Vector2(xx, yy), r + 6, Color(0.2, 0.5, 1.0, 0.25 * fade))
+			draw_circle(sp + Vector2(xx, yy), r, Color(0.3 + 0.4 * jf, 0.7 + 0.2 * jf, 1.0, 0.9 * fade))
+		var hx := sin((segs - 1) * 0.9 + s.t * 22.0 + s.seed) * 11.0 * rise
+		var hp := sp + Vector2(hx, -(segs - 1) * 17.0 * rise - 8)
+		draw_circle(hp, 15, Color(0.75, 0.95, 1.0, fade))
+		draw_colored_polygon(PackedVector2Array([hp + Vector2(-12, -8), hp + Vector2(-20, -26), hp + Vector2(-4, -12)]), Color(0.5, 0.85, 1.0, fade))
+		draw_colored_polygon(PackedVector2Array([hp + Vector2(12, -8), hp + Vector2(20, -26), hp + Vector2(4, -12)]), Color(0.5, 0.85, 1.0, fade))
+		draw_circle(hp + Vector2(-6, -2), 3, Color(1, 1, 1, fade))
+		draw_circle(hp + Vector2(6, -2), 3, Color(1, 1, 1, fade))
+		draw_circle(hp + Vector2(-6, -2), 1.5, Color(0.1, 0.2, 0.6, fade))
+		draw_circle(hp + Vector2(6, -2), 1.5, Color(0.1, 0.2, 0.6, fade))
 	if swing > 0.0:
 		draw_arc(player_pos, 60, facing.angle() - 0.9, facing.angle() + 0.9, 12, Color(1, 1, 1, 0.8), 6)
 	for m in meteors:
@@ -472,10 +528,10 @@ func _draw() -> void:
 func _draw_hud() -> void:
 	var font := ThemeDB.fallback_font
 	# castle HP bar
-	var ratio := clampf(float(lantern_hp) / 100.0, 0.0, 1.0)
+	var ratio := clampf(float(lantern_hp) / float(lantern_max), 0.0, 1.0)
 	hudc.draw_rect(Rect2(438, 46, 404, 24), Color.BLACK)
 	hudc.draw_rect(Rect2(440, 48, 400 * ratio, 20), Color(1.0 - ratio, 0.8 * ratio + 0.15, 0.2))
-	hudc.draw_string(font, Vector2(560, 64), "CASTLE HP %d/100" % maxi(lantern_hp, 0), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
+	hudc.draw_string(font, Vector2(560, 64), "CASTLE HP %d/%d" % [maxi(lantern_hp, 0), lantern_max], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
 	hudc.draw_string(font, Vector2(520, 92), "ATK +%d    MAG +%d" % [atk_bonus, mag_bonus], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 0.9, 0.6))
 	var defs := [
 		{"k": "Q", "cd": q_cd, "max": 4.0, "col": Color(1.0, 0.8, 0.3)},
