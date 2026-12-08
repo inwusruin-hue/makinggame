@@ -1,5 +1,5 @@
 extends SceneTree
-var jobs := ["monk", "knight", "ranger", "cleric", "wizard"]
+var jobs := [OS.get_environment("SIMJOB")]
 var ji := 0
 var m = null
 var t := 0.0
@@ -29,9 +29,10 @@ func _process(delta: float) -> bool:
 			if m.skill_lv[i] < 30 and m.gold >= m.skill_cost(i):
 				var rl: int = m.SKILL_LEVELS[i] if i < 4 else m.ADV_LEVELS[i - 4]
 				if m.level >= rl: m.upgrade_skill(i)
-		if m.keep_stage < 5 and m.gold >= m.KEEP_COST[m.keep_stage]: m.buy_keep()
+		if m.has_method("buy_enh") and m.gold >= m.enh_cost(): m.buy_enh()
+		if m.keep_stage < 9 and m.gold >= m.KEEP_COST[m.keep_stage] and m.tier_ready(): m.buy_keep()
 		if m.weapon_lv < 4 and m.gold >= m.weapon_cost() and m.level >= 5 * (m.weapon_lv + 1): m.buy_weapon()
-	if m.wave != lastw and m.wave % 3 == 0:
+	if m.wave != lastw and m.wave % 5 == 0:
 		lastw = m.wave
 		print(jobs[ji], " wave ", m.wave, " t=", int(t), " lv ", m.level, " castle ", m.lantern_hp, "/", m.lantern_max, " barrier ", m.barrier_hp, " en ", m.enemies.size(), " kills ", m.total_kills, " ppos ", m.player_pos, " hp ", m.player_hp)
 	if m.over or t > 1500.0:

@@ -1,6 +1,21 @@
 extends RefCounted
 # Korean strings keyed by the exact English text
 const D := {
+	"Main stat of: %s": "주스탯: %s",
+	"(Recommended)": "(추천)",
+	"Damage up": "데미지 증가",
+	"Damage taken down": "받는 피해 감소",
+	"Damage up, crit, dodge": "데미지·치명타·회피",
+	"Crit chance and dodge": "치명타·회피 증가",
+	"Damage up, hero HP": "데미지·체력 증가",
+	"Hero HP up": "체력 증가",
+	"Damage up, skill power": "데미지·스킬 위력",
+	"Skill power up": "스킬 위력 증가",
+	"Damage up, faster cooldown": "데미지·쿨다운 감소",
+	"Faster cooldown, HP regen": "쿨다운 감소·체력 회복",
+	"%s +%d": "%s +%d",
+	"POWER UP!": "파워 업!",
+
 	"Ironfist": "철권사",
 	"Punch combo\nChain kick, Dragon\nFocus, Whirl": "주먹 연타\n연환각, 용, 집중, 회오리",
 	"Chain Kick": "연환각",

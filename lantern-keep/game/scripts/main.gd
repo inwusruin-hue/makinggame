@@ -24,6 +24,13 @@ const CARDS := [
 	{"id": "int", "name": "Intellect", "desc": "INT +%d (skill power)", "lo": 1, "hi": 3},
 	{"id": "wis", "name": "Wisdom", "desc": "WIS +%d (cooldowns, regen)", "lo": 1, "hi": 3},
 ]
+const STAT_INFO := {
+	"str": ["knight", "Damage up", "Damage taken down"],
+	"dex": ["ranger", "Damage up, crit, dodge", "Crit chance and dodge"],
+	"con": ["monk", "Damage up, hero HP", "Hero HP up"],
+	"int": ["wizard", "Damage up, skill power", "Skill power up"],
+	"wis": ["cleric", "Damage up, faster cooldown", "Faster cooldown, HP regen"],
+}
 const ATTACK_RANGE := 70.0
 const COMBO := [
 	{"dmg": 10, "force": 260.0, "stop": 0.05, "shake": 4.0, "reach": 70.0},
@@ -1202,6 +1209,7 @@ func equip_from_bag(i: int) -> void:
 		bag.remove_at(i)
 	gear[slot] = g
 	atk_bonus += int(g.atk)
+	power_up_fx("ATK +%d" % int(g.atk), gear_col(g), bool(g.epic))
 	mag_bonus += int(g.mag)
 	sfx("rise", 0.0, 1.1)
 	build_equip()
@@ -1612,15 +1620,24 @@ func class_change(jk: String) -> void:
 	rank = 1
 	refresh_power()
 	sub_job = jk
-	sfx("boom", -4.0, 1.4)
+	power_up_fx("", Color(0.8, 0.5, 1.0), true)
 	build_shop()
+
+func power_up_fx(extra: String, col: Color, big := false) -> void:
+	for i in (4 if big else 2):
+		add_ring(player_pos, col, 90.0 + 70.0 * i + (60.0 if big else 0.0), 0.35 + 0.12 * i)
+	Fx.popup_text(self, player_pos + Vector2(0, -64), L("POWER UP!") + ("  " + extra if extra != "" else ""), col)
+	cam_punch = maxf(cam_punch, 0.08 if big else 0.04)
+	shake = maxf(shake, 10.0 if big else 4.0)
+	sfx("rise", 2.0, 1.6)
+	if big: sfx("boom", -2.0, 1.2)
 
 func promote() -> void:
 	if gold < 2000 or level < 25: return
 	gold -= 2000
 	rank = 2
 	refresh_power()
-	sfx("boom", 0.0, 1.0)
+	power_up_fx(L("Promoted"), Color(1.0, 0.85, 0.3), true)
 	build_shop()
 
 func use_item(idx: int) -> void:
@@ -2083,6 +2100,7 @@ func drop_gear(epic: bool, pos: Vector2) -> void:
 		cam_punch = maxf(cam_punch, 0.05 if epic else 0.02)
 		add_ring(pos, col, 120.0 if epic else 70.0, 0.5)
 		sfx("rise", 0.0, 1.3 if epic else 1.0)
+		power_up_fx("ATK +%d" % a, col, epic)
 	else:
 		if bag.size() < BAG_CAP:
 			bag.append(g)
@@ -2592,6 +2610,9 @@ func update_bolts(delta: float) -> void:
 					break
 		if done: bolts.erase(b)
 
+func reach_mult() -> float:
+	return minf(1.6, 0.6 + 0.03 * (level - 1) + 0.10 * rank + 0.015 * gear.size() + 0.05 * weapon_lv)
+
 func attack_melee(mult: float, reach_add: float) -> void:
 	var c: Dictionary = COMBO[combo_i]
 	atk_cd = (0.18 if combo_i < 2 else 0.4) * (0.5 if buff_t > 0.0 else 1.0)
@@ -2606,7 +2627,7 @@ func attack_melee(mult: float, reach_add: float) -> void:
 	for e in enemies.duplicate():
 		if e.dead: continue
 		var d: Vector2 = e.position - player_pos
-		if d.length() <= c.reach + reach_add and (d.length() < 30.0 or d.normalized().dot(facing) > 0.2 or (job == "knight" and rank >= 2)):
+		if d.length() <= (c.reach + reach_add) * reach_mult() and (d.length() < 30.0 or d.normalized().dot(facing) > 0.2 or (job == "knight" and rank >= 2)):
 			hit_any = true
 			var dir := d.normalized()
 			var dmgv := int(round(c.dmg * mult)) + atk_bonus
@@ -3195,7 +3216,14 @@ func show_cards() -> void:
 		seen.append(c.id)
 		if cur_cards.size() >= 3: break
 		var val := randi_range(c.lo, c.hi) if c.hi > 0 else 0
-		cur_cards.append({"id": c.id, "val": val, "name": L(c.name), "text": (L(c.desc) % val) if c.hi > 0 else L(c.desc)})
+		var ctext: String = (L(c.desc) % val) if c.hi > 0 else L(c.desc)
+		var cname: String = L(c.name)
+		if STAT_INFO.has(c.id):
+			var si: Array = STAT_INFO[c.id]
+			var is_main: bool = MAIN_STAT[job] == c.id
+			ctext = L("%s +%d") % [cname.split(" ")[0], val] + "\n" + L(si[1] if is_main else si[2]) + "\n" + L("Main stat of: %s") % L(JOBS[si[0]].name)
+			if is_main: cname = "★ " + cname + " " + L("(Recommended)")
+		cur_cards.append({"id": c.id, "val": val, "name": cname, "text": ctext})
 	if card_mode > 0 and cur_cards.size() > 0:
 		var ai: int = randi() % cur_cards.size() if card_mode == 3 else mini(card_mode - 1, cur_cards.size() - 1)
 		if card_mode == 4:
@@ -3862,9 +3890,9 @@ func draw_weapon(a: float) -> void:
 				var dv := Vector2.from_angle(ang)
 				var nv := dv.rotated(PI / 2.0)
 				var hilt := player_pos + dv * 14.0
-				var tip := player_pos + dv * (88.0 if rank >= 2 else 80.0)
-				draw_arc(player_pos, 66, facing.angle() - sw, ang, 24, Color(1.0, 1.0, 1.0, 0.3), 7)
-				draw_arc(player_pos, 66, facing.angle() - sw, ang, 24, Color(0.8, 0.92, 1.0, 0.85), 2.5)
+				var tip := player_pos + dv * ((88.0 if rank >= 2 else 80.0) * reach_mult())
+				draw_arc(player_pos, 66 * reach_mult(), facing.angle() - sw, ang, 24, Color(1.0, 1.0, 1.0, 0.3), 7)
+				draw_arc(player_pos, 66 * reach_mult(), facing.angle() - sw, ang, 24, Color(0.8, 0.92, 1.0, 0.85), 2.5)
 				# slim, sharp blade: tapered polygon
 				var bs := hilt + dv * 8.0
 				draw_colored_polygon(PackedVector2Array([bs + nv * 3.0, tip, bs - nv * 3.0]), Color(0.05, 0.05, 0.08))
