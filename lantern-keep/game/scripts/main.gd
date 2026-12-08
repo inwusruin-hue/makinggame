@@ -877,6 +877,11 @@ func start_job(j: String) -> void:
 	Fx.dmg_mult = 1.0
 	Fx.skill_t = 0.0
 	bgm_streams = {"normal": Fx.synth_music(false), "boss": Fx.synth_music(true)}
+	for k in ["field", "boss"]:
+		var st = load("res://music/%s.mp3" % k)
+		if st is AudioStreamMP3:
+			st.loop = true
+			bgm_streams["normal" if k == "field" else "boss"] = st
 	bgm = AudioStreamPlayer.new()
 	bgm.stream = bgm_streams["normal"]
 	bgm.volume_db = -16.0
