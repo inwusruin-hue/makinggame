@@ -43,3 +43,73 @@ static func sparks(parent: Node, pos: Vector2, dir: Vector2, big := false) -> vo
 	parent.add_child(p)
 	var tr: SceneTree = parent.get_tree() if parent.is_inside_tree() else null
 	if tr: tr.create_timer(0.6).timeout.connect(p.queue_free)
+
+# ---- classic-style pixel humanoid (placeholder art) ----
+static func draw_person(ci: CanvasItem, p: Vector2, fx: float, robe: Color, skin: Color, hair: Color, flash := false, kick := false, a := 1.0) -> void:
+	var r := Color.WHITE if flash else robe
+	var s := Color.WHITE if flash else skin
+	var h := Color.WHITE if flash else hair
+	var dark := r.darkened(0.35)
+	r.a = a; s.a = a; h.a = a; dark.a = a
+	ci.draw_rect(Rect2(p.x - 12, p.y + 14, 24, 5), Color(0, 0, 0, 0.35 * a))  # shadow
+	ci.draw_rect(Rect2(p.x - 8, p.y + 4, 6, 13), dark)
+	if not kick: ci.draw_rect(Rect2(p.x + 2, p.y + 4, 6, 13), dark)
+	ci.draw_rect(Rect2(p.x - 10, p.y - 12, 20, 18), r)
+	ci.draw_rect(Rect2(p.x - 10, p.y + 2, 20, 3), dark)
+	ci.draw_rect(Rect2(p.x - 14, p.y - 10, 5, 14), r)
+	ci.draw_rect(Rect2(p.x + 9, p.y - 10, 5, 14), r)
+	ci.draw_rect(Rect2(p.x - 7, p.y - 26, 14, 14), s)
+	ci.draw_rect(Rect2(p.x - 7, p.y - 26, 14, 5), h)
+	ci.draw_rect(Rect2(p.x + fx * 2 - 4, p.y - 20, 2, 2), Color(0, 0, 0, a))
+	ci.draw_rect(Rect2(p.x + fx * 2 + 2, p.y - 20, 2, 2), Color(0, 0, 0, a))
+	if kick:
+		ci.draw_line(p + Vector2(0, 8), p + Vector2(fx * 38, -2), dark, 9)
+		ci.draw_circle(p + Vector2(fx * 40, -3), 7, s)
+
+# ---- procedural sounds (no audio files needed) ----
+static func synth(kind: String) -> AudioStreamWAV:
+	var rate := 22050
+	var dur := 0.3
+	match kind:
+		"boom": dur = 0.8
+		"whistle": dur = 0.45
+		"hit": dur = 0.12
+		"whoosh": dur = 0.25
+		"thump": dur = 0.3
+		"curse": dur = 0.7
+	var n := int(rate * dur)
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	var ph := 0.0
+	var y := 0.0
+	for i in n:
+		var t := float(i) / rate
+		var k := t / dur
+		var v := 0.0
+		match kind:
+			"boom":
+				y = y * 0.9 + randf_range(-1, 1) * 0.1
+				ph += TAU * (90.0 - 60.0 * k) / rate
+				v = (y * 3.0 + sin(ph) * 0.9) * exp(-t * 5.0)
+			"whistle":
+				ph += TAU * (1500.0 - 1200.0 * k) / rate
+				v = sin(ph) * 0.3 * k
+			"hit":
+				v = randf_range(-1, 1) * exp(-t * 40.0)
+			"whoosh":
+				y = y * 0.8 + randf_range(-1, 1) * 0.2
+				v = y * 2.5 * sin(PI * k)
+			"curse":
+				ph += TAU * (110.0 + 18.0 * sin(t * 40.0)) / rate
+				y = y * 0.95 + randf_range(-1, 1) * 0.05
+				v = (sin(ph) * 0.6 + y) * sin(PI * k) * 0.9
+			"thump":
+				ph += TAU * (160.0 - 100.0 * k) / rate
+				v = sin(ph) * exp(-t * 14.0) + randf_range(-0.3, 0.3) * exp(-t * 50.0)
+		data.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * 30000))
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = rate
+	w.stereo = false
+	w.data = data
+	return w

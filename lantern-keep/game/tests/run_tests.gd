@@ -25,6 +25,13 @@ func _init() -> void:
 	m.skill_meteor()
 	for i in 40: m.update_meteors(0.02)
 	if not m.enemies.is_empty(): fails += 1; print("FAIL meteor")
+	m.spawn_enemy()
+	var ce = m.enemies[0]
+	m.skill_curse()
+	if ce.curse_t <= 0 or m.r_cd <= 0: fails += 1; print("FAIL curse")
+	var before: int = ce.hp
+	ce.take_hit(10, Vector2.RIGHT, 0.0)
+	if before - ce.hp != 15: fails += 1; print("FAIL curse dmg ", before - ce.hp)
 	Engine.time_scale = 1.0
 	print("tests done, failures: ", fails)
 	quit(fails)

@@ -2,7 +2,6 @@ extends Node2D
 ## Lantern Keep prototype: day (prep) -> night (waves), Monk with 3-hit combo.
 
 const DAY_TIME := 6.0
-const WAVES := 3
 const ATTACK_RANGE := 70.0
 const COMBO := [
 	{"dmg": 10, "force": 260.0, "stop": 0.05, "shake": 4.0, "reach": 70.0},
@@ -31,10 +30,21 @@ var e_cd := 0.0
 var meteors: Array = []
 var booms: Array = []
 var meteor_flash := 0.0
+var face_x := 1.0
+var kick_t := 0.0
+var r_cd := 0.0
+var curse_wave := 0.0
+var hudc: Control
+var kick_from := Vector2.ZERO
+var kick_to := Vector2.ZERO
+var boom_cd := 0.0
+var sounds := {}
 var hud: Label
 var cam: Camera2D
 
 func _ready() -> void:
+	if cam != null: return
+	for k in ["boom", "whistle", "hit", "whoosh", "thump", "curse"]: sounds[k] = Fx.synth(k)
 	cam = Camera2D.new()
 	cam.position = Vector2(640, 360)
 	add_child(cam)
@@ -43,6 +53,11 @@ func _ready() -> void:
 	hud.position = Vector2(20, 10)
 	hud.add_theme_font_size_override("font_size", 22)
 	cl.add_child(hud)
+	hudc = Control.new()
+	hudc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hudc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hudc.draw.connect(_draw_hud)
+	cl.add_child(hudc)
 	add_child(cl)
 
 func _process(delta: float) -> void:
@@ -53,6 +68,7 @@ func _process(delta: float) -> void:
 	var v := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 	if v != Vector2.ZERO:
 		facing = v.normalized()
+		if absf(v.x) > 0.1: face_x = signf(v.x)
 		player_pos += v * 230.0 * delta
 	player_pos = player_pos.clamp(Vector2(30, 30), Vector2(1250, 690))
 	# attack
@@ -65,8 +81,13 @@ func _process(delta: float) -> void:
 	q_cd = maxf(0.0, q_cd - delta)
 	e_cd = maxf(0.0, e_cd - delta)
 	meteor_flash = maxf(0.0, meteor_flash - delta)
+	kick_t = maxf(0.0, kick_t - delta)
+	r_cd = maxf(0.0, r_cd - delta)
+	curse_wave = maxf(0.0, curse_wave - delta)
+	boom_cd = maxf(0.0, boom_cd - delta)
 	if Input.is_key_pressed(KEY_Q): skill_single()
 	if Input.is_key_pressed(KEY_E): skill_meteor()
+	if Input.is_key_pressed(KEY_R): skill_curse()
 	update_meteors(delta)
 	# phases
 	timer -= delta
@@ -75,19 +96,29 @@ func _process(delta: float) -> void:
 	else:
 		spawn_cd -= delta
 		if to_spawn > 0 and spawn_cd <= 0.0:
-			spawn_cd = 0.8
+			spawn_cd = maxf(0.25, 0.8 - wave * 0.03)
 			to_spawn -= 1
 			spawn_enemy()
 		if to_spawn == 0 and enemies.is_empty():
-			if wave >= WAVES: end_game(true)
-			else:
-				phase = "day"; timer = DAY_TIME
+			phase = "day"; timer = DAY_TIME
+			lantern_hp = mini(100, lantern_hp + 10)
 	if lantern_hp <= 0: end_game(false)
 	# shake
 	shake = move_toward(shake, 0.0, 40.0 * delta)
 	cam.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake
-	hud.text = "Wave %d/%d  [%s %d]   Lantern HP: %d   WASD/Arrows move, Space/J attack, Q one-hit kill(%.0fs), E blue meteor(%.0fs)" % [wave, WAVES, phase, int(maxf(timer, 0)), lantern_hp, q_cd, e_cd]
+	hud.text = "Wave %d  [%s %d]   Lantern HP: %d   WASD/Arrows move, Space/J attack   Q kick-kill / E meteor / R curse all" % [wave, phase, int(maxf(timer, 0)), lantern_hp]
 	queue_redraw()
+	hudc.queue_redraw()
+
+func sfx(kind: String, db := 0.0, pitch := 1.0) -> void:
+	if not is_inside_tree() or not sounds.has(kind): return
+	var p := AudioStreamPlayer.new()
+	p.stream = sounds[kind]
+	p.volume_db = db
+	p.pitch_scale = pitch
+	add_child(p)
+	p.play()
+	p.finished.connect(p.queue_free)
 
 func start_night() -> void:
 	phase = "night"
@@ -101,6 +132,9 @@ func spawn_enemy() -> void:
 	e.position = lantern_pos + Vector2.from_angle(ang) * 560.0
 	e.position = e.position.clamp(Vector2(10, 10), Vector2(1270, 710))
 	e.target = lantern_pos
+	e.max_hp = 30 + (wave - 1) * 6
+	e.hp = e.max_hp
+	e.speed = 70.0 + minf(wave * 3.0, 60.0)
 	e.died.connect(func(x): enemies.erase(x))
 	e.hit_lantern.connect(func(d): lantern_hp -= d; shake = maxf(shake, 5.0))
 	add_child(e)
@@ -110,6 +144,7 @@ func attack() -> void:
 	var c: Dictionary = COMBO[combo_i]
 	atk_cd = 0.18 if combo_i < 2 else 0.4
 	swing = 0.12
+	sfx("whoosh", -6.0, randf_range(0.9, 1.2))
 	combo_reset = 0.7
 	var hit_any := false
 	var finisher := combo_i == 2
@@ -123,6 +158,8 @@ func attack() -> void:
 			Fx.damage_number(self, e.position, c.dmg, finisher)
 			Fx.sparks(self, e.position, dir, finisher)
 	if hit_any:
+		sfx("hit", 0.0 if not finisher else 4.0, randf_range(0.85, 1.15))
+		if finisher: sfx("thump", 2.0)
 		shake = maxf(shake, c.shake)
 		if is_inside_tree(): Fx.hitstop(get_tree(), c.stop)
 	player_pos += facing * (14.0 if finisher else 6.0)  # lunge
@@ -137,17 +174,34 @@ func skill_single() -> void:
 	if best == null: return
 	q_cd = 4.0
 	var dir: Vector2 = (best.position - player_pos).normalized()
+	kick_from = player_pos
 	player_pos = best.position - dir * 30.0
+	kick_to = best.position
+	kick_t = 0.35
+	if absf(dir.x) > 0.1: face_x = signf(dir.x)
+	sfx("whoosh", 2.0, 1.3)
+	sfx("thump", 4.0)
+	for j in 3:
+		Fx.damage_number(self, best.position + Vector2(randf_range(-26, 26), -j * 24), 333, true)
+		Fx.sparks(self, best.position, dir.rotated(randf_range(-0.6, 0.6)), true)
 	facing = dir
 	best.take_hit(999, dir, 700.0)
-	Fx.damage_number(self, best.position, 999, true)
-	Fx.sparks(self, best.position, dir, true)
 	shake = maxf(shake, 16.0)
 	if is_inside_tree(): Fx.hitstop(get_tree(), 0.15)
+
+func skill_curse() -> void:
+	if r_cd > 0.0: return
+	r_cd = 20.0
+	curse_wave = 0.7
+	sfx("curse", 2.0)
+	shake = maxf(shake, 8.0)
+	for e in enemies:
+		if not e.dead: e.curse_t = 8.0
 
 func skill_meteor() -> void:
 	if e_cd > 0.0 or not meteors.is_empty(): return
 	e_cd = 15.0
+	sfx("whistle", 0.0)
 	var i := 0
 	for e in enemies:
 		if e.dead: continue
@@ -167,6 +221,9 @@ func update_meteors(delta: float) -> void:
 
 func meteor_land(m: Dictionary) -> void:
 	booms.append({"pos": m.pos, "t": 0.0})
+	if boom_cd <= 0.0:
+		boom_cd = 0.08
+		sfx("boom", 3.0, randf_range(0.9, 1.1))
 	var e = m.e
 	if is_instance_valid(e) and not e.dead:
 		e.take_hit(999, (e.position - m.pos + Vector2(0.1, 0)).normalized(), 450.0)
@@ -178,14 +235,51 @@ func meteor_land(m: Dictionary) -> void:
 
 func end_game(win: bool) -> void:
 	over = true
-	hud.text = ("VICTORY! " if win else "The lantern went out... ") + "Press Enter to retry"
+	hud.text = ("VICTORY! " if win else "The lantern went out at wave %d... " % wave) + "Press Enter to retry"
 
 func _draw() -> void:
-	draw_rect(Rect2(0, 0, 1280, 720), Color(0.1, 0.11, 0.15) if phase == "day" else Color(0.03, 0.03, 0.07))
-	draw_circle(lantern_pos, 36, Color(1, 0.8, 0.3, 0.25 + 0.5 * lantern_hp / 100.0))
-	draw_circle(lantern_pos, 18, Color(1, 0.85, 0.4))
-	draw_circle(player_pos, 18, Color(0.9, 0.6, 0.3))
-	draw_line(player_pos, player_pos + facing * 24, Color.WHITE, 4)
+	var night := phase == "night"
+	# stone dungeon floor
+	for gx in 20:
+		for gy in 12:
+			var hsh := ((gx * 73856093) ^ (gy * 19349663)) % 7
+			var base := 0.20 + hsh * 0.012
+			var col := Color(base, base * 0.95, base * 0.9)
+			if night: col = col.darkened(0.55)
+			draw_rect(Rect2(gx * 64, gy * 64, 64, 64), col)
+			draw_rect(Rect2(gx * 64, gy * 64, 64, 2), col.darkened(0.4))
+			draw_rect(Rect2(gx * 64, gy * 64, 2, 64), col.darkened(0.4))
+	# brick wall + torches
+	draw_rect(Rect2(0, 0, 1280, 36), Color(0.28, 0.18, 0.14) if not night else Color(0.12, 0.08, 0.07))
+	for i in 5:
+		var tx := 130.0 + i * 255.0
+		var fl := 0.7 + 0.3 * sin(Time.get_ticks_msec() * 0.012 + i)
+		draw_circle(Vector2(tx, 40), 70 * fl, Color(1, 0.6, 0.2, 0.10 if night else 0.05))
+		draw_rect(Rect2(tx - 3, 12, 6, 14), Color(0.3, 0.2, 0.1))
+		draw_circle(Vector2(tx, 10), 7 * fl, Color(1, 0.7, 0.2))
+	# lantern: stone brazier
+	var fl2 := 0.8 + 0.2 * sin(Time.get_ticks_msec() * 0.015)
+	draw_circle(lantern_pos, 130 * fl2, Color(1, 0.8, 0.3, 0.07 + 0.08 * lantern_hp / 100.0))
+	draw_rect(Rect2(lantern_pos.x - 22, lantern_pos.y + 6, 44, 24), Color(0.45, 0.45, 0.5))
+	draw_rect(Rect2(lantern_pos.x - 16, lantern_pos.y - 4, 32, 12), Color(0.35, 0.35, 0.4))
+	draw_circle(lantern_pos + Vector2(0, -12), 14 * fl2, Color(1, 0.55, 0.15))
+	draw_circle(lantern_pos + Vector2(0, -14), 8 * fl2, Color(1, 0.9, 0.5))
+	# kick afterimages + flying kick
+	if kick_t > 0.0:
+		draw_line(kick_from, kick_to, Color(1, 1, 1, 0.55 * kick_t / 0.35), 22)
+		for i in 5:
+			var gp := kick_from.lerp(kick_to, i / 5.0)
+			Fx.draw_person(self, gp, face_x, Color(0.9, 0.55, 0.2), Color(0.95, 0.8, 0.65), Color(0.1, 0.1, 0.1), false, true, 0.5 * (i / 5.0) * kick_t / 0.35)
+		for j in 8:
+			var ang := j * TAU / 8.0
+			draw_line(kick_to + Vector2.from_angle(ang) * 14, kick_to + Vector2.from_angle(ang) * (46 + 40 * (1.0 - kick_t / 0.35)), Color(1, 0.95, 0.6, kick_t / 0.35), 4)
+	if curse_wave > 0.0:
+		var k := 1.0 - curse_wave / 0.7
+		draw_arc(player_pos, 40 + 1100 * k, 0, TAU, 48, Color(0.7, 0.2, 0.9, 1.0 - k), 14)
+		draw_arc(player_pos, 20 + 1000 * k, 0, TAU, 48, Color(0.4, 0.1, 0.6, 0.6 * (1.0 - k)), 30)
+	Fx.draw_person(self, player_pos, face_x, Color(0.9, 0.55, 0.2), Color(0.95, 0.8, 0.65), Color(0.1, 0.1, 0.1), false, kick_t > 0.0)
+	if swing > 0.0:
+		draw_arc(player_pos, 60, facing.angle() - 0.9, facing.angle() + 0.9, 12, Color(1, 1, 1, 0.8), 6)
 	for m in meteors:
 		if m.t < 0.0: continue
 		var f: float = m.t / 0.45
@@ -201,5 +295,44 @@ func _draw() -> void:
 		draw_arc(b.pos, 40 + 90 * k, 0, TAU, 24, Color(0.5, 0.8, 1.0, 1.0 - k), 5)
 	if meteor_flash > 0.0:
 		draw_rect(Rect2(0, 0, 1280, 720), Color(0.5, 0.8, 1.0, meteor_flash * 1.0))
-	if swing > 0.0:
-		draw_arc(player_pos, 60, facing.angle() - 0.9, facing.angle() + 0.9, 12, Color(1, 1, 1, 0.8), 6)
+
+func _draw_hud() -> void:
+	var font := ThemeDB.fallback_font
+	var defs := [
+		{"k": "Q", "cd": q_cd, "max": 4.0, "col": Color(1.0, 0.8, 0.3)},
+		{"k": "E", "cd": e_cd, "max": 15.0, "col": Color(0.4, 0.7, 1.0)},
+		{"k": "R", "cd": r_cd, "max": 20.0, "col": Color(0.75, 0.3, 0.95)},
+	]
+	for i in 3:
+		var d: Dictionary = defs[i]
+		var c := Vector2(1280 - 220 + i * 76, 720 - 56)
+		var ready: bool = d.cd <= 0.0
+		hudc.draw_rect(Rect2(c - Vector2(32, 32), Vector2(64, 64)), Color(0.08, 0.08, 0.12, 0.9))
+		var col: Color = d.col
+		# icon glyphs
+		if i == 0:
+			hudc.draw_line(c + Vector2(-16, 12), c + Vector2(14, -8), col, 8)
+			hudc.draw_circle(c + Vector2(16, -9), 8, col)
+		elif i == 1:
+			hudc.draw_line(c + Vector2(-20, -22), c + Vector2(4, 2), col.darkened(0.3), 10)
+			hudc.draw_circle(c + Vector2(8, 6), 13, col)
+			hudc.draw_circle(c + Vector2(8, 6), 6, Color.WHITE)
+		else:
+			hudc.draw_circle(c + Vector2(0, -2), 17, col)
+			hudc.draw_rect(Rect2(c.x - 9, c.y - 8, 6, 7), Color.BLACK)
+			hudc.draw_rect(Rect2(c.x + 3, c.y - 8, 6, 7), Color.BLACK)
+			hudc.draw_rect(Rect2(c.x - 6, c.y + 8, 12, 5), col.darkened(0.3))
+		if not ready:
+			var frac: float = clampf(d.cd / d.max, 0.0, 1.0)
+			var pts := PackedVector2Array([c])
+			var steps := 24
+			for s in steps + 1:
+				var ang := -PI / 2.0 + TAU * frac * float(s) / steps
+				pts.append(c + Vector2(cos(ang), sin(ang)) * 46.0)
+			var clipped := PackedVector2Array()
+			for p in pts: clipped.append(Vector2(clampf(p.x, c.x - 32, c.x + 32), clampf(p.y, c.y - 32, c.y + 32)))
+			hudc.draw_colored_polygon(clipped, Color(0, 0, 0, 0.7))
+			hudc.draw_string(font, c + Vector2(-8, 8), str(ceili(d.cd)), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color.WHITE)
+		var bc := col if ready else Color(0.35, 0.35, 0.4)
+		hudc.draw_rect(Rect2(c - Vector2(32, 32), Vector2(64, 64)), bc, false, 3.0)
+		hudc.draw_string(font, c + Vector2(-30, -37), d.k, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
