@@ -382,18 +382,18 @@ func _ready() -> void:
 	cl.add_child(pb)
 	speed_label = Label.new()
 	speed_label.text = "SPEED"
-	speed_label.position = Vector2(880, 17)
-	speed_label.add_theme_font_size_override("font_size", 18)
+	speed_label.position = Vector2(892, 14)
+	speed_label.add_theme_font_size_override("font_size", 16)
 	speed_label.add_theme_color_override("font_color", Color(1.0, 0.9, 0.4))
 	cl.add_child(speed_label)
 	for si in 3:
 		var sb := Button.new()
 		sb.text = ["x1", "x1.5", "x2"][si]
-		sb.position = Vector2(955 + si * 76, 10)
-		sb.custom_minimum_size = Vector2(70, 34)
-		sb.size = Vector2(70, 34)
+		sb.position = Vector2(962 + si * 62, 8)
+		sb.custom_minimum_size = Vector2(58, 34)
+		sb.size = Vector2(58, 34)
 		sb.focus_mode = Control.FOCUS_NONE
-		sb.add_theme_font_size_override("font_size", 18)
+		sb.add_theme_font_size_override("font_size", 16)
 		sb.pressed.connect(set_speed.bind([1.0, 1.5, 2.0][si]))
 		cl.add_child(sb)
 		speed_btns.append(sb)
