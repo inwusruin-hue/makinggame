@@ -97,7 +97,8 @@ static func ai_hero(ci: CanvasItem, p: Vector2, fx: float, style: String, pose: 
 	if punch_prog < 1.0:
 		var k := sin(punch_prog * PI)
 		off = Vector2(sgn * 14.0 * k, 0)
-		tilt += 0.18 * k
+		tilt += (0.42 if style == "knight" else 0.18) * k
+		if style == "knight": off.x *= 1.5
 		sx += 0.10 * k
 		sy -= 0.07 * k
 	var sc := (0.75 + 0.02 * hero_tier)

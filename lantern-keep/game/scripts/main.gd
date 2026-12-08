@@ -3943,7 +3943,6 @@ func draw_weapon(a: float) -> void:
 				var tip := player_pos + dv * ((88.0 if rank >= 2 else 80.0) * reach_mult())
 				draw_arc(player_pos, 66 * reach_mult(), facing.angle() - sw, ang, 24, Color(1.0, 1.0, 1.0, 0.3), 7)
 				draw_arc(player_pos, 66 * reach_mult(), facing.angle() - sw, ang, 24, Color(0.8, 0.92, 1.0, 0.85), 2.5)
-				draw_sword(hilt, tip, blade)
 			else:
 				pass
 		"ranger":

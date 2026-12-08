@@ -12,14 +12,14 @@ JOBS = {
     'monk': ('monk_cute.png', 124, False), 'knight': ('knight_side.jpg', 124, False),
     'ranger': ('ranger_cute.jpg', 124, False), 'cleric': ('cleric_cute.jpg', 124, False), 'wizard': ('wizard_cute.jpg', 130, False),
     'monk_back': ('monk_back.jpg', 124, False), 'knight_back': ('knight_back.jpg', 124, False),
-    'ranger_back': ('ranger_back.jpg', 124, False), 'cleric_back': ('cleric_back.jpg', 124, False), 'wizard_back': ('wizard_back.jpg', 130, False),
+    'ranger_back': ('ranger_back.jpg', 124, False), 'cleric_back': ('cleric_back.jpg', 124, False), 'wizard_back': ('wizard_back.jpg', 130, True),
     'monk_front': ('monk_front.jpg', 124, False), 'knight_front': ('knight_front.jpg', 124, False),
     'ranger_front': ('ranger_front.jpg', 124, False), 'cleric_front': ('cleric_front.jpg', 124, False), 'wizard_front': ('wizard_front.jpg', 130, False),
     'slime': ('m_slime.jpg', 110, True), 'bat': ('m_bat.jpg', 120, True), 'spider': ('m_spider.jpg', 104, True),
     'archer': ('m_archer.jpg', 150, True), 'ogre': ('m_ogre.jpg', 210, True), 'boss': ('m_boss.jpg', 400, True),
 }
 
-CENTER = {'knight': 0.30}
+CENTER = {'knight': 0.30, 'knight_front': 0.53, 'knight_back': 0.36}
 
 def cut(im, THR=34):
     im = im.convert('RGB')
