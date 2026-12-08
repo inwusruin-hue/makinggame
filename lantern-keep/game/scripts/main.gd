@@ -1891,6 +1891,21 @@ func _draw() -> void:
 	draw_circle(lantern_pos + Vector2(0, -16), 24 * fl2, Color(1, 0.55, 0.15))
 	draw_circle(lantern_pos + Vector2(0, -20), 15 * fl2, Color(1, 0.8, 0.3))
 	draw_circle(lantern_pos + Vector2(0, -22), 8 * fl2, Color(1, 0.97, 0.7))
+	# torches around the castle circle + drifting embers
+	var tms := Time.get_ticks_msec() * 0.001
+	for ti in 10:
+		var ta := ti * TAU / 10.0 + 0.2
+		var tp := lantern_pos + Vector2.from_angle(ta) * 300.0
+		var fl := 1.0 + 0.25 * sin(tms * 9.0 + ti * 1.7)
+		draw_circle(tp, 46.0 * fl, Color(1.0, 0.5, 0.15, 0.07))
+		draw_circle(tp, 26.0 * fl, Color(1.0, 0.55, 0.15, 0.12))
+		draw_rect(Rect2(tp.x - 3, tp.y - 2, 6, 18), Color(0.25, 0.17, 0.1))
+		draw_colored_polygon(PackedVector2Array([tp + Vector2(-6, -2), tp + Vector2(0, -16 * fl), tp + Vector2(6, -2)]), Color(1.0, 0.6, 0.15))
+		draw_colored_polygon(PackedVector2Array([tp + Vector2(-3, -2), tp + Vector2(0, -9 * fl), tp + Vector2(3, -2)]), Color(1.0, 0.92, 0.5))
+	for ei in 34:
+		var ex := fmod(ei * 137.5 + tms * (6.0 + ei % 5), WORLD.x)
+		var ey := fmod(WORLD.y - fmod(ei * 91.3 + tms * (14.0 + ei % 7 * 3.0), WORLD.y), WORLD.y)
+		draw_circle(Vector2(ex + sin(tms + ei) * 12.0, ey), 1.5 + (ei % 3) * 0.6, Color(1.0, 0.65, 0.25, 0.35 + 0.25 * sin(tms * 3.0 + ei)))
 	for it in items:
 		var ip: Vector2 = it.pos + Vector2(0, sin(Time.get_ticks_msec() * 0.008 + it.pos.x) * 3.0)
 		if it.t > 9.0 and int(it.t * 6.0) % 2 == 0: continue
@@ -2053,6 +2068,10 @@ func _draw() -> void:
 		draw_rect(Rect2(cam.get_screen_center_position() - Vector2(640, 360), Vector2(1280, 720)), Color(0.5, 0.8, 1.0, meteor_flash * 1.0))
 
 func weapon_glow() -> void:
+	var aura := Fx.elem_color(Fx.hero_elem)
+	aura.a = 0.12 + 0.18 * fx_power()
+	draw_circle(player_pos + Vector2(0, 17), 24.0 + 10.0 * fx_power(), aura)
+	draw_arc(player_pos + Vector2(0, 17), 26.0 + 10.0 * fx_power(), 0, TAU, 24, Color(aura.r, aura.g, aura.b, 0.35), 2.0)
 	var sgn := 1.0 if face_x >= 0.0 else -1.0
 	var base := player_pos + Vector2(sgn * 15.0, -4.0)
 	var gp := base + Vector2(sgn * 4, -28)
@@ -2249,3 +2268,9 @@ func _draw_hud() -> void:
 			hudc.draw_string(font, Vector2(tx2 + 8, mp2.y - 56), "%s   (unlocks Lv %d)" % [an, ADV_LEVELS[ae]], HORIZONTAL_ALIGNMENT_LEFT, 314, 14, Color(1.0, 0.9, 0.5))
 			hudc.draw_string(font, Vector2(tx2 + 8, mp2.y - 34), ADV_DESC[job][ae], HORIZONTAL_ALIGNMENT_LEFT, 314, 14, Color(0.9, 0.9, 0.95))
 			hudc.draw_string(font, Vector2(tx2 + 8, mp2.y - 14), "Cooldown %.0fs" % (float(ADV[job][ae][1]) * cd_mult), HORIZONTAL_ALIGNMENT_LEFT, 314, 14, Color(0.8, 0.8, 0.9))
+	# polish: bar frames, vignette
+	hudc.draw_rect(Rect2(438, 46, 404, 24), Color(0.85, 0.7, 0.3), false, 2.0)
+	hudc.draw_rect(Rect2(440, 48, 400 * clampf(float(lantern_hp) / float(lantern_max), 0.0, 1.0), 6), Color(1, 1, 1, 0.22))
+	hudc.draw_rect(Rect2(20, 176, 204, 18), Color(0.85, 0.7, 0.3), false, 2.0)
+	for vi in 9:
+		hudc.draw_rect(Rect2(vi * 16, vi * 9, 1280 - vi * 32, 720 - vi * 18), Color(0, 0, 0, 0.05), false, 16.0)

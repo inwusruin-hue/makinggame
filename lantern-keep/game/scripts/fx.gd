@@ -34,28 +34,64 @@ static func elem_color(el: String) -> Color:
 
 static func synth_music(boss: bool) -> AudioStreamWAV:
 	var rate := 11025
-	var bpm := 150.0 if boss else 96.0
+	var bpm := 148.0 if boss else 112.0
 	var beat := 60.0 / bpm
-	var chords: Array = [[40, 47, 52], [41, 48, 53], [38, 45, 50], [39, 46, 51]] if boss else [[45, 52, 57], [41, 48, 53], [48, 55, 60], [43, 50, 55]]
-	var n := int(rate * beat * 16.0)
+	# bars: [root midi, minor?]
+	var bars: Array = [[40, true], [36, false], [38, false], [35, false], [40, true], [36, false], [35, false], [40, true]] if boss else [[45, true], [41, false], [48, false], [43, false], [45, true], [41, false], [43, false], [40, false]]
+	var key := 52 if boss else 57
+	var scale := [0, 3, 5, 7, 10, 12, 15, 17]
+	var seed := 4242
+	var mel: Array = []
+	var prev := 3
+	for i in 64:
+		seed = (seed * 1103515245 + 12345) & 0x7fffffff
+		var r := (seed >> 8) % 8
+		if r == 0 or r == 5: mel.append(-1)
+		else:
+			prev = clampi(prev + ((seed >> 12) % 5) - 2, 0, 7)
+			mel.append(prev)
+	var n := int(rate * beat * 32.0)
 	var data := PackedByteArray()
 	data.resize(n * 2)
 	for i in n:
 		var t := float(i) / rate
 		var b := t / beat
-		var ch: Array = chords[int(b / 4.0) % 4]
+		var bar := int(b / 4.0) % 8
+		var root: int = bars[bar][0]
+		var third: int = 3 if bars[bar][1] else 4
 		var tb := fmod(b, 4.0)
-		var env := clampf(tb * 10.0, 0.0, 1.0) * (1.0 - 0.3 * tb / 4.0)
-		var v := sin(TAU * 440.0 * pow(2.0, (ch[0] - 12 - 69) / 12.0) * t) * 0.28 * env
-		for m in ch:
-			v += sin(TAU * 440.0 * pow(2.0, (m + 12 - 69) / 12.0) * t) * 0.05 * env
-		var step := int(fmod(b * 2.0, 8.0))
-		var sp := fmod(b * 2.0, 1.0)
-		var note: int = ch[step % 3] + 12 * (1 + int(step / 3) % 2)
-		v += sin(TAU * 440.0 * pow(2.0, (note + 12 - 69) / 12.0) * t) * 0.13 * exp(-sp * 5.0)
+		var v := 0.0
+		# pad
+		var penv := clampf(tb * 6.0, 0.0, 1.0) * (1.0 - 0.25 * tb / 4.0)
+		v += (sin(TAU * 440.0 * pow(2.0, (root + 12 - 69) / 12.0) * t) + sin(TAU * 440.0 * pow(2.0, (root + 12 + third - 69) / 12.0) * t) + sin(TAU * 440.0 * pow(2.0, (root + 19 - 69) / 12.0) * t)) * 0.035 * penv
+		# bass (8th notes)
+		var e8 := fmod(b * 2.0, 1.0)
+		var s8 := int(b * 2.0) % 8
+		var bn := root if (s8 % 4 != 3) else root + 7
+		if boss and s8 % 2 == 1: bn = root + 12
+		var bf := 440.0 * pow(2.0, (bn - 12 - 69) / 12.0)
+		var bph := TAU * bf * t
+		v += (sin(bph) + 0.35 * sin(bph * 2.0) + (0.25 * sign(sin(bph)) if boss else 0.0)) * 0.2 * exp(-e8 * 3.0)
+		# drums
+		var bt := fmod(b, 1.0) * beat
+		v += sin(TAU * (48.0 + 90.0 * exp(-bt * 40.0)) * bt) * exp(-bt * 14.0) * 0.55
 		if boss:
-			var tbt := fmod(b, 1.0) * beat
-			v += sin(TAU * 55.0 * tbt) * exp(-tbt * 18.0) * 0.4
+			var bt2 := fmod(b + 0.5, 1.0) * beat
+			v += sin(TAU * 55.0 * bt2) * exp(-bt2 * 22.0) * 0.25
+		var sb := fmod(b - 1.0, 2.0)
+		if sb >= 0.0 and sb < 0.5:
+			var st := sb * beat
+			v += randf_range(-1.0, 1.0) * exp(-st * 22.0) * 0.28 + sin(TAU * 190.0 * st) * exp(-st * 30.0) * 0.2
+		var ht := fmod(b * 2.0 + 0.5, 1.0) * beat * 0.5
+		v += randf_range(-1.0, 1.0) * exp(-ht * 90.0) * 0.09
+		# melody
+		var step := int(b * 2.0) % 64
+		var mi: int = mel[step]
+		if mi >= 0 and bar >= 1:
+			var mt := e8 * beat * 0.5
+			var mf := 440.0 * pow(2.0, (key + 12 + scale[mi] - 69) / 12.0)
+			var mp := TAU * mf * t
+			v += (sin(mp) + 0.3 * sin(mp * 2.0) + 0.1 * sin(mp * 3.0)) * 0.13 * exp(-mt * 7.0)
 		data.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * 30000.0))
 	var w := AudioStreamWAV.new()
 	w.format = AudioStreamWAV.FORMAT_16_BITS
@@ -65,7 +101,6 @@ static func synth_music(boss: bool) -> AudioStreamWAV:
 	w.loop_begin = 0
 	w.loop_end = n
 	return w
-## Hit-feel helpers: hitstop, screen shake, damage numbers, sparks.
 
 static func hitstop(tree: SceneTree, seconds: float) -> void:
 	if tree == null: return
