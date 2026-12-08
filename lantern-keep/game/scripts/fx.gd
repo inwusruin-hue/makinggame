@@ -15,6 +15,12 @@ static var player_solid := false
 static var hero_tier := 0
 static var power := 0.0
 static var int_mult := 1.0
+const KO := preload("res://scripts/ko.gd")
+static var lang := "ko"
+
+static func L(s: String) -> String:
+	if lang != "ko": return s
+	return KO.D.get(s, s)
 static var crit_chance := 0.05
 static var last_crit := false
 static var face_vy := 0.0
@@ -287,7 +293,7 @@ static func synth(kind: String) -> AudioStreamWAV:
 
 static func popup_text(parent: Node, pos: Vector2, text: String, col: Color) -> void:
 	var l := Label.new()
-	l.text = text
+	l.text = L(text)
 	l.position = pos + Vector2(-30, -60)
 	l.z_index = 120
 	l.add_theme_font_size_override("font_size", 20)
