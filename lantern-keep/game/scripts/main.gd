@@ -239,6 +239,8 @@ var skill_lv := [1, 1, 1, 1]
 var shop_open := false
 var shop_box: Control
 var shop_list: VBoxContainer
+var shop_tab := 0
+var shop_grid: GridContainer
 var bgm: AudioStreamPlayer
 var bgm_streams := {}
 var bgm_boss := false
@@ -470,10 +472,18 @@ func _ready() -> void:
 	var shc := CenterContainer.new()
 	shc.set_anchors_preset(Control.PRESET_FULL_RECT)
 	shop_box.add_child(shc)
+	var panel := PanelContainer.new()
+	var sbx := StyleBoxFlat.new()
+	sbx.bg_color = Color(0.07, 0.08, 0.12, 1.0)
+	sbx.border_color = Color(0.85, 0.7, 0.3)
+	sbx.set_border_width_all(3)
+	sbx.set_content_margin_all(16)
+	panel.add_theme_stylebox_override("panel", sbx)
+	shc.add_child(panel)
 	shop_list = VBoxContainer.new()
-	shop_list.custom_minimum_size = Vector2(620, 0)
-	shop_list.add_theme_constant_override("separation", 6)
-	shc.add_child(shop_list)
+	shop_list.custom_minimum_size = Vector2(900, 560)
+	shop_list.add_theme_constant_override("separation", 10)
+	panel.add_child(shop_list)
 	shop_box.visible = false
 	cl.add_child(shop_box)
 	# hero select
@@ -623,6 +633,63 @@ func shop_btn(text: String, cb: Callable, enabled := true, icon := "") -> void:
 	row.add_child(b)
 	shop_list.add_child(row)
 
+func shop_card(icon: String, title: String, desc: String, price: String, enabled: bool, cb: Callable) -> void:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(284, 104)
+	b.disabled = not enabled
+	b.focus_mode = Control.FOCUS_NONE
+	b.pressed.connect(cb)
+	var ic := Control.new()
+	ic.position = Vector2(10, 12)
+	ic.custom_minimum_size = Vector2(44, 44)
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ic.draw.connect(draw_shop_icon.bind(ic, icon, enabled))
+	b.add_child(ic)
+	var l1 := Label.new()
+	l1.text = title
+	l1.position = Vector2(64, 6)
+	l1.size = Vector2(212, 24)
+	l1.clip_text = true
+	l1.add_theme_font_size_override("font_size", 17)
+	l1.add_theme_color_override("font_color", Color(1.0, 0.92, 0.55) if enabled else Color(0.6, 0.6, 0.65))
+	l1.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(l1)
+	var l2 := Label.new()
+	l2.text = wrap_text(desc, 34)
+	l2.position = Vector2(64, 32)
+	l2.custom_minimum_size = Vector2(212, 44)
+	l2.size = Vector2(212, 44)
+	l2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l2.clip_text = true
+	l2.add_theme_font_size_override("font_size", 13)
+	l2.add_theme_color_override("font_color", Color(0.85, 0.88, 0.95) if enabled else Color(0.5, 0.5, 0.55))
+	l2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(l2)
+	var l3 := Label.new()
+	l3.text = price
+	l3.position = Vector2(64, 78)
+	l3.size = Vector2(212, 22)
+	l3.add_theme_font_size_override("font_size", 15)
+	l3.add_theme_color_override("font_color", Color(0.5, 1.0, 0.6) if enabled else Color(0.75, 0.45, 0.45))
+	l3.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(l3)
+	shop_grid.add_child(b)
+
+func wrap_text(t: String, w: int) -> String:
+	var out := ""
+	var line := ""
+	for word in t.split(" "):
+		if line.length() + word.length() + 1 > w and line != "":
+			out += line + "\n"
+			line = word
+		else:
+			line = word if line == "" else line + " " + word
+	return out + line
+
+func set_shop_tab(i: int) -> void:
+	shop_tab = i
+	build_shop()
+
 func draw_shop_icon(c: Control, kind: String, enabled: bool) -> void:
 	var p := Vector2(22, 22)
 	var a := 1.0 if enabled else 0.4
@@ -682,23 +749,49 @@ func skill_cost(i: int) -> int:
 func build_shop() -> void:
 	for ch in shop_list.get_children(): ch.queue_free()
 	shop_label("SHOP      Gold: %d      Items %d/%d      [B] close" % [gold, inv.size(), inv_cap()], 24, Color(1, 0.9, 0.4))
-	shop_label("Weapon: %s     Rank: %s" % [WEAPONS[job][weapon_tier()], ["Novice", "Class Change", "Promoted"][rank]], 16, Color(0.8, 0.9, 1.0))
-	if weapon_lv < 4:
-		var wp := weapon_cost()
-		shop_btn("Buy weapon: %s (glows %s) - %dg  (needs Lv %d)" % [WEAPONS[job][weapon_lv + 1], Fx.hero_elem, wp, 5 * (weapon_lv + 1)], buy_weapon, gold >= wp and level >= 5 * (weapon_lv + 1), "weapon")
-	for k in SHOP_ITEMS:
-		shop_btn("Buy %s - %dg" % [SHOP_ITEMS[k][0], SHOP_ITEMS[k][1]], buy_item.bind(k), gold >= SHOP_ITEMS[k][1] and inv.size() < inv_cap(), k)
-	shop_btn("CASH ITEM: Prism Necklace (beats all elements) - %dg%s" % [NECKLACE_COST, "  [OWNED]" if Fx.necklace else ""], buy_necklace, not Fx.necklace and gold >= NECKLACE_COST, "necklace")
-	var keys := ["Q", "E", "R", "F"]
-	for i in 4:
-		var sk: Array = JOBS[job].skills[i]
-		shop_btn("Upgrade %s %s  Lv %d (tier %d) - %dg" % [keys[i], sk[0], skill_lv[i], skill_tier(i) + 1, skill_cost(i)], upgrade_skill.bind(i), gold >= skill_cost(i) and level >= SKILL_LEVELS[i] and skill_lv[i] < 30, "skill" + keys[i])
-	if rank == 0:
-		shop_label("Class change (Lv 10, 400g): learn another job's first skill (key T)", 16, Color(0.8, 1.0, 0.8))
-		for jk in ["monk", "knight", "ranger", "cleric", "wizard"]:
-			if jk != job: shop_btn("Change class: learn %s - %s" % [JOBS[jk].name, JOBS[jk].skills[0][0]], class_change.bind(jk), level >= 10 and gold >= 400, "class")
-	elif rank == 1:
-		shop_btn("PROMOTION (Lv 25, 2000g): 5 slots, +50% damage, +100 HP, stronger skills", promote, level >= 25 and gold >= 2000, "promote")
+	shop_label("Weapon: %s     Rank: %s" % [WEAPONS[job][weapon_tier()], ["Novice", "Class Change", "Promoted"][rank]], 15, Color(0.8, 0.9, 1.0))
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 8)
+	for ti in 4:
+		var tb := Button.new()
+		tb.text = ["Gear", "Items", "Skill Upgrade", "Class"][ti]
+		tb.custom_minimum_size = Vector2(150, 36)
+		tb.focus_mode = Control.FOCUS_NONE
+		tb.add_theme_font_size_override("font_size", 18)
+		tb.modulate = Color(1.0, 0.85, 0.2) if ti == shop_tab else Color(0.75, 0.75, 0.8)
+		tb.pressed.connect(set_shop_tab.bind(ti))
+		tabs.add_child(tb)
+	shop_list.add_child(tabs)
+	shop_grid = GridContainer.new()
+	shop_grid.columns = 3
+	shop_grid.add_theme_constant_override("h_separation", 10)
+	shop_grid.add_theme_constant_override("v_separation", 10)
+	shop_list.add_child(shop_grid)
+	match shop_tab:
+		0:
+			if weapon_lv < 4:
+				var wp := weapon_cost()
+				shop_card("weapon", WEAPONS[job][weapon_lv + 1], "Stronger hits, glows %s. Needs Lv %d." % [Fx.hero_elem, 5 * (weapon_lv + 1)], "%dg" % wp, gold >= wp and level >= 5 * (weapon_lv + 1), buy_weapon)
+			else:
+				shop_card("weapon", "Weapon maxed", "Best weapon equipped.", "MAX", false, func(): pass)
+			shop_card("necklace", "Prism Necklace", "Beats all elements.", "OWNED" if Fx.necklace else "%dg" % NECKLACE_COST, not Fx.necklace and gold >= NECKLACE_COST, buy_necklace)
+		1:
+			for k in SHOP_ITEMS:
+				var nm: String = str(SHOP_ITEMS[k][0]).split(" (")[0]
+				shop_card(k, nm, ITEM_DESC[k], "%dg" % SHOP_ITEMS[k][1], gold >= SHOP_ITEMS[k][1] and inv.size() < inv_cap(), buy_item.bind(k))
+		2:
+			var keys := ["Q", "E", "R", "F"]
+			for i in 4:
+				var sk: Array = JOBS[job].skills[i]
+				shop_card("skill" + keys[i], "%s %s  Lv %d" % [keys[i], sk[0], skill_lv[i]], SKILL_DESC[job][i], "%dg" % skill_cost(i) if level >= SKILL_LEVELS[i] else "Unlocks at Lv %d" % SKILL_LEVELS[i], gold >= skill_cost(i) and level >= SKILL_LEVELS[i] and skill_lv[i] < 30, upgrade_skill.bind(i))
+		3:
+			if rank == 0:
+				for jk in ["monk", "knight", "ranger", "cleric", "wizard"]:
+					if jk != job: shop_card("class", "Learn %s" % JOBS[jk].skills[0][0], "Class change: use %s's first skill (key T). Needs Lv 10." % JOBS[jk].name, "400g", level >= 10 and gold >= 400, class_change.bind(jk))
+			elif rank == 1:
+				shop_card("promote", "PROMOTION", "5 slots, +50% damage, +100 HP, stronger skills. Needs Lv 25.", "2000g", level >= 25 and gold >= 2000, promote)
+			else:
+				shop_card("promote", "Promoted", "You have reached the top rank.", "MAX", false, func(): pass)
 
 func buy_item(k: String) -> void:
 	var price: int = SHOP_ITEMS[k][1]
