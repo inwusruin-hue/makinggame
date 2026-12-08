@@ -18,10 +18,11 @@ const CARDS := [
 	{"id": "cd", "name": "Quick Hands", "desc": "Cooldowns -%d%%", "lo": 5, "hi": 15},
 	{"id": "drop", "name": "Lucky Drops", "desc": "Item drop rate +%d%%", "lo": 5, "hi": 15},
 	{"id": "restore", "name": "Full Restore", "desc": "Castle HP to full", "lo": 0, "hi": 0},
-	{"id": "str", "name": "Strength", "desc": "STR +%d (damage)", "lo": 1, "hi": 3},
+	{"id": "str", "name": "Strength", "desc": "STR +%d (see stats)", "lo": 1, "hi": 3},
 	{"id": "dex", "name": "Dexterity", "desc": "DEX +%d (crit, dodge)", "lo": 1, "hi": 3},
 	{"id": "con", "name": "Constitution", "desc": "CON +%d (hero HP)", "lo": 1, "hi": 3},
 	{"id": "int", "name": "Intellect", "desc": "INT +%d (skill power)", "lo": 1, "hi": 3},
+	{"id": "wis", "name": "Wisdom", "desc": "WIS +%d (cooldowns, regen)", "lo": 1, "hi": 3},
 ]
 const ATTACK_RANGE := 70.0
 const COMBO := [
@@ -226,8 +227,8 @@ func draw_castle_stage() -> void:
 		var pu := 1.0 + 0.04 * sin(tms * 3.0)
 		draw_arc(lantern_pos, 190.0 * pu, 0, TAU, 48, Color(1.0, 0.95, 0.6, 0.6), 4)
 		draw_arc(lantern_pos, 212.0 * pu, 0, TAU, 48, Color(0.8, 0.9, 1.0, 0.35), 2)
-var stats := {"str": 0, "dex": 0, "con": 0, "int": 0}
-const MAIN_STAT := {"monk": "con", "knight": "str", "ranger": "dex", "cleric": "int", "wizard": "int"}
+var stats := {"str": 0, "dex": 0, "con": 0, "int": 0, "wis": 0}
+const MAIN_STAT := {"monk": "con", "knight": "str", "ranger": "dex", "cleric": "wis", "wizard": "int"}
 var cur_cards: Array = []
 var auto_on := false
 var auto_btn: Button
@@ -291,6 +292,8 @@ func make_heartbeat() -> AudioStreamWAV:
 var bgm_streams := {}
 var bgm_boss := false
 var cd_mult := 1.0
+func cdm() -> float:
+	return cd_mult * (1.0 - minf(0.3, 0.006 * stats.wis))
 var speed_mult := 1.0
 var drop_rate := 0.4
 var castle_mult := 1.0
@@ -341,6 +344,7 @@ var lantern_pos := Vector2(1280, 720)
 var lantern_hp := 50
 var lantern_max := 50
 var player_hp := 130
+var wis_acc := 0.0
 var player_max := 130
 var hurt_t := 0.0
 var calm_t := 0.0
@@ -786,9 +790,12 @@ func weapon_tier() -> int:
 
 func refresh_power() -> void:
 	Fx.power = fx_power()
-	Fx.dmg_mult = 1.0 + 0.2 * weapon_tier() + [0.0, 0.25, 0.75][rank] + 0.02 * stats.str
+	# main stat drives damage (3%/pt); monk also gets STR at 0.8x
+	var main_pow: float = 0.03 * float(stats[MAIN_STAT[job]])
+	if job == "monk": main_pow += 0.03 * 0.8 * float(stats.str)
+	Fx.dmg_mult = 1.0 + 0.2 * weapon_tier() + [0.0, 0.25, 0.75][rank] + main_pow
 	Fx.crit_chance = minf(0.8, (0.30 if job == "ranger" else 0.05) + 0.005 * stats.dex)
-	Fx.int_mult = 1.0 + 0.02 * stats.int
+	Fx.int_mult = 1.0 + main_pow + 0.015 * stats.int
 	player_max = 100 + 30 * level + 8 * stats.con + 100 * rank
 
 func toggle_shop() -> void:
@@ -1297,6 +1304,7 @@ func load_game(path: String) -> void:
 	keep_stage = int(c.get_value("s", "keep", 0))
 	total_kills = int(c.get_value("s", "kills", 0))
 	prio = Array(c.get_value("s", "prio", prio))
+	if not prio.has("wis"): prio.append("wis")
 	card_mode = int(c.get_value("s", "card_mode", 0))
 	if card_mode_btn != null:
 		card_mode = (card_mode + 4) % 5
@@ -1307,7 +1315,9 @@ func load_game(path: String) -> void:
 	drop_rate = float(c.get_value("s", "drop", 0.4))
 	Fx.necklace = bool(c.get_value("s", "necklace", false))
 	weapon_lv = int(c.get_value("s", "weapon", 0))
-	stats = Dictionary(c.get_value("s", "stats", {"str": 0, "dex": 0, "con": 0, "int": 0}))
+	stats = {"str": 0, "dex": 0, "con": 0, "int": 0, "wis": 0}
+	var ss: Dictionary = Dictionary(c.get_value("s", "stats", {}))
+	for k in ss: stats[k] = int(ss[k])
 	lantern_max = castle_max(maxi(wave, 1))
 	lantern_hp = lantern_max
 	cur_theme = theme_idx()
@@ -1333,7 +1343,7 @@ func start_job(j: String) -> void:
 	Fx.hero_elem = ELEM[j]
 	refill_barrier()
 	Fx.crit_chance = 0.30 if j == "ranger" else 0.05
-	stats = {"str": 0, "dex": 0, "con": 0, "int": 0}
+	stats = {"str": 0, "dex": 0, "con": 0, "int": 0, "wis": 0}
 	Fx.necklace = false
 	Fx.dmg_mult = 1.0
 	Fx.skill_t = 0.0
@@ -1410,6 +1420,11 @@ func _process(delta: float) -> void:
 	saved_flash = maxf(0.0, saved_flash - delta)
 	if Time.get_ticks_msec() - last_save_ms > 10000 and wave > 0: save_game(true)
 	hurt_t = maxf(0.0, hurt_t - delta)
+	if stats.wis > 0 and player_hp > 0:
+		wis_acc += player_max * 0.002 * stats.wis * delta
+		if wis_acc >= 1.0:
+			player_hp = mini(player_max, player_hp + int(wis_acc))
+			wis_acc -= floor(wis_acc)
 	for cf in coin_fx.duplicate():
 		cf.t += delta
 		if cf.t > 0.45 + cf.off:
@@ -1740,7 +1755,7 @@ func on_player_hit(d: int) -> void:
 		hurt_t = 0.3
 		Fx.popup_text(self, player_pos, "DODGE", Color(0.6, 1.0, 0.9))
 		return
-	var dmg := maxi(1, int(d * 0.5 * (0.5 if shield_t > 0.0 else 1.0)))
+	var dmg := maxi(1, int(d * 0.5 * (0.5 if shield_t > 0.0 else 1.0) * (1.0 - minf(0.3, 0.005 * stats.str))))
 	player_hp -= dmg
 	hurt_t = 0.4
 	calm_t = 0.0
@@ -2207,7 +2222,7 @@ func use_adv(e: int) -> void:
 			cds[5 + e] = 1.0
 		return
 	if cds[5 + e] > 0.0: return
-	cds[5 + e] = float(ADV[job][e][1]) * cd_mult
+	cds[5 + e] = float(ADV[job][e][1]) * cdm()
 	var atier := skill_tier(4 + e)
 	Fx.skill_boost = (1.0 + 0.2 * e + 0.25 * float((skill_lv[4 + e] - 1) % 10) + 1.5 * atier) * (1.0 + 0.06 * wave) * Fx.int_mult * (1.0 + 0.25 * rank)
 	Fx.skill_t = 2.5
@@ -2384,7 +2399,7 @@ func living() -> Array:
 
 func monk_focus() -> void:
 	if cds[2] > 0.0: return
-	cds[2] = 12.0 * cd_mult
+	cds[2] = 12.0 * cdm()
 	buff_t = 5.0
 	sfx("rise", -2.0, 1.2)
 	add_ring(player_pos, Color(1.0, 0.6, 0.2), 130.0, 0.5)
@@ -2392,7 +2407,7 @@ func monk_focus() -> void:
 
 func monk_whirl() -> void:
 	if cds[3] > 0.0: return
-	cds[3] = 9.0 * cd_mult
+	cds[3] = 9.0 * cdm()
 	for e in living():
 		var d: Vector2 = e.position - player_pos
 		if d.length() <= 170.0:
@@ -2407,7 +2422,7 @@ func monk_whirl() -> void:
 
 func knight_f() -> void:
 	if cds[3] > 0.0: return
-	cds[3] = 9.0 * cd_mult
+	cds[3] = 9.0 * cdm()
 	var f := facing.normalized()
 	var start := player_pos
 	player_pos = (player_pos + f * 280.0).clamp(Vector2(80, 90), WORLD - Vector2(80, 80))
@@ -2424,7 +2439,7 @@ func knight_f() -> void:
 
 func ranger_f() -> void:
 	if cds[3] > 0.0: return
-	cds[3] = 10.0 * cd_mult
+	cds[3] = 10.0 * cdm()
 	for e in living():
 		if e.position.distance_to(player_pos) <= 210.0:
 			e.stun_t = 1.8
@@ -2437,7 +2452,7 @@ func cleric_judgment() -> void:
 	if cds[2] > 0.0: return
 	var pool := living()
 	if pool.is_empty(): return
-	cds[2] = 12.0 * cd_mult
+	cds[2] = 12.0 * cdm()
 	pool.shuffle()
 	for i in mini(6, pool.size()):
 		var e = pool[i]
@@ -2450,7 +2465,7 @@ func cleric_judgment() -> void:
 
 func cleric_sanctum() -> void:
 	if cds[3] > 0.0: return
-	cds[3] = 14.0 * cd_mult
+	cds[3] = 14.0 * cdm()
 	shield_t = 4.0
 	for e in living():
 		var d: Vector2 = e.position - lantern_pos
@@ -2464,7 +2479,7 @@ func cleric_sanctum() -> void:
 
 func knight_q() -> void:
 	if cds[0] > 0.0: return
-	cds[0] = 5.0 * cd_mult
+	cds[0] = 5.0 * cdm()
 	var f := facing.normalized()
 	slashes.append({"pos": player_pos, "dir": f, "t": 0.0, "life": 0.35})
 	var hit := false
@@ -2483,7 +2498,7 @@ func knight_q() -> void:
 
 func knight_e() -> void:
 	if cds[1] > 0.0: return
-	cds[1] = 10.0 * cd_mult
+	cds[1] = 10.0 * cdm()
 	for e in living():
 		var d: Vector2 = e.position - player_pos
 		if d.length() <= 290.0:
@@ -2496,7 +2511,7 @@ func knight_e() -> void:
 
 func knight_r() -> void:
 	if cds[2] > 0.0: return
-	cds[2] = 15.0 * cd_mult
+	cds[2] = 15.0 * cdm()
 	shield_t = 6.0
 	add_ring(lantern_pos, Color(0.5, 0.8, 1.0), 150.0, 0.6)
 	sfx("rise", 0.0, 0.8)
@@ -2508,7 +2523,7 @@ func ranger_q() -> void:
 	for e in living():
 		if tgt == null or e.max_hp > tgt.max_hp: tgt = e
 	if tgt == null: return
-	cds[0] = 6.0 * cd_mult
+	cds[0] = 6.0 * cdm()
 	beams.append({"a": player_pos, "b": tgt.position, "t": 0.0, "life": 0.4})
 	var adm := maxi(150 + atk_bonus * 3, int(tgt.max_hp * 0.6))
 	if tgt.kind == "boss": adm = int(tgt.max_hp * 0.15)
@@ -2523,7 +2538,7 @@ func ranger_q() -> void:
 
 func ranger_e() -> void:
 	if cds[1] > 0.0: return
-	cds[1] = 8.0 * cd_mult
+	cds[1] = 8.0 * cdm()
 	for i in 9:
 		var ang := facing.angle() + (i - 4) * 0.12
 		bolts.append({"pos": player_pos + Vector2.from_angle(ang) * 20.0, "dir": Vector2.from_angle(ang), "dmg": 12 + atk_bonus, "kind": "arrow", "life": 0.8})
@@ -2532,7 +2547,7 @@ func ranger_e() -> void:
 
 func ranger_r() -> void:
 	if cds[2] > 0.0: return
-	cds[2] = 5.0 * cd_mult
+	cds[2] = 5.0 * cdm()
 	var f := facing.normalized()
 	var start := player_pos
 	player_pos = (player_pos + f * 230.0).clamp(Vector2(80, 90), WORLD - Vector2(80, 80))
@@ -2544,7 +2559,7 @@ func ranger_r() -> void:
 
 func cleric_q() -> void:
 	if cds[0] > 0.0: return
-	cds[0] = 12.0 * cd_mult
+	cds[0] = 12.0 * cdm()
 	prayer_t = 4.0
 	prayer_tick = 0.0
 	add_ring(lantern_pos, Color(1.0, 0.9, 0.5), 160.0, 0.8)
@@ -2564,7 +2579,7 @@ func update_prayer(delta: float) -> void:
 
 func cleric_r() -> void:
 	if cds[1] > 0.0: return
-	cds[1] = 10.0 * cd_mult
+	cds[1] = 10.0 * cdm()
 	for e in living():
 		var d: Vector2 = e.position - player_pos
 		if d.length() <= 175.0:
@@ -2577,7 +2592,7 @@ func cleric_r() -> void:
 
 func wizard_e() -> void:
 	if cds[2] > 0.0: return
-	cds[2] = 9.0 * cd_mult
+	cds[2] = 9.0 * cdm()
 	for e in living():
 		var d: Vector2 = e.position - player_pos
 		if d.length() <= 265.0:
@@ -2595,7 +2610,7 @@ func wizard_r() -> void:
 	for e in living():
 		if cur == null or e.position.distance_to(player_pos) < cur.position.distance_to(player_pos): cur = e
 	if cur == null: return
-	cds[3] = 6.0 * cd_mult
+	cds[3] = 6.0 * cdm()
 	var visited: Array = []
 	var pts: Array = [player_pos + Vector2(0, -20)]
 	for hop in 6:
@@ -2616,7 +2631,7 @@ func wizard_r() -> void:
 var card_mode := 0
 var card_mode_btn: Button
 
-var prio: Array = ["atk", "mag", "str", "dex", "con", "int", "cd", "castle", "speed", "drop", "restore"]
+var prio: Array = ["atk", "mag", "str", "dex", "con", "int", "wis", "cd", "castle", "speed", "drop", "restore"]
 var prio_box: VBoxContainer
 
 func cycle_card_mode() -> void:
@@ -2658,7 +2673,7 @@ func show_cards() -> void:
 	choosing = true
 	for ch in card_row.get_children(): ch.queue_free()
 	var pool: Array = CARDS.duplicate()
-	pool.append(CARDS[7 + ["str", "dex", "con", "int"].find(MAIN_STAT[job])])
+	pool.append(CARDS[7 + ["str", "dex", "con", "int", "wis"].find(MAIN_STAT[job])])
 	pool.shuffle()
 	cur_cards.clear()
 	var seen: Array = []
@@ -2701,7 +2716,7 @@ func apply_card(id: String, val := 3) -> void:
 	match id:
 		"atk": atk_bonus += val
 		"mag": mag_bonus += val
-		"str", "dex", "con", "int":
+		"str", "dex", "con", "int", "wis":
 			stats[id] += val
 			refresh_power()
 		"castle":
@@ -2725,7 +2740,7 @@ func skill_single() -> void:
 		if not e.dead: cands.append(e)
 	if cands.is_empty(): return
 	cands.sort_custom(func(a, b): return a.position.distance_to(player_pos) < b.position.distance_to(player_pos))
-	cds[0] = 4.0 * cd_mult
+	cds[0] = 4.0 * cdm()
 	q_targets = cands.slice(0, 3)
 	q_i = 0
 	q_timer = 0.0
@@ -2758,7 +2773,7 @@ func update_q(delta: float) -> void:
 
 func skill_thunder() -> void:
 	if cds[1] > 0.0 or thunder_t > 0.0: return
-	cds[1] = 6.0 * cd_mult
+	cds[1] = 6.0 * cdm()
 	thunder_t = 0.8
 	thunder_stage = 0
 	thunder_dir = facing.normalized()
@@ -2797,7 +2812,7 @@ func update_thunder(delta: float) -> void:
 
 func skill_curse() -> void:
 	if cds[1] > 0.0: return
-	cds[1] = 3.0 * cd_mult
+	cds[1] = 3.0 * cdm()
 	curse_wave = 0.7
 	sfx("curse", 2.0)
 	shake = maxf(shake, 8.0)
@@ -2809,7 +2824,7 @@ func skill_curse() -> void:
 
 func skill_meteor() -> void:
 	if cds[0] > 0.0 or not meteors.is_empty(): return
-	cds[0] = 15.0 * cd_mult
+	cds[0] = 15.0 * cdm()
 	sfx("whistle", 0.0)
 	var i := 0
 	for e in enemies:
@@ -3382,7 +3397,7 @@ func _draw_hud() -> void:
 			hudc.draw_string(font, c + Vector2(-30, 2), "needs", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.6, 0.5))
 			hudc.draw_string(font, c + Vector2(-30, 14), req_name(i), HORIZONTAL_ALIGNMENT_LEFT, 60, 11, Color(1.0, 0.8, 0.6))
 		elif not ready:
-			var frac: float = clampf(cdv / (float(sk[1]) * cd_mult), 0.0, 1.0)
+			var frac: float = clampf(cdv / (float(sk[1]) * cdm()), 0.0, 1.0)
 			var pts := PackedVector2Array([c])
 			var steps := 24
 			for s in steps + 1:
@@ -3426,7 +3441,7 @@ func _draw_hud() -> void:
 	hudc.draw_rect(Rect2(20, 176, 204, 18), Color.BLACK)
 	hudc.draw_rect(Rect2(22, 178, 200 * pr, 14), Color(0.3, 0.85, 0.4) if pr > 0.35 else Color(0.9, 0.2, 0.2))
 	hudc.draw_string(font, Vector2(28, 190), "HP %d/%d" % [maxi(player_hp, 0), player_max], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.WHITE)
-	hudc.draw_string(font, Vector2(20, 210), "STR %d  DEX %d  CON %d  INT %d" % [stats.str, stats.dex, stats.con, stats.int], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.9, 0.9, 0.7))
+	hudc.draw_string(font, Vector2(20, 210), "STR %d  DEX %d  CON %d  INT %d  WIS %d" % [stats.str, stats.dex, stats.con, stats.int, stats.wis], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.9, 0.9, 0.7))
 	# tooltips
 	var mp := hudc.get_local_mouse_position()
 	var tip: Array = []
@@ -3435,7 +3450,7 @@ func _draw_hud() -> void:
 		var tc := Vector2(1280 - 306 + ti * 76, 720 - 56)
 		if Rect2(tc - Vector2(32, 32), Vector2(64, 64)).has_point(mp):
 			var tk: Array = JOBS[job].skills[ti]
-			tip = ["%s   (Lv %d, tier %d)" % [evo_name(ti), skill_lv[ti], skill_tier(ti) + 1], SKILL_DESC[job][ti], "Cooldown %.0fs   Unlocks at Lv %d" % [float(tk[1]) * cd_mult, SKILL_LEVELS[ti]]]
+			tip = ["%s   (Lv %d, tier %d)" % [evo_name(ti), skill_lv[ti], skill_tier(ti) + 1], SKILL_DESC[job][ti], "Cooldown %.0fs   Unlocks at Lv %d" % [float(tk[1]) * cdm(), SKILL_LEVELS[ti]]]
 			if req_name(ti) != "": tip.append("Needs %s cast within 10s (combo x1.5)" % req_name(ti))
 	for si2 in inv.size():
 		if Rect2(20 + si2 * 34, 108, 30, 30).has_point(mp): tip = [str(inv[si2]).capitalize(), ITEM_DESC[inv[si2]]]
@@ -3474,7 +3489,7 @@ func _draw_hud() -> void:
 			hudc.draw_rect(Rect2(tx2, mp2.y - 78, 330, 70), Color(0.8, 0.7, 0.3), false, 2.0)
 			hudc.draw_string(font, Vector2(tx2 + 8, mp2.y - 56), "%s   (unlocks Lv %d)" % [an, ADV_LEVELS[ae]], HORIZONTAL_ALIGNMENT_LEFT, 314, 14, Color(1.0, 0.9, 0.5))
 			hudc.draw_string(font, Vector2(tx2 + 8, mp2.y - 34), ADV_DESC[job][ae], HORIZONTAL_ALIGNMENT_LEFT, 314, 14, Color(0.9, 0.9, 0.95))
-			hudc.draw_string(font, Vector2(tx2 + 8, mp2.y - 14), "Cooldown %.0fs" % (float(ADV[job][ae][1]) * cd_mult), HORIZONTAL_ALIGNMENT_LEFT, 314, 14, Color(0.8, 0.8, 0.9))
+			hudc.draw_string(font, Vector2(tx2 + 8, mp2.y - 14), "Cooldown %.0fs" % (float(ADV[job][ae][1]) * cdm()), HORIZONTAL_ALIGNMENT_LEFT, 314, 14, Color(0.8, 0.8, 0.9))
 	# polish: bar frames, vignette
 	hudc.draw_rect(Rect2(438, 46, 404, 24), Color(0.85, 0.7, 0.3), false, 2.0)
 	hudc.draw_rect(Rect2(440, 48, 400 * clampf(float(lantern_hp) / float(lantern_max), 0.0, 1.0), 6), Color(1, 1, 1, 0.22))
