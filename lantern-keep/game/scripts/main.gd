@@ -352,13 +352,64 @@ func toggle_shop() -> void:
 		shop_box.visible = true
 		build_shop()
 
-func shop_btn(text: String, cb: Callable, enabled := true) -> void:
+func shop_btn(text: String, cb: Callable, enabled := true, icon := "") -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	var ic := Control.new()
+	ic.custom_minimum_size = Vector2(44, 44)
+	ic.draw.connect(draw_shop_icon.bind(ic, icon, enabled))
+	row.add_child(ic)
 	var b := Button.new()
 	b.text = text
 	b.disabled = not enabled
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.add_theme_font_size_override("font_size", 18)
 	b.pressed.connect(cb)
-	shop_list.add_child(b)
+	row.add_child(b)
+	shop_list.add_child(row)
+
+func draw_shop_icon(c: Control, kind: String, enabled: bool) -> void:
+	var p := Vector2(22, 22)
+	var a := 1.0 if enabled else 0.4
+	c.draw_rect(Rect2(0, 0, 44, 44), Color(0.1, 0.1, 0.16, a))
+	c.draw_rect(Rect2(0, 0, 44, 44), Color(0.5, 0.5, 0.62, a), false, 2.0)
+	var ec := Fx.elem_color(Fx.hero_elem)
+	match kind:
+		"potion":
+			c.draw_rect(Rect2(p.x - 8, p.y - 2, 16, 16), Color(0.9, 0.15, 0.25, a))
+			c.draw_circle(p + Vector2(0, 8), 9, Color(0.9, 0.15, 0.25, a))
+			c.draw_rect(Rect2(p.x - 4, p.y - 12, 8, 10), Color(0.8, 0.85, 0.9, a))
+			c.draw_rect(Rect2(p.x - 5, p.y - 14, 10, 3), Color(0.6, 0.4, 0.2, a))
+		"bomb":
+			c.draw_circle(p + Vector2(0, 3), 12, Color(0.12, 0.12, 0.15, a))
+			c.draw_circle(p + Vector2(-4, -1), 3, Color(1, 1, 1, 0.5 * a))
+			c.draw_line(p + Vector2(4, -8), p + Vector2(10, -15), Color(0.7, 0.5, 0.2, a), 3)
+			c.draw_circle(p + Vector2(11, -16), 4, Color(1.0, 0.7, 0.1, a))
+		"haste":
+			c.draw_colored_polygon(PackedVector2Array([p + Vector2(4, -16), p + Vector2(-9, 3), p + Vector2(-1, 3), p + Vector2(-5, 16), p + Vector2(10, -4), p + Vector2(2, -4)]), Color(1.0, 0.9, 0.2, a))
+		"necklace":
+			c.draw_arc(p + Vector2(0, -6), 14, 0.3, PI - 0.3, 16, Color(0.85, 0.85, 0.95, a), 3)
+			for gi in 4:
+				var ge: String = Fx.ELEMS[gi]
+				c.draw_circle(p + Vector2(-12 + gi * 8, 4 + (6 if gi == 1 or gi == 2 else 0) - 6), 4, Fx.elem_color(ge))
+			c.draw_colored_polygon(PackedVector2Array([p + Vector2(0, 8), p + Vector2(7, 14), p + Vector2(0, 20), p + Vector2(-7, 14)]), Color(0.9, 0.95, 1.0, a))
+		"weapon":
+			c.draw_line(p + Vector2(-12, 12), p + Vector2(11, -12), Color(0.9, 0.95, 1.0, a), 5)
+			c.draw_line(p + Vector2(-13, 4), p + Vector2(-4, 13), Color(0.85, 0.7, 0.25, a), 4)
+			c.draw_circle(p + Vector2(11, -12), 9, Color(ec.r, ec.g, ec.b, 0.45 * a))
+		"skillQ", "skillE", "skillR", "skillF":
+			var jc: Color = JOBS[job].col
+			c.draw_circle(p, 16, Color(jc.r * 0.6, jc.g * 0.6, jc.b * 0.6, a))
+			c.draw_arc(p, 16, 0, TAU, 20, Color(jc.r, jc.g, jc.b, a), 2.0)
+			c.draw_string(ThemeDB.fallback_font, p + Vector2(-7, 8), kind.substr(5, 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 1, 1, a))
+		"class":
+			c.draw_circle(p + Vector2(0, -8), 7, Color(0.96, 0.8, 0.66, a))
+			c.draw_rect(Rect2(p.x - 9, p.y - 1, 18, 16), Color(0.4, 0.5, 0.9, a))
+			c.draw_colored_polygon(PackedVector2Array([p + Vector2(10, -14), p + Vector2(16, -8), p + Vector2(10, -2)]), Color(1.0, 0.85, 0.3, a))
+		"promote":
+			c.draw_colored_polygon(PackedVector2Array([p + Vector2(-14, 8), p + Vector2(-14, -8), p + Vector2(-6, 0), p + Vector2(0, -14), p + Vector2(6, 0), p + Vector2(14, -8), p + Vector2(14, 8)]), Color(1.0, 0.82, 0.2, a))
+		_:
+			c.draw_circle(p, 12, Color(1.0, 0.82, 0.2, a))
 
 func shop_label(text: String, size := 18, col := Color.WHITE) -> void:
 	var l := Label.new()
@@ -379,20 +430,20 @@ func build_shop() -> void:
 	shop_label("Weapon: %s     Rank: %s" % [WEAPONS[job][weapon_tier()], ["Novice", "Class Change", "Promoted"][rank]], 16, Color(0.8, 0.9, 1.0))
 	if weapon_lv < 4:
 		var wp := weapon_cost()
-		shop_btn("Buy weapon: %s (glows %s) - %dg  (needs Lv %d)" % [WEAPONS[job][weapon_lv + 1], Fx.hero_elem, wp, 5 * (weapon_lv + 1)], buy_weapon, gold >= wp and level >= 5 * (weapon_lv + 1))
+		shop_btn("Buy weapon: %s (glows %s) - %dg  (needs Lv %d)" % [WEAPONS[job][weapon_lv + 1], Fx.hero_elem, wp, 5 * (weapon_lv + 1)], buy_weapon, gold >= wp and level >= 5 * (weapon_lv + 1), "weapon")
 	for k in SHOP_ITEMS:
-		shop_btn("Buy %s - %dg" % [SHOP_ITEMS[k][0], SHOP_ITEMS[k][1]], buy_item.bind(k), gold >= SHOP_ITEMS[k][1] and inv.size() < inv_cap())
-	shop_btn("CASH ITEM: Prism Necklace (beats all elements) - %dg%s" % [NECKLACE_COST, "  [OWNED]" if Fx.necklace else ""], buy_necklace, not Fx.necklace and gold >= NECKLACE_COST)
+		shop_btn("Buy %s - %dg" % [SHOP_ITEMS[k][0], SHOP_ITEMS[k][1]], buy_item.bind(k), gold >= SHOP_ITEMS[k][1] and inv.size() < inv_cap(), k)
+	shop_btn("CASH ITEM: Prism Necklace (beats all elements) - %dg%s" % [NECKLACE_COST, "  [OWNED]" if Fx.necklace else ""], buy_necklace, not Fx.necklace and gold >= NECKLACE_COST, "necklace")
 	var keys := ["Q", "E", "R", "F"]
 	for i in 4:
 		var sk: Array = JOBS[job].skills[i]
-		shop_btn("Upgrade %s %s  Lv %d (tier %d) - %dg" % [keys[i], sk[0], skill_lv[i], skill_tier(i) + 1, skill_cost(i)], upgrade_skill.bind(i), gold >= skill_cost(i) and level >= SKILL_LEVELS[i] and skill_lv[i] < 30)
+		shop_btn("Upgrade %s %s  Lv %d (tier %d) - %dg" % [keys[i], sk[0], skill_lv[i], skill_tier(i) + 1, skill_cost(i)], upgrade_skill.bind(i), gold >= skill_cost(i) and level >= SKILL_LEVELS[i] and skill_lv[i] < 30, "skill" + keys[i])
 	if rank == 0:
 		shop_label("Class change (Lv 10, 400g): learn another job's first skill (key T)", 16, Color(0.8, 1.0, 0.8))
 		for jk in ["monk", "knight", "ranger", "cleric", "wizard"]:
-			if jk != job: shop_btn("Change class: learn %s - %s" % [JOBS[jk].name, JOBS[jk].skills[0][0]], class_change.bind(jk), level >= 10 and gold >= 400)
+			if jk != job: shop_btn("Change class: learn %s - %s" % [JOBS[jk].name, JOBS[jk].skills[0][0]], class_change.bind(jk), level >= 10 and gold >= 400, "class")
 	elif rank == 1:
-		shop_btn("PROMOTION (Lv 25, 2000g): 5 item slots, +50% damage", promote, level >= 25 and gold >= 2000)
+		shop_btn("PROMOTION (Lv 25, 2000g): 5 item slots, +50% damage", promote, level >= 25 and gold >= 2000, "promote")
 
 func buy_item(k: String) -> void:
 	var price: int = SHOP_ITEMS[k][1]
