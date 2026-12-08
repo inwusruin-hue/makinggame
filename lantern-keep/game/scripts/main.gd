@@ -1360,20 +1360,31 @@ func attack_stab() -> void:
 	atk_cd = 0.32
 	swing_len = 0.2
 	var tgt = null
-	var bd := 110.0
+	var bd := 170.0
 	for e in enemies:
 		if e.dead: continue
 		var dd: float = e.position.distance_to(player_pos)
-		if dd < bd and (dd < 40.0 or (e.position - player_pos).normalized().dot(facing) > 0.2):
+		if dd < bd:
 			bd = dd
 			tgt = e
 	if tgt != null:
-		if tgt.position.distance_to(player_pos) > 8.0: facing = (tgt.position - player_pos).normalized()
+		# blink behind the nearest monster, turn invisible, short area slash
+		var to_castle: Vector2 = (lantern_pos - tgt.position).normalized()
+		var behind: Vector2 = tgt.position - to_castle * 44.0
+		for i in 4:
+			ghosts.append({"pos": player_pos.lerp(behind, i / 4.0), "t": 0.0, "life": 0.3})
+		player_pos = behind.clamp(Vector2(80, 90), WORLD - Vector2(80, 80))
+		facing = (tgt.position - player_pos).normalized()
 		if absf(facing.x) > 0.1: face_x = signf(facing.x)
 		var dmg := (14 + atk_bonus) * 2
 		if stealth_t > 0.0: dmg = int(dmg * 1.5)
 		stab_t = 0.2
 		hit_enemy(tgt, dmg, facing, 260.0, Color(0.8, 0.5, 1.0))
+		for e2 in enemies.duplicate():
+			if e2.dead or e2 == tgt: continue
+			var d3: Vector2 = e2.position - player_pos
+			if d3.length() < 85.0: hit_enemy(e2, int(dmg * 0.6), d3.normalized(), 200.0, Color(0.8, 0.5, 1.0))
+		add_ring(player_pos, Color(0.7, 0.4, 1.0), 85.0, 0.25)
 		Fx.popup_text(self, tgt.position, "BACKSTAB!", Color(0.8, 0.5, 1.0))
 		sfx("hit", 1.0, 1.4)
 		sfx("stab", 0.0, randf_range(0.9, 1.2))
