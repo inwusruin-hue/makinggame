@@ -313,7 +313,24 @@ var gear := {}
 var keep_stage := 0
 var total_kills := 0
 const KEEP_NAMES := ["Hut", "Cottage", "Fort", "Castle", "Great Castle", "Grand Citadel"]
-const KEEP_COST := [3000, 10000, 25000, 60000, 150000]
+const KEEP_COST := [3000, 12000, 40000, 100000, 250000]
+var keep_box: Control
+var keep_lbl: Label
+var keep_open := false
+var keep_decline_wave := -1
+
+func ask_keep() -> void:
+	keep_open = true
+	choosing = true
+	keep_box.visible = true
+	keep_lbl.text = "Upgrade your keep?\n\n%s  ->  %s\nCastle max HP x%.1f\nCost: %d gold   (you have %d)" % [KEEP_NAMES[keep_stage], KEEP_NAMES[keep_stage + 1], 1.0 + 0.6 * (keep_stage + 1), KEEP_COST[keep_stage], gold]
+
+func keep_answer(yes: bool) -> void:
+	keep_open = false
+	keep_box.visible = false
+	choosing = false
+	if yes: buy_keep()
+	else: keep_decline_wave = wave
 
 func buy_keep() -> void:
 	if keep_stage >= 5 or gold < KEEP_COST[keep_stage]: return
@@ -597,7 +614,7 @@ func _ready() -> void:
 	epanel.add_theme_stylebox_override("panel", esb)
 	ecc.add_child(epanel)
 	equip_list = VBoxContainer.new()
-	equip_list.custom_minimum_size = Vector2(900, 0)
+	equip_list.custom_minimum_size = Vector2(990, 0)
 	equip_list.add_theme_constant_override("separation", 10)
 	epanel.add_child(equip_list)
 	equip_box.visible = false
@@ -610,6 +627,48 @@ func _ready() -> void:
 	eqb.focus_mode = Control.FOCUS_NONE
 	eqb.pressed.connect(toggle_equip)
 	cl.add_child(eqb)
+	keep_box = Control.new()
+	keep_box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var kbg := ColorRect.new()
+	kbg.color = Color(0, 0, 0, 0.7)
+	kbg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	keep_box.add_child(kbg)
+	var kcc := CenterContainer.new()
+	kcc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	keep_box.add_child(kcc)
+	var kp := PanelContainer.new()
+	var ksb := StyleBoxFlat.new()
+	ksb.bg_color = Color(0.09, 0.08, 0.05, 1.0)
+	ksb.border_color = Color(1.0, 0.85, 0.35)
+	ksb.set_border_width_all(3)
+	ksb.set_content_margin_all(24)
+	kp.add_theme_stylebox_override("panel", ksb)
+	kcc.add_child(kp)
+	var kv := VBoxContainer.new()
+	kv.custom_minimum_size = Vector2(440, 0)
+	kv.add_theme_constant_override("separation", 14)
+	kp.add_child(kv)
+	keep_lbl = Label.new()
+	keep_lbl.add_theme_font_size_override("font_size", 22)
+	keep_lbl.add_theme_color_override("font_color", Color(1.0, 0.9, 0.5))
+	kv.add_child(keep_lbl)
+	var kh := HBoxContainer.new()
+	kh.add_theme_constant_override("separation", 12)
+	kv.add_child(kh)
+	var kyes := Button.new()
+	kyes.text = "Upgrade!"
+	kyes.custom_minimum_size = Vector2(200, 44)
+	kyes.focus_mode = Control.FOCUS_NONE
+	kyes.pressed.connect(keep_answer.bind(true))
+	kh.add_child(kyes)
+	var kno := Button.new()
+	kno.text = "Later"
+	kno.custom_minimum_size = Vector2(200, 44)
+	kno.focus_mode = Control.FOCUS_NONE
+	kno.pressed.connect(keep_answer.bind(false))
+	kh.add_child(kno)
+	keep_box.visible = false
+	cl.add_child(keep_box)
 	help_box = Control.new()
 	help_box.set_anchors_preset(Control.PRESET_FULL_RECT)
 	var hbg := ColorRect.new()
@@ -839,60 +898,185 @@ func toggle_equip() -> void:
 		equip_box.visible = true
 		build_equip()
 
+var bag: Array = []
+var equip_sel := "Weapon"
+const BAG_CAP := 24
+const SLOT_POS := {"Helm": Vector2(150, 10), "Necklace": Vector2(40, 100), "Cape": Vector2(260, 100), "Armor": Vector2(150, 110), "Weapon": Vector2(20, 200), "Gloves": Vector2(280, 200), "Belt": Vector2(150, 200), "Ring": Vector2(20, 290), "Earring": Vector2(280, 290), "Boots": Vector2(150, 300)}
+const SLOT_ICON := {"Helm": "HEL", "Necklace": "NEC", "Cape": "CAP", "Armor": "ARM", "Weapon": "WPN", "Gloves": "GLV", "Belt": "BLT", "Ring": "RNG", "Earring": "EAR", "Boots": "BTS"}
+
+func sell_price(g: Dictionary) -> int:
+	return int((int(g.atk) + int(g.mag)) * (6 if g.epic else 2))
+
+func gear_col(g: Dictionary) -> Color:
+	return Color(0.8, 0.4, 1.0) if g.epic else Color(0.4, 0.7, 1.0)
+
+func pick_slot(sl: String) -> void:
+	equip_sel = sl
+	build_equip()
+
+func equip_from_bag(i: int) -> void:
+	if i >= bag.size(): return
+	var g: Dictionary = bag[i]
+	var slot: String = str(g.slot)
+	var old: Dictionary = gear.get(slot, {})
+	if not old.is_empty():
+		atk_bonus -= int(old.atk)
+		mag_bonus -= int(old.mag)
+		bag[i] = old
+	else:
+		bag.remove_at(i)
+	gear[slot] = g
+	atk_bonus += int(g.atk)
+	mag_bonus += int(g.mag)
+	sfx("rise", 0.0, 1.1)
+	build_equip()
+
+func sell_bag(i: int) -> void:
+	if i >= bag.size(): return
+	gold += sell_price(bag[i])
+	bag.remove_at(i)
+	sfx("note", -4.0, 1.2)
+	build_equip()
+
+func sell_equipped(slot: String) -> void:
+	if not gear.has(slot): return
+	var g: Dictionary = gear[slot]
+	gold += sell_price(g)
+	atk_bonus -= int(g.atk)
+	mag_bonus -= int(g.mag)
+	gear.erase(slot)
+	sfx("note", -4.0, 1.2)
+	build_equip()
+
+func sell_all_bag() -> void:
+	for g in bag: gold += sell_price(g)
+	bag.clear()
+	sfx("note", -4.0, 1.0)
+	build_equip()
+
+func draw_hero_figure(c: Control) -> void:
+	var jc: Color = JOBS[job].robe
+	var mid := Vector2(190, 215)
+	c.draw_circle(mid + Vector2(0, 40), 150.0, Color(0.14, 0.16, 0.24, 0.6))
+	c.draw_rect(Rect2(mid + Vector2(-34, -40), Vector2(68, 110)), jc.darkened(0.2))
+	c.draw_rect(Rect2(mid + Vector2(-62, -34), Vector2(24, 90)), jc.darkened(0.35))
+	c.draw_rect(Rect2(mid + Vector2(38, -34), Vector2(24, 90)), jc.darkened(0.35))
+	c.draw_rect(Rect2(mid + Vector2(-30, 70), Vector2(26, 70)), jc.darkened(0.5))
+	c.draw_rect(Rect2(mid + Vector2(4, 70), Vector2(26, 70)), jc.darkened(0.5))
+	c.draw_circle(mid + Vector2(0, -68), 28.0, Color(0.95, 0.8, 0.65))
+	c.draw_arc(mid + Vector2(0, -72), 30.0, PI, TAU, 16, JOBS[job].hair, 8.0)
+
 func build_equip() -> void:
 	for ch in equip_list.get_children(): ch.queue_free()
 	var hl := Label.new()
-	hl.text = "EQUIPMENT      Total  ATK +%d   MAG +%d      [I] close" % [atk_bonus, mag_bonus]
+	hl.text = "EQUIPMENT      ATK +%d   MAG +%d      Gold %d      [I] close" % [atk_bonus, mag_bonus, gold]
 	hl.add_theme_font_size_override("font_size", 24)
 	hl.add_theme_color_override("font_color", Color(0.7, 0.9, 1.0))
 	equip_list.add_child(hl)
-	var grid := GridContainer.new()
-	grid.columns = 5
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 10)
-	equip_list.add_child(grid)
-	var slots: Array = ["Weapon"] + GEAR_SLOTS
-	for sl in slots:
-		var b := Panel.new()
-		b.custom_minimum_size = Vector2(168, 120)
-		var item_name := "- empty -"
-		var line2 := ""
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 24)
+	equip_list.add_child(row)
+	var fig := Control.new()
+	fig.custom_minimum_size = Vector2(380, 420)
+	fig.draw.connect(draw_hero_figure.bind(fig))
+	row.add_child(fig)
+	for sl in SLOT_POS:
+		var b := Button.new()
+		b.position = SLOT_POS[sl]
+		b.size = Vector2(80, 80)
+		b.custom_minimum_size = Vector2(80, 80)
+		b.focus_mode = Control.FOCUS_NONE
 		var col := Color(0.5, 0.5, 0.58)
+		var txt := "%s\n+" % SLOT_ICON[sl]
 		if sl == "Weapon":
-			item_name = WEAPONS[job][weapon_tier()]
-			line2 = "Glows %s" % Fx.hero_elem
 			col = Fx.elem_color(Fx.hero_elem)
+			txt = "WPN\n%s" % Fx.hero_elem
 		elif gear.has(sl):
-			var g: Dictionary = gear[sl]
-			item_name = str(g.name)
-			line2 = "ATK +%d  MAG +%d" % [g.atk, g.mag]
-			col = Color(0.8, 0.4, 1.0) if g.epic else Color(0.4, 0.7, 1.0)
+			col = gear_col(gear[sl])
+			txt = "%s\nATK%d" % [SLOT_ICON[sl], gear[sl].atk]
+		else:
+			txt = "%s\n-" % SLOT_ICON[sl]
+		b.text = txt
+		b.add_theme_font_size_override("font_size", 15)
 		var sbx := StyleBoxFlat.new()
-		sbx.bg_color = Color(0.1, 0.11, 0.16)
+		sbx.bg_color = Color(0.1, 0.11, 0.16) if sl != equip_sel else Color(0.18, 0.2, 0.3)
 		sbx.border_color = col
-		sbx.set_border_width_all(2)
-		b.add_theme_stylebox_override("panel", sbx)
-		var l1 := Label.new()
-		l1.text = sl.to_upper()
-		l1.position = Vector2(8, 6)
-		l1.add_theme_font_size_override("font_size", 13)
-		l1.add_theme_color_override("font_color", Color(0.7, 0.75, 0.85))
-		b.add_child(l1)
-		var l2 := Label.new()
-		l2.text = wrap_text(item_name, 17)
-		l2.position = Vector2(8, 34)
-		l2.add_theme_font_size_override("font_size", 17)
-		l2.add_theme_color_override("font_color", col.lightened(0.3))
-		b.add_child(l2)
-		var l3 := Label.new()
-		l3.text = line2
-		l3.position = Vector2(8, 94)
-		l3.add_theme_font_size_override("font_size", 13)
-		l3.add_theme_color_override("font_color", Color(0.85, 0.9, 0.95))
-		b.add_child(l3)
-		grid.add_child(b)
+		sbx.set_border_width_all(4 if sl == equip_sel else 2)
+		for st in ["normal", "hover", "pressed"]: b.add_theme_stylebox_override(st, sbx)
+		var bn := 0
+		for g in bag:
+			if g.slot == sl: bn += 1
+		if bn > 0: b.text += " +%d" % bn
+		b.pressed.connect(pick_slot.bind(sl))
+		fig.add_child(b)
+	var det := VBoxContainer.new()
+	det.custom_minimum_size = Vector2(560, 0)
+	det.add_theme_constant_override("separation", 8)
+	row.add_child(det)
+	var t := Label.new()
+	t.text = equip_sel.to_upper()
+	t.add_theme_font_size_override("font_size", 22)
+	t.add_theme_color_override("font_color", Color(1, 0.9, 0.5))
+	det.add_child(t)
+	var cur := Label.new()
+	cur.add_theme_font_size_override("font_size", 17)
+	if equip_sel == "Weapon":
+		cur.text = "%s\nGlows %s. Upgrade it in the Shop (B)." % [WEAPONS[job][weapon_tier()], Fx.hero_elem]
+		det.add_child(cur)
+	else:
+		if gear.has(equip_sel):
+			var g: Dictionary = gear[equip_sel]
+			cur.text = "Equipped: %s\nATK +%d   MAG +%d" % [g.name, g.atk, g.mag]
+			cur.add_theme_color_override("font_color", gear_col(g).lightened(0.3))
+			det.add_child(cur)
+			var sb := Button.new()
+			sb.text = "Sell equipped  (+%dg)" % sell_price(g)
+			sb.focus_mode = Control.FOCUS_NONE
+			sb.pressed.connect(sell_equipped.bind(equip_sel))
+			det.add_child(sb)
+		else:
+			cur.text = "Nothing equipped here."
+			det.add_child(cur)
+		var bl := Label.new()
+		bl.text = "In your bag (%d/%d):" % [bag.size(), BAG_CAP]
+		bl.add_theme_font_size_override("font_size", 16)
+		det.add_child(bl)
+		var shown := 0
+		for i in bag.size():
+			var g: Dictionary = bag[i]
+			if g.slot != equip_sel: continue
+			shown += 1
+			var r := HBoxContainer.new()
+			var il := Label.new()
+			il.text = "%s  ATK+%d MAG+%d" % [g.name, g.atk, g.mag]
+			il.custom_minimum_size = Vector2(280, 0)
+			il.add_theme_font_size_override("font_size", 15)
+			il.add_theme_color_override("font_color", gear_col(g).lightened(0.3))
+			r.add_child(il)
+			var eb := Button.new()
+			eb.text = "Equip"
+			eb.focus_mode = Control.FOCUS_NONE
+			eb.pressed.connect(equip_from_bag.bind(i))
+			r.add_child(eb)
+			var xb := Button.new()
+			xb.text = "Sell +%dg" % sell_price(g)
+			xb.focus_mode = Control.FOCUS_NONE
+			xb.pressed.connect(sell_bag.bind(i))
+			r.add_child(xb)
+			det.add_child(r)
+		if shown == 0:
+			var e := Label.new()
+			e.text = "(no spare pieces for this slot)"
+			e.add_theme_font_size_override("font_size", 14)
+			det.add_child(e)
+	if bag.size() > 0:
+		var sa := Button.new()
+		sa.text = "Sell ALL bag items"
+		sa.focus_mode = Control.FOCUS_NONE
+		sa.pressed.connect(sell_all_bag)
+		det.add_child(sa)
 	var nl := Label.new()
-	nl.text = "Rare gear drops every 3 waves, Epic gear (3%) from bosses. Better pieces equip automatically."
+	nl.text = "Click a slot. Rare gear drops every 3 waves, Epic (3%) from bosses.\nBetter pieces auto-equip; weaker ones go to your bag."
 	nl.add_theme_font_size_override("font_size", 13)
 	nl.add_theme_color_override("font_color", Color(0.7, 0.75, 0.85))
 	equip_list.add_child(nl)
@@ -1238,6 +1422,7 @@ func save_game(silent := false, snapshot_name := "") -> void:
 	c.set_value("s", "atk", atk_bonus)
 	c.set_value("s", "mag", mag_bonus)
 	c.set_value("s", "gear", gear)
+	c.set_value("s", "bag", bag)
 	c.set_value("s", "keep", keep_stage)
 	c.set_value("s", "kills", total_kills)
 	c.set_value("s", "prio", prio)
@@ -1301,6 +1486,9 @@ func load_game(path: String) -> void:
 	atk_bonus = int(c.get_value("s", "atk", 0))
 	mag_bonus = int(c.get_value("s", "mag", 0))
 	gear = Dictionary(c.get_value("s", "gear", {}))
+	bag = Array(c.get_value("s", "bag", []))
+	for gk in gear:
+		if not gear[gk].has("slot"): gear[gk]["slot"] = gk
 	keep_stage = int(c.get_value("s", "keep", 0))
 	total_kills = int(c.get_value("s", "kills", 0))
 	prio = Array(c.get_value("s", "prio", prio))
@@ -1441,6 +1629,8 @@ func _process(delta: float) -> void:
 	if pending_cards > 0 and not choosing:
 		pending_cards -= 1
 		show_cards()
+	elif not choosing and keep_stage < 5 and gold >= KEEP_COST[keep_stage] and wave > keep_decline_wave and chosen and not over and not paused:
+		ask_keep()
 	meteor_flash = maxf(0.0, meteor_flash - delta)
 	kick_t = maxf(0.0, kick_t - delta)
 	punch_t = maxf(0.0, punch_t - delta)
@@ -1497,7 +1687,7 @@ func _process(delta: float) -> void:
 			spawn_enemy()
 		if to_spawn == 0 and enemies.is_empty():
 			phase = "day"; timer = DAY_TIME
-			var bonus := 20 * wave
+			var bonus := 10 * wave
 			gold += bonus
 			Fx.popup_text(self, player_pos + Vector2(0, -50), "WAVE CLEAR  +%dg" % bonus, Color(1.0, 0.9, 0.3))
 			pending_cards += 1
@@ -1557,7 +1747,7 @@ func on_enemy_died(e) -> void:
 		"ogre": gain_xp(8)
 		"archer": gain_xp(5)
 		"boss": gain_xp(60)
-	var gv := int(ceil({"slime": 2, "bat": 3, "spider": 4, "ogre": 12, "archer": 7, "boss": 150}[e.kind] * (1.0 + 0.25 * (wave - 1))))
+	var gv := int(ceil({"slime": 2, "bat": 3, "spider": 4, "ogre": 12, "archer": 7, "boss": 150}[e.kind] * 0.5 * (1.0 + 0.15 * (wave - 1))))
 	gold += gv
 	if coin_fx.size() < 80: coin_fx.append({"from": e.position, "t": 0.0, "off": randf() * 0.1})
 	if e.kind == "boss":
@@ -1586,7 +1776,7 @@ func drop_gear(epic: bool, pos: Vector2) -> void:
 	var a := int(base * tier_pow * randf_range(0.8, 1.2))
 	var m := int(base * tier_pow * randf_range(0.8, 1.2))
 	var nm: String = "%s %s" % [(GEAR_EPIC if epic else GEAR_RARE)[randi() % 4], slot]
-	var g := {"name": nm, "atk": a, "mag": m, "epic": epic}
+	var g := {"name": nm, "atk": a, "mag": m, "epic": epic, "slot": slot}
 	var col := Color(0.8, 0.4, 1.0) if epic else Color(0.4, 0.7, 1.0)
 	var old: Dictionary = gear.get(slot, {})
 	if old.is_empty() or gear_score(g) > gear_score(old):
@@ -1601,7 +1791,12 @@ func drop_gear(epic: bool, pos: Vector2) -> void:
 		add_ring(pos, col, 120.0 if epic else 70.0, 0.5)
 		sfx("rise", 0.0, 1.3 if epic else 1.0)
 	else:
-		Fx.popup_text(self, pos, "%s %s (weaker, kept current)" % ["EPIC" if epic else "RARE", nm], Color(0.7, 0.7, 0.8))
+		if bag.size() < BAG_CAP:
+			bag.append(g)
+			Fx.popup_text(self, pos, "%s %s -> bag (weaker)" % ["EPIC" if epic else "RARE", nm], Color(0.7, 0.7, 0.8))
+		else:
+			gold += sell_price(g)
+			Fx.popup_text(self, pos, "Bag full: sold %s +%dg" % [nm, sell_price(g)], Color(1.0, 0.85, 0.3))
 
 func apply_drop(kind: String, pos: Vector2) -> void:
 	sfx("note", -6.0, 1.5)
