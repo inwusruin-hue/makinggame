@@ -394,7 +394,7 @@ func _ready() -> void:
 			Fx.popup_text(self, player_pos + Vector2(0, -80), "Game saved", Color(0.6, 1.0, 0.7)))
 	cl.add_child(svb2)
 	card_mode_btn = Button.new()
-	card_mode_btn.text = "Reward: Ask me"
+	card_mode_btn.text = "Auto Reward: Off"
 	card_mode_btn.position = Vector2(1090, 158)
 	card_mode_btn.custom_minimum_size = Vector2(180, 30)
 	card_mode_btn.size = Vector2(180, 30)
@@ -2095,7 +2095,7 @@ var prio_box: VBoxContainer
 
 func cycle_card_mode() -> void:
 	card_mode = (card_mode + 1) % 5
-	if card_mode_btn != null: card_mode_btn.text = "Reward: " + ["Ask me", "Auto #1", "Auto #2", "Auto random", "Priority"][card_mode]
+	if card_mode_btn != null: card_mode_btn.text = "Auto Reward: " + ["Off", "#1", "#2", "Random", "Priority"][card_mode]
 	build_prio()
 
 func card_name(id: String) -> String:
