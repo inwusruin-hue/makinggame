@@ -797,6 +797,11 @@ func _process(delta: float) -> void:
 	# shake
 	shake = move_toward(shake, 0.0, 40.0 * delta)
 	cam.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake * 0.4
+	cam_punch = move_toward(cam_punch, 0.0, 0.5 * delta)
+	cam.zoom = Vector2.ONE * (1.0 + cam_punch)
+	flash_t = maxf(0.0, flash_t - delta)
+	kill_t -= delta
+	if kill_t <= 0.0: kill_streak = 0
 	cam.position = player_pos
 	hud.text = "%s   Wave %d  [%s %d]   WASD move  Space attack  Q/E/R/F skills  P pause" % [JOBS[job].name, wave, phase, int(maxf(timer, 0))]
 	queue_redraw()
@@ -826,6 +831,14 @@ func gain_xp(n: int) -> void:
 
 func on_enemy_died(e) -> void:
 	enemies.erase(e)
+	kill_streak += 1
+	kill_t = 1.5
+	add_ring(e.position, Color(1.0, 0.95, 0.7), 60.0, 0.25)
+	if enemies.size() < 60: Fx.sparks(self, e.position, Vector2.UP, true, Color(1.0, 0.8, 0.4))
+	if kill_streak % 10 == 0:
+		Fx.popup_text(self, player_pos + Vector2(0, -90), "%d KILL COMBO!" % kill_streak, Color(1.0, 0.8, 0.2))
+		cam_punch = maxf(cam_punch, 0.05)
+		sfx("thump", 0.0, 1.2)
 	match e.kind:
 		"slime": gain_xp(1)
 		"bat": gain_xp(2)
@@ -1160,11 +1173,12 @@ func attack_melee(mult: float, reach_add: float) -> void:
 			e.take_hit(dmgv, dir, c.force)
 			Fx.damage_number(self, e.position, dmgv, finisher)
 			Fx.sparks(self, e.position, dir, finisher)
+			hit_juice(e.position, dmgv * (3 if finisher else 1), Color(1.0, 0.9, 0.5))
 	if hit_any:
 		sfx("hit", 0.0 if not finisher else 4.0, randf_range(0.85, 1.15))
 		if finisher: sfx("thump", 2.0)
 		shake = maxf(shake, c.shake)
-		if is_inside_tree(): Fx.hitstop(get_tree(), c.stop)
+		if is_inside_tree(): Fx.hitstop(get_tree(), c.stop * 1.4)
 	player_pos += facing * (14.0 if finisher else 6.0)  # lunge
 	combo_i = (combo_i + 1) % 3
 
@@ -1353,6 +1367,7 @@ func fx_power() -> float:
 	return clampf(float(level - 1) / 30.0 + 0.12 * rank + 0.05 * weapon_lv, 0.0, 1.0)
 
 func add_ring(pos: Vector2, col: Color, max_r: float, life: float) -> void:
+	if rings.size() > 160: return
 	var p := fx_power()
 	col = Color.from_hsv(col.h, clampf(col.s * lerpf(0.45, 1.15, p), 0.0, 1.0), clampf(col.v * lerpf(0.85, 1.0, p), 0.0, 1.0), col.a)
 	max_r *= lerpf(0.7, 1.3, p)
@@ -1370,6 +1385,20 @@ func hit_enemy(e, dmg: int, dir: Vector2, force: float, col := Color(1.0, 0.9, 0
 	e.take_hit(dmg, dir, force)
 	Fx.damage_number(self, e.position, dmg, dmg >= 60)
 	Fx.sparks(self, e.position, dir, dmg >= 60, col)
+	hit_juice(e.position, dmg, col)
+
+func hit_juice(pos: Vector2, dmg: int, col: Color) -> void:
+	add_ring(pos, col, 36.0 + minf(float(dmg), 400.0) * 0.18, 0.22)
+	if dmg >= 80:
+		cam_punch = maxf(cam_punch, minf(0.03 + dmg * 0.00008, 0.09))
+	if dmg >= 150:
+		flash_t = maxf(flash_t, 0.12)
+		if is_inside_tree(): Fx.hitstop(get_tree(), minf(0.05 + dmg * 0.0002, 0.12))
+
+var cam_punch := 0.0
+var flash_t := 0.0
+var kill_streak := 0
+var kill_t := 0.0
 
 func living() -> Array:
 	var out: Array = []
@@ -1809,16 +1838,14 @@ func _draw() -> void:
 			var hsh := absi((gx * 73856093) ^ (gy * 19349663))
 			var tp := Vector2(gx * 64, gy * 64)
 			var plaza := (tp + Vector2(32, 32)).distance_to(lantern_pos) < 330.0
-			var base := 0.19 + (hsh % 7) * 0.012
+			var base := 0.20 + (hsh % 5) * 0.006
 			var col := Color(base, base * 0.96, base * 0.92)
 			if plaza: col = Color(0.27 + (hsh % 5) * 0.01, 0.28 + (hsh % 5) * 0.01, 0.33 + (hsh % 5) * 0.01)
 			col = Color(col.r * dim, col.g * dim, col.b * dim)
 			draw_rect(Rect2(tp, Vector2(64, 64)), col)
-			draw_rect(Rect2(tp, Vector2(64, 3)), col.lightened(0.12))
-			draw_rect(Rect2(tp, Vector2(3, 64)), col.lightened(0.06))
-			draw_rect(Rect2(tp + Vector2(0, 61), Vector2(64, 3)), col.darkened(0.35))
-			draw_rect(Rect2(tp + Vector2(61, 0), Vector2(3, 64)), col.darkened(0.25))
-			if hsh % 11 == 0:
+			draw_rect(Rect2(tp + Vector2(0, 63), Vector2(64, 1)), col.darkened(0.28))
+			draw_rect(Rect2(tp + Vector2(63, 0), Vector2(1, 64)), col.darkened(0.22))
+			if hsh % 23 == 0:
 				draw_line(tp + Vector2(10, 14), tp + Vector2(30, 30), col.darkened(0.45), 2)
 				draw_line(tp + Vector2(30, 30), tp + Vector2(26, 52), col.darkened(0.45), 2)
 			if hsh % 13 == 0 and not plaza:
@@ -2283,3 +2310,25 @@ func _draw_hud() -> void:
 		hudc.draw_rect(Rect2(vi * 16, vi * 9, 1280 - vi * 32, 720 - vi * 18), Color(0, 0, 0, 0.05), false, 16.0)
 	if saved_flash > 0.0:
 		hudc.draw_string(font, Vector2(20, 232), "Autosaved", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.6, 1.0, 0.8, minf(1.0, saved_flash)))
+	if flash_t > 0.0:
+		hudc.draw_rect(Rect2(0, 0, 1280, 720), Color(1, 1, 1, flash_t * 1.2))
+	# minimap (top right): castle, hero, monsters, boss
+	var mm := Rect2(1090, 50, 180, 101)
+	var ms := mm.size.x / WORLD.x
+	hudc.draw_rect(mm.grow(3), Color(0, 0, 0, 0.8))
+	hudc.draw_rect(mm, Color(0.1, 0.11, 0.15, 0.92))
+	hudc.draw_arc(mm.position + lantern_pos * ms, 300.0 * ms, 0, TAU, 24, Color(0.5, 0.7, 1.0, 0.6), 1.5)
+	hudc.draw_circle(mm.position + lantern_pos * ms, 3.0, Color(1.0, 0.75, 0.25))
+	for me in enemies:
+		if me.dead: continue
+		var mp3: Vector2 = mm.position + me.position * ms
+		if me.kind == "boss":
+			var bp := 1.0 + 0.3 * sin(Time.get_ticks_msec() * 0.01)
+			hudc.draw_circle(mp3, 5.0 * bp, Color(1.0, 0.2, 0.2))
+			hudc.draw_arc(mp3, 7.0 * bp, 0, TAU, 12, Color(1.0, 0.9, 0.3), 1.5)
+		else:
+			hudc.draw_circle(mp3, 1.6 if me.kind != "ogre" else 2.6, Color(1.0, 0.35, 0.35))
+	hudc.draw_circle(mm.position + player_pos * ms, 3.0, Color(0.4, 1.0, 0.5))
+	var vsz := Vector2(1280, 720) * ms
+	hudc.draw_rect(Rect2(mm.position + player_pos * ms - vsz / 2.0, vsz), Color(1, 1, 1, 0.5), false, 1.0)
+	hudc.draw_rect(mm.grow(3), Color(0.85, 0.7, 0.3), false, 2.0)
