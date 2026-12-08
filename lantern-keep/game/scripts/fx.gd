@@ -34,22 +34,13 @@ static func elem_color(el: String) -> Color:
 
 static func synth_music(boss: bool) -> AudioStreamWAV:
 	var rate := 11025
-	var bpm := 148.0 if boss else 112.0
+	var bpm := 158.0 if boss else 132.0
 	var beat := 60.0 / bpm
-	# bars: [root midi, minor?]
 	var bars: Array = [[40, true], [36, false], [38, false], [35, false], [40, true], [36, false], [35, false], [40, true]] if boss else [[45, true], [41, false], [48, false], [43, false], [45, true], [41, false], [43, false], [40, false]]
 	var key := 52 if boss else 57
 	var scale := [0, 3, 5, 7, 10, 12, 15, 17]
-	var seed := 4242
-	var mel: Array = []
-	var prev := 3
-	for i in 64:
-		seed = (seed * 1103515245 + 12345) & 0x7fffffff
-		var r := (seed >> 8) % 8
-		if r == 0 or r == 5: mel.append(-1)
-		else:
-			prev = clampi(prev + ((seed >> 12) % 5) - 2, 0, 7)
-			mel.append(prev)
+	var hook: Array = [5, -1, 5, 6, 5, 3, -1, 3, 4, -1, 4, 5, 4, 3, 1, -1]
+	if boss: hook = [4, 4, -1, 5, 4, 2, -1, 4, 3, 3, -1, 4, 3, 1, 2, -1]
 	var n := int(rate * beat * 32.0)
 	var data := PackedByteArray()
 	data.resize(n * 2)
@@ -60,39 +51,43 @@ static func synth_music(boss: bool) -> AudioStreamWAV:
 		var root: int = bars[bar][0]
 		var third: int = 3 if bars[bar][1] else 4
 		var tb := fmod(b, 4.0)
-		var v := 0.0
-		# pad
-		var penv := clampf(tb * 6.0, 0.0, 1.0) * (1.0 - 0.25 * tb / 4.0)
-		v += (sin(TAU * 440.0 * pow(2.0, (root + 12 - 69) / 12.0) * t) + sin(TAU * 440.0 * pow(2.0, (root + 12 + third - 69) / 12.0) * t) + sin(TAU * 440.0 * pow(2.0, (root + 19 - 69) / 12.0) * t)) * 0.035 * penv
-		# bass (8th notes)
-		var e8 := fmod(b * 2.0, 1.0)
-		var s8 := int(b * 2.0) % 8
-		var bn := root if (s8 % 4 != 3) else root + 7
-		if boss and s8 % 2 == 1: bn = root + 12
-		var bf := 440.0 * pow(2.0, (bn - 12 - 69) / 12.0)
-		var bph := TAU * bf * t
-		v += (sin(bph) + 0.35 * sin(bph * 2.0) + (0.25 * sign(sin(bph)) if boss else 0.0)) * 0.2 * exp(-e8 * 3.0)
-		# drums
 		var bt := fmod(b, 1.0) * beat
-		v += sin(TAU * (48.0 + 90.0 * exp(-bt * 40.0)) * bt) * exp(-bt * 14.0) * 0.55
-		if boss:
-			var bt2 := fmod(b + 0.5, 1.0) * beat
-			v += sin(TAU * 55.0 * bt2) * exp(-bt2 * 22.0) * 0.25
+		var duck := 1.0 - 0.75 * exp(-bt * 9.0)
+		var v := 0.0
+		# pad (ducked)
+		var penv := clampf(tb * 6.0, 0.0, 1.0)
+		v += (sin(TAU * 440.0 * pow(2.0, (root + 12 - 69) / 12.0) * t) + sin(TAU * 440.0 * pow(2.0, (root + 12 + third - 69) / 12.0) * t) + sin(TAU * 440.0 * pow(2.0, (root + 19 - 69) / 12.0) * t)) * 0.04 * penv * duck
+		# off-beat driving bass (16th pulse), ducked by the kick
+		var e16 := fmod(b * 4.0, 1.0)
+		var s16 := int(b * 4.0) % 16
+		var bn := root
+		if s16 % 8 == 6: bn = root + 7
+		if s16 % 4 == 3: bn = root + 12
+		var bph := TAU * 440.0 * pow(2.0, (bn - 12 - 69) / 12.0) * t
+		var bamp := 0.0 if s16 % 4 == 0 else 1.0
+		v += (sin(bph) + 0.4 * sin(bph * 2.0) + 0.3 * sign(sin(bph))) * 0.2 * bamp * exp(-e16 * 2.2) * duck
+		# heartbeat kick: strong thump on every beat, plus a soft double-hit
+		v += sin(TAU * (45.0 + 110.0 * exp(-bt * 45.0)) * bt) * exp(-bt * 11.0) * 0.95
+		var bt2 := fmod(b + 0.75, 1.0) * beat
+		v += sin(TAU * (42.0 + 60.0 * exp(-bt2 * 40.0)) * bt2) * exp(-bt2 * 16.0) * 0.4
+		# clap on 2 and 4
 		var sb := fmod(b - 1.0, 2.0)
 		if sb >= 0.0 and sb < 0.5:
 			var st := sb * beat
-			v += randf_range(-1.0, 1.0) * exp(-st * 22.0) * 0.28 + sin(TAU * 190.0 * st) * exp(-st * 30.0) * 0.2
-		var ht := fmod(b * 2.0 + 0.5, 1.0) * beat * 0.5
-		v += randf_range(-1.0, 1.0) * exp(-ht * 90.0) * 0.09
-		# melody
-		var step := int(b * 2.0) % 64
-		var mi: int = mel[step]
-		if mi >= 0 and bar >= 1:
-			var mt := e8 * beat * 0.5
-			var mf := 440.0 * pow(2.0, (key + 12 + scale[mi] - 69) / 12.0)
+			v += (randf_range(-1.0, 1.0) * exp(-st * 28.0) * 0.3 + sin(TAU * 210.0 * st) * exp(-st * 28.0) * 0.18) * (1.0 if int(b / 2.0) % 2 == 0 or true else 0.0)
+		# 16th hats with accent on off-beats
+		var ht := fmod(b * 4.0, 1.0) * beat * 0.25
+		v += randf_range(-1.0, 1.0) * exp(-ht * 110.0) * (0.12 if s16 % 2 == 1 else 0.06)
+		# catchy hook lead (repeats every 2 bars), echo a dotted-eighth later
+		var step := int(b * 2.0) % 16
+		var hi: int = hook[step]
+		if hi >= 0 and bar >= 1:
+			var mt := fmod(b * 2.0, 1.0) * beat * 0.5
+			var oct := 12 if bar >= 4 else 0
+			var mf := 440.0 * pow(2.0, (key + 12 + oct + scale[hi] - 69) / 12.0)
 			var mp := TAU * mf * t
-			v += (sin(mp) + 0.3 * sin(mp * 2.0) + 0.1 * sin(mp * 3.0)) * 0.13 * exp(-mt * 7.0)
-		data.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * 30000.0))
+			v += (sin(mp) + 0.5 * sin(mp * 2.0) + 0.2 * sign(sin(mp))) * 0.12 * exp(-mt * 5.0) * (0.6 + 0.4 * duck)
+		data.encode_s16(i * 2, int(clampf(v * 0.85, -1.0, 1.0) * 30000.0))
 	var w := AudioStreamWAV.new()
 	w.format = AudioStreamWAV.FORMAT_16_BITS
 	w.mix_rate = rate
