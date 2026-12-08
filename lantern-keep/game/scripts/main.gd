@@ -192,14 +192,15 @@ func skill_single() -> void:
 
 func skill_curse() -> void:
 	if r_cd > 0.0: return
-	r_cd = 20.0
+	r_cd = 3.0
 	curse_wave = 0.7
 	sfx("curse", 2.0)
 	shake = maxf(shake, 8.0)
 	for e in enemies:
 		if not e.dead:
 			e.curse_t = 8.0
-			Fx.damage_number(self, e.position + Vector2(0, -20), -Enemy.CURSE_AC, false)
+			e.curse_fx = 0.8
+			pass
 
 func skill_meteor() -> void:
 	if e_cd > 0.0 or not meteors.is_empty(): return
@@ -278,8 +279,8 @@ func _draw() -> void:
 			draw_line(kick_to + Vector2.from_angle(ang) * 14, kick_to + Vector2.from_angle(ang) * (46 + 40 * (1.0 - kick_t / 0.35)), Color(1, 0.95, 0.6, kick_t / 0.35), 4)
 	if curse_wave > 0.0:
 		var k := 1.0 - curse_wave / 0.7
-		draw_arc(player_pos, 40 + 1100 * k, 0, TAU, 48, Color(0.7, 0.2, 0.9, 1.0 - k), 14)
-		draw_arc(player_pos, 20 + 1000 * k, 0, TAU, 48, Color(0.4, 0.1, 0.6, 0.6 * (1.0 - k)), 30)
+		draw_arc(player_pos, 40 + 1100 * k, 0, TAU, 48, Color(0.9, 0.1, 0.1, 1.0 - k), 14)
+		draw_arc(player_pos, 20 + 1000 * k, 0, TAU, 48, Color(0.5, 0.0, 0.05, 0.6 * (1.0 - k)), 30)
 	Fx.draw_person(self, player_pos, face_x, Color(0.9, 0.55, 0.2), Color(0.95, 0.8, 0.65), Color(0.1, 0.1, 0.1), false, kick_t > 0.0)
 	if swing > 0.0:
 		draw_arc(player_pos, 60, facing.angle() - 0.9, facing.angle() + 0.9, 12, Color(1, 1, 1, 0.8), 6)
@@ -304,7 +305,7 @@ func _draw_hud() -> void:
 	var defs := [
 		{"k": "Q", "cd": q_cd, "max": 4.0, "col": Color(1.0, 0.8, 0.3)},
 		{"k": "E", "cd": e_cd, "max": 15.0, "col": Color(0.4, 0.7, 1.0)},
-		{"k": "R", "cd": r_cd, "max": 20.0, "col": Color(0.75, 0.3, 0.95)},
+		{"k": "R", "cd": r_cd, "max": 3.0, "col": Color(0.9, 0.15, 0.15)},
 	]
 	for i in 3:
 		var d: Dictionary = defs[i]
