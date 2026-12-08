@@ -9,6 +9,8 @@ static var hero_elem := "earth"
 static var necklace := false
 static var force_elem := ""
 static var halt := false
+static var player_pos := Vector2.ZERO
+static var player_visible := false
 const ELEMS := ["fire", "water", "wind", "earth"]
 const BEATS := {"fire": "wind", "wind": "earth", "earth": "water", "water": "fire"}
 

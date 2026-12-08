@@ -83,8 +83,12 @@ var stab_t := 0.0
 var stealth_t := 0.0
 var facing := Vector2.RIGHT
 var lantern_pos := Vector2(1280, 720)
-var lantern_hp := 100
-var lantern_max := 100
+var lantern_hp := 50
+var lantern_max := 50
+var player_hp := 130
+var player_max := 130
+var hurt_t := 0.0
+var calm_t := 0.0
 var phase := "day"
 var timer := DAY_TIME
 var wave := 0
@@ -431,7 +435,8 @@ func use_item(idx: int) -> void:
 	match k:
 		"potion":
 			lantern_hp = mini(lantern_max, lantern_hp + int(lantern_max * 0.25))
-			Fx.popup_text(self, player_pos, "Castle +25%", Color(0.4, 1.0, 0.5))
+			player_hp = mini(player_max, player_hp + int(player_max * 0.5))
+			Fx.popup_text(self, player_pos, "Castle +25%, You +50%", Color(0.4, 1.0, 0.5))
 		"haste":
 			buff_t = 8.0
 			Fx.popup_text(self, player_pos, "HASTE!", Color(1.0, 0.9, 0.3))
@@ -521,6 +526,8 @@ func _process(delta: float) -> void:
 		if Input.is_action_just_pressed("ui_accept"): retry_wave()
 		return
 	Fx.halt = paused or not chosen or choosing or over
+	Fx.player_pos = player_pos
+	Fx.player_visible = chosen and stealth_t <= 0.0 and not over
 	if paused or not chosen or choosing:
 		queue_redraw()
 		hudc.queue_redraw()
@@ -541,6 +548,10 @@ func _process(delta: float) -> void:
 		attack()
 	for ci in 5: cds[ci] = maxf(0.0, cds[ci] - delta)
 	Fx.skill_t = maxf(0.0, Fx.skill_t - delta)
+	hurt_t = maxf(0.0, hurt_t - delta)
+	calm_t += delta
+	player_max = 100 + 30 * level
+	if calm_t > 3.0 and player_hp < player_max and int(calm_t * 4.0) != int((calm_t - delta) * 4.0): player_hp = mini(player_max, player_hp + maxi(1, player_max / 40))
 	if bgm != null and (boss_ref != null) != bgm_boss:
 		bgm_boss = boss_ref != null
 		bgm.stream = bgm_streams["boss" if bgm_boss else "normal"]
@@ -610,6 +621,8 @@ func gain_xp(n: int) -> void:
 		mag_bonus += 1
 		pending_cards += 1
 		refresh_power()
+		player_max = 100 + 30 * level
+		player_hp = player_max
 		sfx("note", 2.0, 1.2)
 		var msg := "LEVEL UP! Lv %d" % level
 		for si in 4:
@@ -682,7 +695,7 @@ func sfx(kind: String, db := 0.0, pitch := 1.0) -> void:
 	p.finished.connect(p.queue_free)
 
 func castle_max(w: int) -> int:
-	return int(100.0 * pow(1.5, maxi(w - 1, 0)) * castle_mult)
+	return int(50.0 * pow(1.5, maxi(w - 1, 0)) * castle_mult)
 
 func start_night() -> void:
 	phase = "night"
@@ -712,6 +725,7 @@ func retry_wave() -> void:
 	beams.clear()
 	boss_ref = null
 	cds = [0.0, 0.0, 0.0, 0.0, 0.0]
+	player_hp = player_max
 	shield_t = 0.0
 	prayer_t = 0.0
 	choosing = false
@@ -765,6 +779,17 @@ func update_cleric(delta: float) -> void:
 				Fx.damage_number(self, n.e.position, dmg)
 				Fx.sparks(self, n.e.position, Vector2.UP, false)
 
+func on_player_hit(d: int) -> void:
+	if hurt_t > 0.0 or over: return
+	var dmg := maxi(1, int(d * 0.5 * (0.5 if shield_t > 0.0 else 1.0)))
+	player_hp -= dmg
+	hurt_t = 0.4
+	calm_t = 0.0
+	shake = maxf(shake, 6.0)
+	Fx.popup_text(self, player_pos, "-%d" % dmg, Color(1.0, 0.3, 0.3))
+	sfx("hit", -2.0, 0.7)
+	if player_hp <= 0: end_game(false)
+
 func on_lantern_hit(d: int) -> void:
 	lantern_hp -= int(d * (0.5 if shield_t > 0.0 else 1.0))
 	shake = maxf(shake, 5.0)
@@ -776,6 +801,7 @@ func spawn_boss() -> void:
 	e.setup("boss", wave)
 	e.died.connect(on_enemy_died)
 	e.hit_lantern.connect(on_lantern_hit)
+	e.hit_player.connect(on_player_hit)
 	add_child(e)
 	enemies.append(e)
 	boss_ref = e
@@ -791,6 +817,7 @@ func spawn_enemy() -> void:
 	e.setup(pick_kind(), wave)
 	e.died.connect(on_enemy_died)
 	e.hit_lantern.connect(on_lantern_hit)
+	e.hit_player.connect(on_player_hit)
 	add_child(e)
 	enemies.append(e)
 
@@ -1779,3 +1806,7 @@ func _draw_hud() -> void:
 		hudc.draw_string(font, tc + Vector2(-30, 10), str(JOBS[sub_job].skills[0][0]), HORIZONTAL_ALIGNMENT_LEFT, 60, 13, Color(0.9, 0.9, 1.0))
 		if tcd > 0.0: hudc.draw_string(font, tc + Vector2(-8, 28), str(ceili(tcd)), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 0.6, 0.6))
 		hudc.draw_rect(Rect2(tc - Vector2(32, 32), Vector2(64, 64)), JOBS[sub_job].col, false, 3.0)
+	var pr := clampf(float(player_hp) / float(player_max), 0.0, 1.0)
+	hudc.draw_rect(Rect2(20, 176, 204, 18), Color.BLACK)
+	hudc.draw_rect(Rect2(22, 178, 200 * pr, 14), Color(0.3, 0.85, 0.4) if pr > 0.35 else Color(0.9, 0.2, 0.2))
+	hudc.draw_string(font, Vector2(28, 190), "HP %d/%d" % [maxi(player_hp, 0), player_max], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.WHITE)

@@ -22,6 +22,9 @@ var reach := 50.0
 var element := "fire"
 signal died(e)
 signal hit_lantern(dmg)
+signal hit_player(dmg)
+const AGGRO := 340.0
+var chasing := false
 
 func setup(k: String, wave: int) -> void:
 	kind = k
@@ -49,7 +52,8 @@ func _process(delta: float) -> void:
 		queue_redraw()
 		return
 	if curse_t > 0.0: curse_t -= delta
-	var to := target - position
+	chasing = Fx.player_visible and position.distance_to(Fx.player_pos) < AGGRO
+	var to := (Fx.player_pos if chasing else target) - position
 	if knock.length() > 5.0:
 		position += knock * delta
 		knock = knock.move_toward(Vector2.ZERO, 900.0 * delta)
@@ -59,7 +63,8 @@ func _process(delta: float) -> void:
 		atk_cd -= delta
 		if atk_cd <= 0.0:
 			atk_cd = 1.0
-			hit_lantern.emit(atk_dmg)
+			if chasing: hit_player.emit(atk_dmg)
+			else: hit_lantern.emit(atk_dmg)
 	queue_redraw()
 
 func cur_ac() -> int:
