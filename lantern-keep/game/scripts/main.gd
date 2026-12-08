@@ -569,6 +569,7 @@ var enemies: Array = []
 var to_spawn := 0
 var spawn_cd := 0.0
 var wave_total := 0
+var spawn_dir := 0
 var combo_i := 0
 var combo_reset := 0.0
 var atk_cd := 0.0
@@ -2027,13 +2028,14 @@ func _process(delta: float) -> void:
 	else:
 		spawn_cd -= delta
 		if to_spawn > 0 and spawn_cd <= 0.0 and enemies.size() < 160:
-			# steady surges: the same density from the first to the last group of the wave, so the tail never trickles
-			var grp := mini(to_spawn, clampi(ceili(float(wave_total) / 9.0), 4, 60))
-			spawn_cd = 2.6 + minf(wave * 0.04, 0.8)
-			var gang := randf() * TAU
+			# steady pace from all four sides in turn, never one big clump
+			var grp := mini(to_spawn, clampi(ceili(float(wave_total) / 20.0), 2, 40))
+			spawn_cd = 1.2 + minf(wave * 0.03, 0.6)
+			spawn_dir = (spawn_dir + 1 + (randi() % 2)) % 4
+			var gang := spawn_dir * PI / 2.0 + randf_range(-0.2, 0.2)
 			for gi in grp:
 				to_spawn -= 1
-				spawn_enemy(gang + randf_range(-0.2, 0.2))
+				spawn_enemy(gang + randf_range(-0.3, 0.3))
 		if to_spawn == 0 and enemies.is_empty():
 			phase = "day"; timer = DAY_TIME
 			var bonus := 10 * wave
