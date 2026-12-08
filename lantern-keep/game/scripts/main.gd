@@ -302,6 +302,8 @@ func _draw() -> void:
 		draw_arc(player_pos, 40 + 1100 * k, 0, TAU, 48, Color(0.9, 0.1, 0.1, 1.0 - k), 14)
 		draw_arc(player_pos, 20 + 1000 * k, 0, TAU, 48, Color(0.5, 0.0, 0.05, 0.6 * (1.0 - k)), 30)
 	Fx.draw_person(self, player_pos, face_x, Color(0.9, 0.55, 0.2), Color(0.95, 0.8, 0.65), Color(0.1, 0.1, 0.1), false, "kick" if kick_t > 0.0 else ("punch" if punch_t > 0.0 else ""))
+	if swing > 0.0:
+		draw_arc(player_pos, 60, facing.angle() - 0.9, facing.angle() + 0.9, 12, Color(1, 1, 1, 0.8), 6)
 	for m in meteors:
 		if m.t < 0.0: continue
 		var f: float = m.t / 0.45

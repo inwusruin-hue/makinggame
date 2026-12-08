@@ -67,9 +67,8 @@ static func draw_person(ci: CanvasItem, p: Vector2, fx: float, robe: Color, skin
 		ci.draw_circle(p + Vector2(fx * 40, -3), 7, s)
 	elif pose == "punch":
 		# straight punch: extended arm + fist
-		ci.draw_line(p + Vector2(fx * 6, -8), p + Vector2(fx * 40, -8), r, 8)
-		ci.draw_circle(p + Vector2(fx * 44, -8), 8, s)
-		ci.draw_line(p + Vector2(fx * 52, -8), p + Vector2(fx * 70, -8), Color(1, 1, 1, 0.8 * a), 3)
+		ci.draw_line(p + Vector2(fx * 6, -8), p + Vector2(fx * 24, -8), r, 8)
+		ci.draw_circle(p + Vector2(fx * 28, -8), 7, s)
 
 # ---- procedural sounds (no audio files needed) ----
 static func synth(kind: String) -> AudioStreamWAV:
