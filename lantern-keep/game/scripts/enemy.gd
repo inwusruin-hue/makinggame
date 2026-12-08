@@ -1,39 +1,54 @@
 class_name Enemy
 extends Node2D
-## Shadow ghoul: walks to the lantern, can be hit/knocked back.
+## Monsters: slime, bat, spider, ogre. Walk to the lantern, can be hit/knocked back/cursed.
 
+const CURSE_AC := 10
+var kind := "slime"
 var hp := 30
 var max_hp := 30
 var speed := 70.0
+var ac := 0
 var target := Vector2.ZERO
 var knock := Vector2.ZERO
 var flash := 0.0
 var dead := false
+var curse_t := 0.0
+var curse_fx := 0.0
+var atk_cd := 0.0
+var atk_dmg := 5
+var reach := 50.0
 signal died(e)
 signal hit_lantern(dmg)
-var atk_cd := 0.0
-var curse_t := 0.0
-var ac := 4
-var curse_fx := 0.0
-const CURSE_AC := 10
+
+func setup(k: String, wave: int) -> void:
+	kind = k
+	var hp_m := 1.0
+	var sp_m := 1.0
+	match k:
+		"bat": hp_m = 0.6; sp_m = 1.7
+		"spider": hp_m = 0.9; sp_m = 1.25
+		"ogre": hp_m = 3.5; sp_m = 0.55; ac += 2; atk_dmg = 12; reach = 62.0
+	max_hp = int((30 + (wave - 1) * 6) * hp_m)
+	hp = max_hp
+	ac += int(wave * 0.5)
+	speed = (70.0 + minf(wave * 3.0, 60.0)) * sp_m
 
 func _process(delta: float) -> void:
 	if dead: return
 	flash = maxf(0.0, flash - delta)
-	var spd := speed
-	if curse_t > 0.0: curse_t -= delta
 	curse_fx = maxf(0.0, curse_fx - delta)
+	if curse_t > 0.0: curse_t -= delta
 	var to := target - position
 	if knock.length() > 5.0:
 		position += knock * delta
 		knock = knock.move_toward(Vector2.ZERO, 900.0 * delta)
-	elif to.length() > 50.0:
-		position += to.normalized() * spd * delta
+	elif to.length() > reach:
+		position += to.normalized() * speed * delta
 	else:
 		atk_cd -= delta
 		if atk_cd <= 0.0:
 			atk_cd = 1.0
-			hit_lantern.emit(5)
+			hit_lantern.emit(atk_dmg)
 	queue_redraw()
 
 func cur_ac() -> int:
@@ -44,7 +59,7 @@ func take_hit(dmg: int, dir: Vector2, force: float) -> void:
 	dmg = maxi(1, dmg - cur_ac())
 	hp -= dmg
 	flash = 0.12
-	knock = dir * force
+	knock = dir * force * (0.3 if kind == "ogre" else 1.0)
 	scale = Vector2(1.3, 0.7)
 	create_tween().tween_property(self, "scale", Vector2.ONE, 0.15)
 	if hp <= 0:
@@ -54,22 +69,75 @@ func take_hit(dmg: int, dir: Vector2, force: float) -> void:
 		t.tween_property(self, "modulate:a", 0.0, 0.2)
 		t.tween_callback(queue_free)
 
+func _col(normal: Color) -> Color:
+	if flash > 0.0: return Color.WHITE
+	if curse_t > 0.0: return Color(0.85, 0.12, 0.12)
+	return normal
+
 func _draw() -> void:
-	var fx := signf(target.x - position.x)
-	var cursed := curse_t > 0.0
-	Fx.draw_person(self, Vector2.ZERO, fx, Color(0.85, 0.1, 0.1) if cursed else Color(0.35, 0.2, 0.5), Color(0.9, 0.3, 0.25) if cursed else Color(0.55, 0.6, 0.5), Color(0.3, 0.02, 0.02) if cursed else Color(0.15, 0.08, 0.2), flash > 0.0)
+	var bar_y := -34.0
+	var bob := sin(Time.get_ticks_msec() * 0.01 + position.x) * 2.0
+	match kind:
+		"slime":
+			draw_rect(Rect2(-16, 14, 32, 4), Color(0, 0, 0, 0.35))
+			draw_circle(Vector2(0, 2 + bob), 17, _col(Color(0.3, 0.75, 0.3)))
+			draw_rect(Rect2(-17, 2 + bob, 34, 15), _col(Color(0.3, 0.75, 0.3)))
+			draw_circle(Vector2(-6, -3 + bob), 4, Color.WHITE)
+			draw_circle(Vector2(6, -3 + bob), 4, Color.WHITE)
+			draw_circle(Vector2(-6, -3 + bob), 2, Color.BLACK)
+			draw_circle(Vector2(6, -3 + bob), 2, Color.BLACK)
+			draw_circle(Vector2(-8, -8 + bob), 3, Color(1, 1, 1, 0.4))
+			bar_y = -30.0
+		"bat":
+			var fl := sin(Time.get_ticks_msec() * 0.03) * 8.0
+			var c := _col(Color(0.35, 0.2, 0.45))
+			draw_colored_polygon(PackedVector2Array([Vector2(0, -4), Vector2(-30, -14 - fl), Vector2(-22, 4), Vector2(-8, 2)]), c)
+			draw_colored_polygon(PackedVector2Array([Vector2(0, -4), Vector2(30, -14 - fl), Vector2(22, 4), Vector2(8, 2)]), c)
+			draw_circle(Vector2(0, -2), 10, c.darkened(0.2))
+			draw_colored_polygon(PackedVector2Array([Vector2(-8, -8), Vector2(-5, -18), Vector2(-2, -9)]), c)
+			draw_colored_polygon(PackedVector2Array([Vector2(8, -8), Vector2(5, -18), Vector2(2, -9)]), c)
+			draw_circle(Vector2(-4, -3), 2, Color(1, 0.2, 0.2))
+			draw_circle(Vector2(4, -3), 2, Color(1, 0.2, 0.2))
+			bar_y = -34.0
+		"spider":
+			var c := _col(Color(0.25, 0.2, 0.22))
+			for i in 4:
+				var yy := -8.0 + i * 6.0
+				var wig := sin(Time.get_ticks_msec() * 0.02 + i) * 3.0
+				draw_line(Vector2(-8, yy), Vector2(-24, yy - 8 + wig), c, 3)
+				draw_line(Vector2(8, yy), Vector2(24, yy - 8 - wig), c, 3)
+			draw_circle(Vector2(0, 4), 13, c)
+			draw_circle(Vector2(0, -8), 9, c.lightened(0.1))
+			draw_circle(Vector2(-3, -10), 2, Color(1, 0.15, 0.15))
+			draw_circle(Vector2(3, -10), 2, Color(1, 0.15, 0.15))
+			bar_y = -30.0
+		"ogre":
+			draw_rect(Rect2(-24, 26, 48, 6), Color(0, 0, 0, 0.35))
+			var c := _col(Color(0.45, 0.5, 0.3))
+			draw_rect(Rect2(-18, 16, 12, 14), c.darkened(0.3))
+			draw_rect(Rect2(6, 16, 12, 14), c.darkened(0.3))
+			draw_rect(Rect2(-24, -16, 48, 36), c)
+			draw_rect(Rect2(-32, -12, 10, 26), c)
+			draw_rect(Rect2(22, -12, 10, 26), c)
+			draw_rect(Rect2(26, -30, 8, 34), Color(0.4, 0.28, 0.15))
+			draw_circle(Vector2(30, -32), 10, Color(0.4, 0.28, 0.15))
+			draw_rect(Rect2(-13, -36, 26, 22), c.lightened(0.1))
+			draw_rect(Rect2(-9, -30, 5, 5), Color(1, 0.8, 0.1))
+			draw_rect(Rect2(4, -30, 5, 5), Color(1, 0.8, 0.1))
+			draw_rect(Rect2(-8, -20, 4, 6), Color.WHITE)
+			draw_rect(Rect2(4, -20, 4, 6), Color.WHITE)
+			bar_y = -52.0
 	if curse_fx > 0.0:
 		var k := 1.0 - curse_fx / 0.8
-		var c := Vector2(0, -62 - 18 * k)
-		var al := 1.0 - k
-		var rc := Color(1.0, 0.1, 0.1, al)
-		draw_arc(c, 14 + 6 * k, 0, TAU, 16, rc, 3)
-		draw_line(c + Vector2(-9, -9), c + Vector2(9, 9), rc, 3)
-		draw_line(c + Vector2(9, -9), c + Vector2(-9, 9), rc, 3)
-		draw_circle(c, 5, Color(0.6, 0.0, 0.0, al))
-	var w := 40.0
+		var cc := Vector2(0, bar_y - 20 - 18 * k)
+		var rc := Color(1.0, 0.1, 0.1, 1.0 - k)
+		draw_arc(cc, 14 + 6 * k, 0, TAU, 16, rc, 3)
+		draw_line(cc + Vector2(-9, -9), cc + Vector2(9, 9), rc, 3)
+		draw_line(cc + Vector2(9, -9), cc + Vector2(-9, 9), rc, 3)
+		draw_circle(cc, 5, Color(0.6, 0.0, 0.0, 1.0 - k))
+	var w := 40.0 if kind != "ogre" else 56.0
 	var ratio := clampf(float(hp) / max_hp, 0.0, 1.0)
-	draw_rect(Rect2(-w / 2 - 1, -41, w + 2, 8), Color.BLACK)
-	draw_rect(Rect2(-w / 2, -40, w * ratio, 6), Color(0.9, 0.15, 0.15))
+	draw_rect(Rect2(-w / 2 - 1, bar_y - 1, w + 2, 8), Color.BLACK)
+	draw_rect(Rect2(-w / 2, bar_y, w * ratio, 6), Color(0.9, 0.15, 0.15))
 	var acc := Color(1.0, 0.4, 0.4) if curse_t > 0.0 else Color(0.8, 0.85, 0.9)
-	draw_string(ThemeDB.fallback_font, Vector2(-14, -45), "AC %d" % cur_ac(), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, acc)
+	draw_string(ThemeDB.fallback_font, Vector2(-14, bar_y - 4), "AC %d" % cur_ac(), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, acc)

@@ -81,6 +81,7 @@ static func synth(kind: String) -> AudioStreamWAV:
 		"whoosh": dur = 0.25
 		"thump": dur = 0.3
 		"curse": dur = 0.7
+		"note": dur = 0.3
 	var n := int(rate * dur)
 	var data := PackedByteArray()
 	data.resize(n * 2)
@@ -103,6 +104,9 @@ static func synth(kind: String) -> AudioStreamWAV:
 			"whoosh":
 				y = y * 0.8 + randf_range(-1, 1) * 0.2
 				v = y * 2.5 * sin(PI * k)
+			"note":
+				ph += TAU * (660.0 if k < 0.5 else 880.0) / rate
+				v = (sin(ph) * 0.5 + sin(ph * 2.0) * 0.15) * exp(-t * 9.0)
 			"curse":
 				ph += TAU * (110.0 + 18.0 * sin(t * 40.0)) / rate
 				y = y * 0.95 + randf_range(-1, 1) * 0.05

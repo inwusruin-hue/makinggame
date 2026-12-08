@@ -32,6 +32,10 @@ var booms: Array = []
 var meteor_flash := 0.0
 var face_x := 1.0
 var kick_t := 0.0
+var notes: Array = []
+var cleric_cd := 1.0
+var over_box: Control
+var over_label: Label
 var punch_t := 0.0
 var atk_bonus := 0
 var mag_bonus := 0
@@ -47,7 +51,7 @@ var cam: Camera2D
 
 func _ready() -> void:
 	if cam != null: return
-	for k in ["boom", "whistle", "hit", "whoosh", "thump", "curse"]: sounds[k] = Fx.synth(k)
+	for k in ["boom", "whistle", "hit", "whoosh", "thump", "curse", "note"]: sounds[k] = Fx.synth(k)
 	cam = Camera2D.new()
 	cam.position = Vector2(640, 360)
 	add_child(cam)
@@ -61,11 +65,40 @@ func _ready() -> void:
 	hudc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hudc.draw.connect(_draw_hud)
 	cl.add_child(hudc)
+	over_box = Control.new()
+	over_box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var bg := ColorRect.new()
+	bg.color = Color(0, 0, 0, 0.6)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	over_box.add_child(bg)
+	var cc := CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	over_box.add_child(cc)
+	var vb := VBoxContainer.new()
+	vb.custom_minimum_size = Vector2(420, 0)
+	vb.add_theme_constant_override("separation", 14)
+	cc.add_child(vb)
+	over_label = Label.new()
+	over_label.add_theme_font_size_override("font_size", 32)
+	over_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(over_label)
+	var b1 := Button.new()
+	b1.text = "Retry this wave"
+	b1.add_theme_font_size_override("font_size", 26)
+	b1.pressed.connect(retry_wave)
+	vb.add_child(b1)
+	var b2 := Button.new()
+	b2.text = "Restart from wave 1"
+	b2.add_theme_font_size_override("font_size", 26)
+	b2.pressed.connect(func(): get_tree().reload_current_scene())
+	vb.add_child(b2)
+	over_box.visible = false
+	cl.add_child(over_box)
 	add_child(cl)
 
 func _process(delta: float) -> void:
 	if over:
-		if Input.is_action_just_pressed("ui_accept"): get_tree().reload_current_scene()
+		if Input.is_action_just_pressed("ui_accept"): retry_wave()
 		return
 	# movement
 	var v := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
@@ -93,6 +126,7 @@ func _process(delta: float) -> void:
 	if Input.is_key_pressed(KEY_E): skill_meteor()
 	if Input.is_key_pressed(KEY_R): skill_curse()
 	update_meteors(delta)
+	update_cleric(delta)
 	# phases
 	timer -= delta
 	if phase == "day":
@@ -100,7 +134,7 @@ func _process(delta: float) -> void:
 	else:
 		spawn_cd -= delta
 		if to_spawn > 0 and spawn_cd <= 0.0:
-			spawn_cd = maxf(0.25, 0.8 - wave * 0.03)
+			spawn_cd = maxf(0.2, 0.7 - wave * 0.03)
 			to_spawn -= 1
 			spawn_enemy()
 		if to_spawn == 0 and enemies.is_empty():
@@ -140,8 +174,56 @@ func sfx(kind: String, db := 0.0, pitch := 1.0) -> void:
 func start_night() -> void:
 	phase = "night"
 	wave += 1
-	to_spawn = 4 + wave * 3
+	to_spawn = 5 + wave * 4
 	spawn_cd = 0.0
+
+func pick_kind() -> String:
+	var kinds := ["slime"]
+	if wave >= 3: kinds.append("bat")
+	if wave >= 5: kinds.append("spider")
+	if wave >= 7 and randf() < 0.35: return "ogre"
+	return kinds[randi() % kinds.size()]
+
+func retry_wave() -> void:
+	for e in enemies: if is_instance_valid(e): e.queue_free()
+	enemies.clear()
+	notes.clear()
+	meteors.clear()
+	over = false
+	over_box.visible = false
+	lantern_hp = 100
+	wave = maxi(wave - 1, 0)
+	phase = "day"
+	timer = 3.0
+	to_spawn = 0
+	player_pos = Vector2(560, 360)
+
+func cleric_pos() -> Vector2:
+	return lantern_pos + Vector2(56, 52)
+
+func update_cleric(delta: float) -> void:
+	cleric_cd -= delta
+	if cleric_cd <= 0.0 and not enemies.is_empty():
+		var cands: Array = []
+		for e in enemies:
+			if not e.dead and e.position.distance_to(cleric_pos()) < 300.0: cands.append(e)
+		cands.sort_custom(func(a, b): return a.position.distance_to(cleric_pos()) < b.position.distance_to(cleric_pos()))
+		if not cands.is_empty():
+			cleric_cd = 1.4
+			sfx("note", -4.0, randf_range(0.9, 1.3))
+			for i in mini(3, cands.size()):
+				notes.append({"e": cands[i], "t": 0.0, "from": cleric_pos() + Vector2(0, -20), "pos": cleric_pos()})
+	for n in notes.duplicate():
+		n.t += delta / 0.35
+		if is_instance_valid(n.e) and not n.e.dead:
+			n.pos = n.from.lerp(n.e.position, clampf(n.t, 0.0, 1.0))
+		if n.t >= 1.0:
+			notes.erase(n)
+			if is_instance_valid(n.e) and not n.e.dead:
+				var dmg := 6 + wave * 2 + mag_bonus
+				n.e.take_hit(dmg, (n.e.position - cleric_pos()).normalized(), 90.0)
+				Fx.damage_number(self, n.e.position, dmg)
+				Fx.sparks(self, n.e.position, Vector2.UP, false)
 
 func spawn_enemy() -> void:
 	var e := Enemy.new()
@@ -149,10 +231,7 @@ func spawn_enemy() -> void:
 	e.position = lantern_pos + Vector2.from_angle(ang) * 560.0
 	e.position = e.position.clamp(Vector2(10, 10), Vector2(1270, 710))
 	e.target = lantern_pos
-	e.max_hp = 30 + (wave - 1) * 6
-	e.hp = e.max_hp
-	e.ac = 3 + wave
-	e.speed = 70.0 + minf(wave * 3.0, 60.0)
+	e.setup(pick_kind(), wave)
 	e.died.connect(on_enemy_died)
 	e.hit_lantern.connect(func(d): lantern_hp -= d; shake = maxf(shake, 5.0))
 	add_child(e)
@@ -257,7 +336,9 @@ func meteor_land(m: Dictionary) -> void:
 
 func end_game(win: bool) -> void:
 	over = true
-	hud.text = ("VICTORY! " if win else "The lantern went out at wave %d... " % wave) + "Press Enter to retry"
+	over_box.visible = true
+	over_label.text = "The lantern went out at wave %d" % wave
+	hud.text = ""
 
 func _draw() -> void:
 	var night := phase == "night"
@@ -288,6 +369,16 @@ func _draw() -> void:
 	draw_rect(Rect2(lantern_pos.x - 16, lantern_pos.y - 4, 32, 12), Color(0.35, 0.35, 0.4))
 	draw_circle(lantern_pos + Vector2(0, -12), 14 * fl2, Color(1, 0.55, 0.15))
 	draw_circle(lantern_pos + Vector2(0, -14), 8 * fl2, Color(1, 0.9, 0.5))
+	# cleric in the castle (plays music to attack)
+	var cp := cleric_pos()
+	Fx.draw_person(self, cp, -1.0, Color(0.95, 0.95, 0.9), Color(0.95, 0.8, 0.65), Color(0.9, 0.75, 0.2))
+	draw_circle(cp + Vector2(-8, 2), 8, Color(0.55, 0.35, 0.15))
+	draw_line(cp + Vector2(-8, 2), cp + Vector2(-22, -12), Color(0.45, 0.3, 0.12), 3)
+	for n in notes:
+		var np: Vector2 = n.pos
+		draw_circle(np, 7, Color(0.5, 0.9, 1.0))
+		draw_line(np + Vector2(6, 0), np + Vector2(6, -16), Color(0.5, 0.9, 1.0), 3)
+		draw_line(np + Vector2(6, -16), np + Vector2(13, -12), Color(0.5, 0.9, 1.0), 3)
 	# kick afterimages + flying kick
 	if kick_t > 0.0:
 		draw_line(kick_from, kick_to, Color(1, 1, 1, 0.55 * kick_t / 0.35), 22)

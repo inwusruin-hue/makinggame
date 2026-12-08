@@ -32,6 +32,23 @@ func _init() -> void:
 	var before: int = ce.hp
 	ce.take_hit(10, Vector2.RIGHT, 0.0)
 	if before - ce.hp != 10 - (ce.ac - 10): fails += 1; print("FAIL curse dmg ", before - ce.hp)
+	m.lantern_hp = 0
+	m.end_game(false)
+	if not m.over_box.visible: fails += 1; print("FAIL over box")
+	m.retry_wave()
+	if m.over or m.lantern_hp != 100 or not m.enemies.is_empty(): fails += 1; print("FAIL retry")
+	m.wave = 8
+	for k in ["slime", "bat", "spider", "ogre"]:
+		var en := Enemy.new()
+		en.setup(k, 8)
+		if en.hp <= 0: fails += 1; print("FAIL kind ", k)
+		en.free()
+	m.start_night()
+	m.spawn_enemy()
+	m.enemies[0].position = m.cleric_pos() + Vector2(50, 0)
+	m.cleric_cd = 0.0
+	m.update_cleric(0.01)
+	if m.notes.is_empty(): fails += 1; print("FAIL cleric")
 	Engine.time_scale = 1.0
 	print("tests done, failures: ", fails)
 	quit(fails)
