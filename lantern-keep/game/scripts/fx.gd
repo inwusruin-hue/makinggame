@@ -9,6 +9,7 @@ static var hero_elem := "earth"
 static var necklace := false
 static var force_elem := ""
 static var halt := false
+static var int_mult := 1.0
 static var crit_chance := 0.05
 static var last_crit := false
 static var face_vy := 0.0
@@ -368,3 +369,79 @@ static func draw_hero(ci: CanvasItem, p: Vector2, fx: float, style: String, flas
 			ci.draw_circle(Vector2(1, -42), 2.5, tr)
 			ci.draw_colored_polygon(PackedVector2Array([Vector2(-6, -16), Vector2(6, -16), Vector2(0, -3)]), Color(0.92, 0.92, 0.96, a))
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+static func skill_glyph(ci: CanvasItem, nm: String, c: Vector2, col: Color, a := 1.0) -> void:
+	var w := Color(1, 1, 1, a)
+	var k := Color(col.r, col.g, col.b, a)
+	match nm:
+		"Chain Kick":
+			ci.draw_line(c + Vector2(-12, 8), c + Vector2(10, -6), w, 5)
+			ci.draw_circle(c + Vector2(12, -7), 5, k)
+			for i in 3: ci.draw_line(c + Vector2(-14, -4 + i * 5), c + Vector2(-6, -4 + i * 5), k, 2)
+		"Dragon":
+			var pts := PackedVector2Array()
+			for i in 9: pts.append(c + Vector2(-13 + i * 3.2, sin(i * 0.9) * 7))
+			ci.draw_polyline(pts, k, 4)
+			ci.draw_circle(c + Vector2(13, sin(8 * 0.9) * 7), 4, w)
+		"Focus":
+			ci.draw_circle(c, 6, w)
+			ci.draw_arc(c, 11, 0, TAU, 16, k, 2)
+			ci.draw_arc(c, 16, 0, TAU, 16, Color(k.r, k.g, k.b, 0.5 * a), 2)
+		"Whirl":
+			ci.draw_arc(c, 12, 0, PI * 1.5, 14, w, 3)
+			ci.draw_arc(c, 6, PI, PI * 2.5, 10, k, 3)
+		"Slayer":
+			ci.draw_arc(c + Vector2(0, 6), 15, PI * 1.15, PI * 1.85, 12, k, 6)
+			ci.draw_line(c + Vector2(-10, 12), c + Vector2(10, -10), w, 4)
+		"War Cry":
+			ci.draw_circle(c + Vector2(-8, 0), 5, w)
+			for i in 3: ci.draw_arc(c + Vector2(-4, 0), 8 + i * 5, -0.7, 0.7, 8, k, 2)
+		"Iron Wall":
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-11, -12), c + Vector2(11, -12), c + Vector2(11, 3), c + Vector2(0, 14), c + Vector2(-11, 3)]), k)
+			ci.draw_line(c + Vector2(0, -10), c + Vector2(0, 10), w, 2)
+		"Charge":
+			for i in 3: ci.draw_polyline(PackedVector2Array([c + Vector2(-12 + i * 8, -9), c + Vector2(-5 + i * 8, 0), c + Vector2(-12 + i * 8, 9)]), w if i == 2 else k, 3)
+		"Execute":
+			ci.draw_arc(c, 11, 0, TAU, 16, k, 2)
+			ci.draw_line(c + Vector2(-15, 0), c + Vector2(15, 0), w, 2)
+			ci.draw_line(c + Vector2(0, -15), c + Vector2(0, 15), w, 2)
+		"Knives":
+			for i in 3:
+				var an := -0.7 + i * 0.7
+				ci.draw_line(c + Vector2(-8, 8), c + Vector2(-8, 8) + Vector2.from_angle(an - 0.6) * 22, w if i == 1 else k, 3)
+		"Vanish":
+			ci.draw_circle(c + Vector2(-4, 0), 10, Color(k.r, k.g, k.b, 0.9 * a))
+			ci.draw_circle(c + Vector2(3, 0), 8, Color(w.r, w.g, w.b, 0.45 * a))
+			ci.draw_circle(c + Vector2(9, 0), 5, Color(w.r, w.g, w.b, 0.2 * a))
+		"Smoke":
+			ci.draw_circle(c + Vector2(-7, 3), 8, Color(0.7, 0.7, 0.8, 0.8 * a))
+			ci.draw_circle(c + Vector2(5, 4), 9, Color(0.6, 0.6, 0.7, 0.8 * a))
+			ci.draw_circle(c + Vector2(0, -6), 8, Color(0.8, 0.8, 0.9, 0.8 * a))
+		"Prayer":
+			ci.draw_line(c + Vector2(0, -13), c + Vector2(0, 13), w, 4)
+			ci.draw_line(c + Vector2(-9, -4), c + Vector2(9, -4), w, 4)
+			ci.draw_arc(c, 15, 0, TAU, 16, k, 2)
+		"Holy":
+			for i in 8: ci.draw_line(c + Vector2.from_angle(i * PI / 4) * 5, c + Vector2.from_angle(i * PI / 4) * (14 if i % 2 == 0 else 10), w if i % 2 == 0 else k, 3)
+		"Judge":
+			ci.draw_line(c + Vector2(0, -15), c + Vector2(0, 8), w, 6)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-9, 6), c + Vector2(9, 6), c + Vector2(0, 15)]), k)
+		"Sanctum":
+			ci.draw_arc(c, 14, 0, TAU, 20, k, 3)
+			ci.draw_arc(c, 8, 0, TAU, 14, w, 2)
+			ci.draw_circle(c, 3, w)
+		"Meteor":
+			ci.draw_line(c + Vector2(-14, -14), c + Vector2(2, 2), Color(k.r, k.g, k.b, 0.6 * a), 7)
+			ci.draw_circle(c + Vector2(5, 5), 8, k)
+			ci.draw_circle(c + Vector2(3, 3), 4, w)
+		"Curse":
+			ci.draw_circle(c, 12, Color(0.6, 0.05, 0.1, a))
+			ci.draw_line(c + Vector2(-7, -7), c + Vector2(7, 7), w, 3)
+			ci.draw_line(c + Vector2(7, -7), c + Vector2(-7, 7), w, 3)
+		"Frost":
+			for i in 3: ci.draw_line(c + Vector2.from_angle(i * PI / 3) * 14, c - Vector2.from_angle(i * PI / 3) * 14, w if i == 0 else k, 3)
+		"Chain":
+			ci.draw_polyline(PackedVector2Array([c + Vector2(-12, -10), c + Vector2(-2, -2), c + Vector2(-6, 2), c + Vector2(6, 10), c + Vector2(12, 10)]), w, 4)
+			ci.draw_circle(c + Vector2(-12, -10), 3, k)
+		_:
+			ci.draw_circle(c, 9, k)

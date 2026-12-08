@@ -11,13 +11,17 @@ const JOBS := {
 	"wizard": {"name": "Wizard", "desc": "Staff fireball\nMeteor, CURSE\nFrost, Lightning", "robe": Color(0.4, 0.3, 0.7), "hair": Color(0.8, 0.8, 0.9), "col": Color(0.5, 0.7, 1.0), "skills": [["Meteor", 15.0], ["Curse", 3.0], ["Frost", 9.0], ["Chain", 6.0]]},
 }
 const CARDS := [
-	{"id": "atk", "name": "Power", "desc": "ATK +3"},
-	{"id": "mag", "name": "Arcana", "desc": "MAG +3"},
-	{"id": "castle", "name": "Fortify", "desc": "Castle max HP +20%"},
-	{"id": "speed", "name": "Swift Boots", "desc": "Move speed +15%"},
-	{"id": "cd", "name": "Quick Hands", "desc": "Cooldowns -15%"},
-	{"id": "drop", "name": "Lucky Drops", "desc": "Item drop rate +10%"},
-	{"id": "restore", "name": "Full Restore", "desc": "Castle HP to full"},
+	{"id": "atk", "name": "Power", "desc": "ATK +%d", "lo": 2, "hi": 6},
+	{"id": "mag", "name": "Arcana", "desc": "MAG +%d", "lo": 2, "hi": 6},
+	{"id": "castle", "name": "Fortify", "desc": "Castle max HP +%d%%", "lo": 10, "hi": 30},
+	{"id": "speed", "name": "Swift Boots", "desc": "Move speed +%d%%", "lo": 5, "hi": 15},
+	{"id": "cd", "name": "Quick Hands", "desc": "Cooldowns -%d%%", "lo": 5, "hi": 15},
+	{"id": "drop", "name": "Lucky Drops", "desc": "Item drop rate +%d%%", "lo": 5, "hi": 15},
+	{"id": "restore", "name": "Full Restore", "desc": "Castle HP to full", "lo": 0, "hi": 0},
+	{"id": "str", "name": "Strength", "desc": "STR +%d (damage)", "lo": 1, "hi": 3},
+	{"id": "dex", "name": "Dexterity", "desc": "DEX +%d (crit, dodge)", "lo": 1, "hi": 3},
+	{"id": "con", "name": "Constitution", "desc": "CON +%d (hero HP)", "lo": 1, "hi": 3},
+	{"id": "int", "name": "Intellect", "desc": "INT +%d (skill power)", "lo": 1, "hi": 3},
 ]
 const ATTACK_RANGE := 70.0
 const COMBO := [
@@ -47,6 +51,19 @@ const WEAPONS := {
 const SHOP_ITEMS := {"potion": ["Potion (castle +25%, you +50%)", 80], "bomb": ["Bomb (hits all)", 150], "haste": ["Haste (8s fast attacks)", 120]}
 const NECKLACE_COST := 1000
 var weapon_lv := 0
+var stats := {"str": 0, "dex": 0, "con": 0, "int": 0}
+const MAIN_STAT := {"monk": "con", "knight": "str", "ranger": "dex", "cleric": "int", "wizard": "int"}
+var cur_cards: Array = []
+var auto_on := false
+var auto_btn: Button
+const SKILL_DESC := {
+	"monk": ["Teleport-kick up to 3 enemies in a chain.", "Ground splits and a dragon surges forward in 3 waves.", "Punches get faster and stronger for a few seconds.", "Spin and hit everything around you."],
+	"knight": ["Heavy forward crash strike with shockwaves.", "Stun nearby enemies and knock them back.", "Castle takes half damage for 6 seconds.", "Dash forward through enemies."],
+	"ranger": ["Execute: 60% of one target's max HP (boss 15%). Your HP drops to 30%.", "Throw a fan of knives.", "Dash forward and turn invisible.", "Smoke screen."],
+	"cleric": ["Channel a prayer that hurts enemies.", "Burst of holy light.", "Judgment strikes down on enemies.", "Sanctuary that protects the castle."],
+	"wizard": ["Blue meteors fall on every enemy.", "Curse all enemies: lowers AC, no damage, red mark.", "Freeze nearby enemies.", "Chain lightning jumps between enemies."],
+}
+const ITEM_DESC := {"potion": "Heals castle 25% and you 50%.", "bomb": "Damages every enemy on screen.", "haste": "Faster attacks for 8 seconds."}
 var coin_fx: Array = []
 var gold := 0
 var inv: Array = []
@@ -239,6 +256,13 @@ func _ready() -> void:
 	pvb.add_child(pq)
 	pause_box.visible = false
 	cl.add_child(pause_box)
+	auto_btn = Button.new()
+	auto_btn.text = "Auto: OFF (V)"
+	auto_btn.position = Vector2(640, 8)
+	auto_btn.custom_minimum_size = Vector2(120, 34)
+	auto_btn.focus_mode = Control.FOCUS_NONE
+	auto_btn.pressed.connect(toggle_auto)
+	cl.add_child(auto_btn)
 	var sb := Button.new()
 	sb.text = "Shop (B)"
 	sb.position = Vector2(770, 8)
@@ -327,8 +351,29 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and chosen and not over:
+		if card_box.visible:
+			if event.keycode == KEY_Q: pick_card(0)
+			elif event.keycode == KEY_W: pick_card(1)
+			elif event.keycode == KEY_E: pick_card(2)
+			return
+		if event.keycode == KEY_V: toggle_auto()
 		if event.keycode == KEY_B: toggle_shop()
 		elif event.keycode >= KEY_1 and event.keycode <= KEY_5 and not shop_open: use_item(event.keycode - KEY_1)
+
+func toggle_auto() -> void:
+	auto_on = not auto_on
+	if auto_btn != null: auto_btn.text = "Auto: %s (V)" % ("ON" if auto_on else "OFF")
+
+func nearest_enemy():
+	var best = null
+	var bd := 1e9
+	for e in enemies:
+		if e.dead: continue
+		var d: float = e.position.distance_to(player_pos)
+		if d < bd:
+			bd = d
+			best = e
+	return best
 
 func inv_cap() -> int:
 	return 2 if rank == 0 else (3 if rank == 1 else 5)
@@ -337,7 +382,10 @@ func weapon_tier() -> int:
 	return weapon_lv
 
 func refresh_power() -> void:
-	Fx.dmg_mult = 1.0 + 0.2 * weapon_tier() + (0.5 if rank >= 2 else 0.0)
+	Fx.dmg_mult = 1.0 + 0.2 * weapon_tier() + (0.5 if rank >= 2 else 0.0) + 0.02 * stats.str
+	Fx.crit_chance = minf(0.8, (0.30 if job == "ranger" else 0.05) + 0.005 * stats.dex)
+	Fx.int_mult = 1.0 + 0.02 * stats.int
+	player_max = 100 + 30 * level + 8 * stats.con
 
 func toggle_shop() -> void:
 	if not chosen or over: return
@@ -401,7 +449,7 @@ func draw_shop_icon(c: Control, kind: String, enabled: bool) -> void:
 			var jc: Color = JOBS[job].col
 			c.draw_circle(p, 16, Color(jc.r * 0.6, jc.g * 0.6, jc.b * 0.6, a))
 			c.draw_arc(p, 16, 0, TAU, 20, Color(jc.r, jc.g, jc.b, a), 2.0)
-			c.draw_string(ThemeDB.fallback_font, p + Vector2(-7, 8), kind.substr(5, 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 1, 1, a))
+			Fx.skill_glyph(c, str(JOBS[job].skills["QERF".find(kind.substr(5, 1))][0]), p, jc, a)
 		"class":
 			c.draw_circle(p + Vector2(0, -8), 7, Color(0.96, 0.8, 0.66, a))
 			c.draw_rect(Rect2(p.x - 9, p.y - 1, 18, 16), Color(0.4, 0.5, 0.9, a))
@@ -537,6 +585,7 @@ func save_game() -> void:
 	c.set_value("s", "drop", drop_rate)
 	c.set_value("s", "necklace", Fx.necklace)
 	c.set_value("s", "weapon", weapon_lv)
+	c.set_value("s", "stats", stats)
 	c.save(SAVE_PATH)
 	Fx.popup_text(self, player_pos + Vector2(0, -80), "Saved (wave %d)" % wave, Color(0.6, 1.0, 0.8))
 
@@ -560,6 +609,7 @@ func load_game() -> void:
 	drop_rate = float(c.get_value("s", "drop", 0.4))
 	Fx.necklace = bool(c.get_value("s", "necklace", false))
 	weapon_lv = int(c.get_value("s", "weapon", 0))
+	stats = Dictionary(c.get_value("s", "stats", {"str": 0, "dex": 0, "con": 0, "int": 0}))
 	lantern_max = castle_max(maxi(wave, 1))
 	lantern_hp = lantern_max
 	refresh_power()
@@ -579,6 +629,7 @@ func start_job(j: String) -> void:
 	chosen = true
 	Fx.hero_elem = ELEM[j]
 	Fx.crit_chance = 0.30 if j == "ranger" else 0.05
+	stats = {"str": 0, "dex": 0, "con": 0, "int": 0}
 	Fx.necklace = false
 	Fx.dmg_mult = 1.0
 	Fx.skill_t = 0.0
@@ -605,6 +656,18 @@ func _process(delta: float) -> void:
 		return
 	# movement
 	var v := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+	var auto_near := false
+	if auto_on:
+		var ne = nearest_enemy()
+		if ne != null:
+			var dv: Vector2 = ne.position - player_pos
+			if dv.length() < 150.0:
+				auto_near = true
+				facing = dv.normalized()
+				if absf(dv.x) > 5.0: face_x = signf(dv.x)
+			if v == Vector2.ZERO and dv.length() > 55.0: v = dv.normalized()
+		elif v == Vector2.ZERO and player_pos.distance_to(lantern_pos + Vector2(0, 90)) > 80.0:
+			v = (lantern_pos + Vector2(0, 90) - player_pos).normalized()
 	if v != Vector2.ZERO:
 		facing = v.normalized()
 		if absf(v.x) > 0.1: face_x = signf(v.x)
@@ -615,7 +678,7 @@ func _process(delta: float) -> void:
 	combo_reset -= delta
 	swing = maxf(0.0, swing - delta)
 	if combo_reset <= 0.0: combo_i = 0
-	if atk_cd <= 0.0 and (Input.is_key_pressed(KEY_SPACE) or Input.is_key_pressed(KEY_J)):
+	if atk_cd <= 0.0 and (auto_near or Input.is_key_pressed(KEY_SPACE) or Input.is_key_pressed(KEY_J)):
 		attack()
 	for ci in 5: cds[ci] = maxf(0.0, cds[ci] - delta)
 	Fx.skill_t = maxf(0.0, Fx.skill_t - delta)
@@ -626,7 +689,7 @@ func _process(delta: float) -> void:
 			coin_fx.erase(cf)
 			if randf() < 0.3: sfx("hit", -16.0, 2.8)
 	calm_t += delta
-	player_max = 100 + 30 * level
+	player_max = 100 + 30 * level + 8 * stats.con
 	if calm_t > 3.0 and player_hp < player_max and int(calm_t * 4.0) != int((calm_t - delta) * 4.0): player_hp = mini(player_max, player_hp + maxi(1, player_max / 40))
 	if bgm != null and (boss_ref != null) != bgm_boss:
 		bgm_boss = boss_ref != null
@@ -655,6 +718,14 @@ func _process(delta: float) -> void:
 	if Input.is_key_pressed(KEY_R): use_skill(2)
 	if Input.is_key_pressed(KEY_F): use_skill(3)
 	if Input.is_key_pressed(KEY_T): use_sub()
+	if auto_on:
+		var an = nearest_enemy()
+		if an != null and an.position.distance_to(player_pos) < 280.0:
+			for ai in 4:
+				if level >= SKILL_LEVELS[ai] and cds[ai] <= 0.0:
+					use_skill(ai)
+					break
+			if rank >= 1: use_sub()
 	update_meteors(delta)
 	update_cleric(delta)
 	update_items(delta)
@@ -697,7 +768,8 @@ func gain_xp(n: int) -> void:
 		mag_bonus += 1
 		pending_cards += 1
 		refresh_power()
-		player_max = 100 + 30 * level
+		stats[MAIN_STAT[job]] += 1
+		refresh_power()
 		player_hp = player_max
 		sfx("note", 2.0, 1.2)
 		var msg := "LEVEL UP! Lv %d" % level
@@ -857,6 +929,10 @@ func update_cleric(delta: float) -> void:
 
 func on_player_hit(d: int) -> void:
 	if hurt_t > 0.0 or over: return
+	if randf() < minf(0.4, 0.005 * stats.dex):
+		hurt_t = 0.3
+		Fx.popup_text(self, player_pos, "DODGE", Color(0.6, 1.0, 0.9))
+		return
 	var dmg := maxi(1, int(d * 0.5 * (0.5 if shield_t > 0.0 else 1.0)))
 	player_hp -= dmg
 	hurt_t = 0.4
@@ -1039,7 +1115,7 @@ func use_skill(i: int) -> void:
 			cds[i] = 1.0
 		return
 	var tier := skill_tier(i)
-	Fx.skill_boost = (1.0 + 0.25 * float((skill_lv[i] - 1) % 10) + 1.5 * tier) * (1.0 + 0.06 * wave)
+	Fx.skill_boost = (1.0 + 0.25 * float((skill_lv[i] - 1) % 10) + 1.5 * tier) * (1.0 + 0.06 * wave) * Fx.int_mult
 	Fx.skill_t = 2.5
 	var before: float = cds[i]
 	cast(job, i)
@@ -1348,29 +1424,45 @@ func show_cards() -> void:
 	choosing = true
 	for ch in card_row.get_children(): ch.queue_free()
 	var pool: Array = CARDS.duplicate()
+	pool.append(CARDS[7 + ["str", "dex", "con", "int"].find(MAIN_STAT[job])])
 	pool.shuffle()
-	for i in 3:
-		var c: Dictionary = pool[i]
+	cur_cards.clear()
+	var seen: Array = []
+	for c in pool:
+		if seen.has(c.id): continue
+		seen.append(c.id)
+		if cur_cards.size() >= 3: break
+		var val := randi_range(c.lo, c.hi) if c.hi > 0 else 0
+		cur_cards.append({"id": c.id, "val": val, "name": c.name, "text": (c.desc % val) if c.hi > 0 else c.desc})
+	for i in cur_cards.size():
+		var cc: Dictionary = cur_cards[i]
 		var b := Button.new()
-		b.text = "%s\n\n%s" % [c.name, c.desc]
-		b.custom_minimum_size = Vector2(240, 170)
+		b.text = "[%s]  %s\n\n%s" % [["Q", "W", "E"][i], cc.name, cc.text]
+		b.custom_minimum_size = Vector2(250, 170)
 		b.add_theme_font_size_override("font_size", 22)
-		b.pressed.connect(apply_card.bind(c.id))
+		b.pressed.connect(pick_card.bind(i))
 		card_row.add_child(b)
 	card_box.visible = true
 
-func apply_card(id: String) -> void:
+func pick_card(i: int) -> void:
+	if i >= cur_cards.size() or not card_box.visible: return
+	apply_card(cur_cards[i].id, cur_cards[i].val)
+
+func apply_card(id: String, val := 3) -> void:
 	match id:
-		"atk": atk_bonus += 3
-		"mag": mag_bonus += 3
+		"atk": atk_bonus += val
+		"mag": mag_bonus += val
+		"str", "dex", "con", "int":
+			stats[id] += val
+			refresh_power()
 		"castle":
 			var old := lantern_max
-			castle_mult += 0.2
+			castle_mult += val / 100.0
 			lantern_max = castle_max(maxi(wave, 1))
 			lantern_hp += lantern_max - old
-		"speed": speed_mult *= 1.15
-		"cd": cd_mult = maxf(0.4, cd_mult * 0.85)
-		"drop": drop_rate = minf(0.8, drop_rate + 0.1)
+		"speed": speed_mult *= 1.0 + val / 100.0
+		"cd": cd_mult = maxf(0.3, cd_mult * (1.0 - val / 100.0))
+		"drop": drop_rate = minf(0.8, drop_rate + val / 100.0)
 		"restore": lantern_hp = lantern_max
 	choosing = false
 	card_box.visible = false
@@ -1880,7 +1972,7 @@ func _draw_hud() -> void:
 		var locked: bool = level < SKILL_LEVELS[i]
 		hudc.draw_rect(Rect2(c - Vector2(32, 32), Vector2(64, 64)), Color(0.08, 0.08, 0.12, 0.9))
 		hudc.draw_circle(c + Vector2(0, -4), 18, col.darkened(0.2))
-		hudc.draw_string(font, c + Vector2(-9, 7), str(sk[0]).substr(0, 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color.WHITE)
+		Fx.skill_glyph(hudc, str(sk[0]), c + Vector2(0, -4), col)
 		hudc.draw_string(font, c + Vector2(-30, 28), str(sk[0]), HORIZONTAL_ALIGNMENT_LEFT, 60, 11, Color(0.85, 0.85, 0.9))
 		if locked:
 			hudc.draw_rect(Rect2(c - Vector2(32, 32), Vector2(64, 64)), Color(0, 0, 0, 0.75))
@@ -1927,3 +2019,26 @@ func _draw_hud() -> void:
 	hudc.draw_rect(Rect2(20, 176, 204, 18), Color.BLACK)
 	hudc.draw_rect(Rect2(22, 178, 200 * pr, 14), Color(0.3, 0.85, 0.4) if pr > 0.35 else Color(0.9, 0.2, 0.2))
 	hudc.draw_string(font, Vector2(28, 190), "HP %d/%d" % [maxi(player_hp, 0), player_max], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.WHITE)
+	hudc.draw_string(font, Vector2(20, 210), "STR %d  DEX %d  CON %d  INT %d" % [stats.str, stats.dex, stats.con, stats.int], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.9, 0.9, 0.7))
+	# tooltips
+	var mp := hudc.get_local_mouse_position()
+	var tip: Array = []
+	var tpos := mp
+	for ti in 4:
+		var tc := Vector2(1280 - 306 + ti * 76, 720 - 56)
+		if Rect2(tc - Vector2(32, 32), Vector2(64, 64)).has_point(mp):
+			var tk: Array = JOBS[job].skills[ti]
+			tip = ["%s   (Lv %d, tier %d)" % [tk[0], skill_lv[ti], skill_tier(ti) + 1], SKILL_DESC[job][ti], "Cooldown %.0fs   Unlocks at Lv %d" % [float(tk[1]) * cd_mult, SKILL_LEVELS[ti]]]
+	for si2 in inv.size():
+		if Rect2(20 + si2 * 54, 118, 48, 48).has_point(mp): tip = [str(inv[si2]).capitalize(), ITEM_DESC[inv[si2]]]
+	if rank >= 1:
+		var ttc := Vector2(1280 - 306 - 80, 720 - 56)
+		if Rect2(ttc - Vector2(32, 32), Vector2(64, 64)).has_point(mp): tip = ["T: " + str(JOBS[sub_job].skills[0][0]), SKILL_DESC[sub_job][0]]
+	if tip.size() > 0:
+		var tw := 330.0
+		var tx := clampf(tpos.x - tw, 4.0, 1280.0 - tw - 4.0)
+		var ty := tpos.y - 24.0 - tip.size() * 22.0
+		hudc.draw_rect(Rect2(tx, ty, tw, tip.size() * 22.0 + 12), Color(0.04, 0.04, 0.08, 0.95))
+		hudc.draw_rect(Rect2(tx, ty, tw, tip.size() * 22.0 + 12), Color(0.8, 0.7, 0.3), false, 2.0)
+		for li in tip.size():
+			hudc.draw_string(font, Vector2(tx + 8, ty + 22 + li * 22), str(tip[li]), HORIZONTAL_ALIGNMENT_LEFT, int(tw) - 14, 14, Color(1.0, 0.9, 0.5) if li == 0 else Color(0.9, 0.9, 0.95))
