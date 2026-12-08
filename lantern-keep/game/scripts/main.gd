@@ -1854,6 +1854,8 @@ func _process(delta: float) -> void:
 	# movement
 	var v := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 	if stick_v.length() > 0.12: v = stick_v
+	Fx.hero_moving = v.length() > 0.1
+	Fx.punch_prog = 1.0 - punch_t / 0.16 if punch_t > 0.0 else 1.0
 	var auto_near := false
 	if auto_on:
 		var ne = nearest_enemy(true)

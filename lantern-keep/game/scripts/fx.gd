@@ -15,6 +15,45 @@ static var player_solid := false
 static var hero_tier := 0
 static var power := 0.0
 static var int_mult := 1.0
+static var use_sprites := true
+static var _tex := {}
+static var punch_prog := 1.0
+static var hero_moving := false
+
+static func tex(n: String):
+	if not _tex.has(n):
+		var path := "res://art/%s.png" % n
+		_tex[n] = load(path) if ResourceLoader.exists(path) else null
+	return _tex[n]
+
+# draw one frame of a sprite sheet; pos = ground contact point, feet_y = art row of the feet
+static func spr(ci: CanvasItem, name: String, fi: int, fw: int, fh: int, feet_y: float, pos: Vector2, sc: float, flip: bool, col := Color.WHITE) -> bool:
+	var t = tex(name)
+	if t == null: return false
+	ci.draw_set_transform(pos, 0.0, Vector2(sc * (-1.0 if flip else 1.0), sc))
+	ci.draw_texture_rect_region(t, Rect2(-fw / 2.0, -feet_y, fw, fh), Rect2(fi * fw, 0, fw, fh), col)
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	return true
+
+static func shadow(ci: CanvasItem, pos: Vector2, r: float, a: float) -> void:
+	ci.draw_set_transform(pos, 0.0, Vector2(1.0, 0.35))
+	ci.draw_circle(Vector2.ZERO, r, Color(0, 0, 0, 0.38 * a))
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+static func hero_sprite(ci: CanvasItem, p: Vector2, fx: float, pose: String, flash: bool, a: float) -> void:
+	var fi := 0
+	var tm := Time.get_ticks_msec() * 0.001
+	if pose == "punch":
+		fi = 6 if punch_prog < 0.25 else (7 if punch_prog < 0.7 else 8)
+	elif pose == "kick":
+		fi = 7
+	elif hero_moving:
+		fi = 2 + int(tm * 10.0) % 4
+	else:
+		fi = int(tm * 2.5) % 2
+	var feet := p + Vector2(0, 26)
+	shadow(ci, feet, 22.0, a)
+	spr(ci, "monk", fi, 32, 32, 29.0, feet, 3.0, fx < 0.0, Color(1, 1, 1, a) if not flash else Color(3, 3, 3, a))
 const KO := preload("res://scripts/ko.gd")
 static var lang := "ko"
 
@@ -355,6 +394,9 @@ static func _box(ci: CanvasItem, r: Rect2, c: Color, a: float) -> void:
 	ci.draw_rect(Rect2(r.position.x, r.end.y - minf(3.0, r.size.y), r.size.x, minf(3.0, r.size.y)), sh)
 
 static func draw_hero(ci: CanvasItem, p: Vector2, fx: float, style: String, flash := false, pose := "", a := 1.0) -> void:
+	if use_sprites and style == "monk" and tex("monk") != null:
+		hero_sprite(ci, p, fx, pose, flash, a)
+		return
 	var sg := 1.0 if fx >= 0.0 else -1.0
 	ci.draw_set_transform(p, 0.0, Vector2(1.3 * sg, 1.3))
 	var skin := Color(0.96, 0.8, 0.66)

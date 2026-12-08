@@ -120,6 +120,16 @@ func _draw() -> void:
 	var bar_y := -34.0
 	var bob := sin(Time.get_ticks_msec() * 0.01 + position.x) * 2.0
 	match kind:
+		"slime" when Fx.use_sprites and Fx.tex("slime") != null:
+			Fx.shadow(self, Vector2(0, 16), 17.0, 1.0)
+			var sfi := int(Time.get_ticks_msec() * 0.005 + position.x * 0.02) % 2
+			Fx.spr(self, "slime", sfi, 32, 32, 29.0, Vector2(0, 17), 2.0, Fx.player_pos.x < position.x, _col(Color.WHITE))
+			bar_y = -34.0
+		"ogre" when Fx.use_sprites and Fx.tex("ogre") != null:
+			Fx.shadow(self, Vector2(0, 30), 30.0, 1.0)
+			var ofi := int(Time.get_ticks_msec() * 0.004 + position.x * 0.02) % 2
+			Fx.spr(self, "ogre", ofi, 48, 48, 46.0, Vector2(0, 30), 2.0, Fx.player_pos.x < position.x, _col(Color.WHITE))
+			bar_y = -62.0
 		"slime":
 			draw_rect(Rect2(-16, 14, 32, 4), Color(0, 0, 0, 0.35))
 			draw_circle(Vector2(0, 2 + bob), 17, _col(Color(0.3, 0.75, 0.3)))
