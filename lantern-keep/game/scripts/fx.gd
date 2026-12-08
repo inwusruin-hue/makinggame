@@ -369,16 +369,26 @@ static func draw_hero(ci: CanvasItem, p: Vector2, fx: float, style: String, flas
 	_box(ci, Rect2(-8, -30, 16, 6), hair, a)
 	var ink := Color(0.05, 0.04, 0.07, a)
 	var vy := face_vy
-	if vy < -0.8:
-		_box(ci, Rect2(-7, -28, 14, 15), hair, a)
-	elif vy > 0.8:
-		ci.draw_rect(Rect2(-4, -21, 2, 3), ink)
-		ci.draw_rect(Rect2(2, -21, 2, 3), ink)
-	else:
-		var ey := -22.0 + 4.0 * vy
+	# smooth turn: side view -> front (down) / back (up) blended by vy
+	var av := absf(vy)
+	if vy < -0.3:
+		var ba := clampf((-vy - 0.3) / 0.5, 0.0, 1.0)
+		var hc := hair
+		hc.a = a * ba
+		ci.draw_rect(Rect2(-7, -28, 14, 15), hc)
+	if vy < 0.6:
+		var ea := clampf(1.0 - (-vy - 0.1) / 0.4, 0.0, 1.0) if vy < 0.0 else 1.0
+		var ey := -22.0 + 3.0 * vy
 		var eh := 3.0 if vy > -0.35 else 2.0
-		ci.draw_rect(Rect2(-1 + 3.0 * absf(vy), ey, 2, eh), ink)
-		ci.draw_rect(Rect2(4 - 1.0 * absf(vy), ey, 2, eh), ink)
+		var cx := lerpf(1.5, 0.0, av)
+		var sep := lerpf(5.0, 9.0, minf(av * 1.3, 1.0))
+		var ink2 := ink
+		ink2.a = a * ea
+		ci.draw_rect(Rect2(cx - sep * 0.5 - 1.0, ey, 2, eh), ink2)
+		ci.draw_rect(Rect2(cx + sep * 0.5 - 1.0, ey, 2, eh), ink2)
+	else:
+		ci.draw_rect(Rect2(-5, -21 + 3.0 * (vy - 0.6), 2, 3), ink)
+		ci.draw_rect(Rect2(3, -21 + 3.0 * (vy - 0.6), 2, 3), ink)
 	var tr := trim
 	tr.a = a
 	var rb := robe

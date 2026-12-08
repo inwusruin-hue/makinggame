@@ -344,6 +344,7 @@ var meteors: Array = []
 var booms: Array = []
 var meteor_flash := 0.0
 var face_x := 1.0
+var face_vis := 0.0
 var kick_t := 0.0
 var items: Array = []
 var heal_cd := 5.0
@@ -1236,6 +1237,7 @@ func start_job(j: String) -> void:
 	chosen = true
 	new_slot()
 	Fx.hero_elem = ELEM[j]
+	refill_barrier()
 	Fx.crit_chance = 0.30 if j == "ranger" else 0.05
 	stats = {"str": 0, "dex": 0, "con": 0, "int": 0}
 	Fx.necklace = false
@@ -1548,7 +1550,6 @@ func castle_max(w: int) -> int:
 func start_night() -> void:
 	phase = "night"
 	wave += 1
-	refill_barrier()
 	if theme_idx() != cur_theme:
 		cur_theme = theme_idx()
 		Fx.popup_text(self, player_pos + Vector2(0, -110), "ZONE: %s" % THEMES[cur_theme].name, Color(1.0, 0.9, 0.5))
@@ -1573,7 +1574,6 @@ func pick_kind() -> String:
 
 func retry_wave() -> void:
 	Fx.halt = false
-	refill_barrier()
 	for e in enemies: if is_instance_valid(e): e.queue_free()
 	enemies.clear()
 	notes.clear()
@@ -1668,9 +1668,9 @@ func update_barrier(delta: float) -> void:
 	barrier_hp = mini(barrier_hp, barrier_max)
 	barrier_flash = maxf(0.0, barrier_flash - delta)
 	barrier_idle += delta
-	if phase == "day": barrier_hp = mini(barrier_max, barrier_hp + int(ceil(barrier_max * 0.15 * delta)))
-	elif barrier_hp > 0 and barrier_idle > 4.0:
-		barrier_hp = mini(barrier_max, barrier_hp + int(ceil(barrier_max * (0.01 + 0.006 * keep_stage) * delta)))
+	# regrows only after the castle has taken no damage for a while AND its green HP is full
+	if barrier_idle > 4.0 and lantern_hp >= lantern_max and barrier_hp < barrier_max:
+		barrier_hp = mini(barrier_max, barrier_hp + int(ceil(barrier_max * (0.04 + 0.008 * keep_stage) * delta)))
 	Fx.barrier_r = BARRIER_R if barrier_hp > 0 else 0.0
 	Fx.lantern_pos = lantern_pos
 
@@ -1716,6 +1716,7 @@ func on_lantern_hit(d: int) -> void:
 			sfx("crack", 2.0, 0.8)
 		return
 	lantern_hp -= dd
+	barrier_idle = 0.0
 	shake = maxf(shake, 5.0)
 
 func spawn_boss() -> void:
@@ -2787,7 +2788,8 @@ func _draw() -> void:
 		Fx.draw_hero(self, cp, -1.0, "cleric")
 		draw_circle(cp + Vector2(-8, 2), 8, Color(0.55, 0.35, 0.15))
 		draw_line(cp + Vector2(-8, 2), cp + Vector2(-22, -12), Color(0.45, 0.3, 0.12), 3)
-	Fx.face_vy = facing.y
+	face_vis = lerpf(face_vis, facing.y, 0.18)
+	Fx.face_vy = face_vis
 	Fx.hero_tier = mini(3, (1 if level >= 10 else 0) + (1 if level >= 20 else 0) + (1 if rank >= 2 else 0))
 	for n in notes:
 		var np: Vector2 = n.pos
