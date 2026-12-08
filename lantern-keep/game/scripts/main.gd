@@ -318,19 +318,38 @@ var keep_box: Control
 var keep_lbl: Label
 var keep_open := false
 var keep_decline_wave := -1
+var preview := false
+var touch_seen := false
+var stick_id := -1
+var stick_o := Vector2.ZERO
+var stick_v := Vector2.ZERO
+var atk_touch_id := -1
+const ATK_BTN := Vector2(1130, 470)
+var keep_pv: HBoxContainer
 
 func ask_keep() -> void:
 	keep_open = true
 	choosing = true
 	keep_box.visible = true
-	keep_lbl.text = "Upgrade your keep?\n\n%s  ->  %s\nCastle max HP x%.1f\nCost: %d gold   (you have %d)" % [KEEP_NAMES[keep_stage], KEEP_NAMES[keep_stage + 1], 1.0 + 0.6 * (keep_stage + 1), KEEP_COST[keep_stage], gold]
+	for ch in keep_pv.get_children(): ch.queue_free()
+	make_keep_preview(keep_stage, keep_pv)
+	var arr := Label.new()
+	arr.text = "->"
+	arr.add_theme_font_size_override("font_size", 40)
+	arr.add_theme_color_override("font_color", Color(1.0, 0.85, 0.35))
+	keep_pv.add_child(arr)
+	make_keep_preview(keep_stage + 1, keep_pv)
+	keep_lbl.text = "Upgrade your keep?\n%s  ->  %s      Castle max HP x%.1f -> x%.1f\nCost: %d gold   (you have %d)" % [KEEP_NAMES[keep_stage], KEEP_NAMES[keep_stage + 1], 1.0 + 0.6 * keep_stage, 1.0 + 0.6 * (keep_stage + 1), KEEP_COST[keep_stage], gold]
 
 func keep_answer(yes: bool) -> void:
 	keep_open = false
 	keep_box.visible = false
 	choosing = false
-	if yes: buy_keep()
-	else: keep_decline_wave = wave
+	if yes:
+		buy_keep()
+		if keep_stage < 5 and gold >= KEEP_COST[keep_stage]: ask_keep()
+	else:
+		keep_decline_wave = wave
 
 func buy_keep() -> void:
 	if keep_stage >= 5 or gold < KEEP_COST[keep_stage]: return
@@ -410,6 +429,12 @@ var hud: Label
 var cam: Camera2D
 
 func _ready() -> void:
+	if preview:
+		set_process(false)
+		set_physics_process(false)
+		set_process_input(false)
+		set_process_unhandled_input(false)
+		return
 	if cam != null: return
 	for k in ["boom", "whistle", "hit", "whoosh", "thump", "curse", "note", "punch", "slash", "stab", "fireball", "harp", "crack", "rise", "crasher", "assassin", "warcry", "vanish"]: sounds[k] = Fx.synth(k)
 	cam = Camera2D.new()
@@ -645,9 +670,12 @@ func _ready() -> void:
 	kp.add_theme_stylebox_override("panel", ksb)
 	kcc.add_child(kp)
 	var kv := VBoxContainer.new()
-	kv.custom_minimum_size = Vector2(440, 0)
+	kv.custom_minimum_size = Vector2(620, 0)
 	kv.add_theme_constant_override("separation", 14)
 	kp.add_child(kv)
+	keep_pv = HBoxContainer.new()
+	keep_pv.alignment = BoxContainer.ALIGNMENT_CENTER
+	kv.add_child(keep_pv)
 	keep_lbl = Label.new()
 	keep_lbl.add_theme_font_size_override("font_size", 22)
 	keep_lbl.add_theme_color_override("font_color", Color(1.0, 0.9, 0.5))
@@ -657,13 +685,13 @@ func _ready() -> void:
 	kv.add_child(kh)
 	var kyes := Button.new()
 	kyes.text = "Upgrade!"
-	kyes.custom_minimum_size = Vector2(200, 44)
+	kyes.custom_minimum_size = Vector2(300, 44)
 	kyes.focus_mode = Control.FOCUS_NONE
 	kyes.pressed.connect(keep_answer.bind(true))
 	kh.add_child(kyes)
 	var kno := Button.new()
 	kno.text = "Later"
-	kno.custom_minimum_size = Vector2(200, 44)
+	kno.custom_minimum_size = Vector2(300, 44)
 	kno.focus_mode = Control.FOCUS_NONE
 	kno.pressed.connect(keep_answer.bind(false))
 	kh.add_child(kno)
@@ -793,6 +821,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		toggle_pause()
 
 func click_skill(mp: Vector2) -> void:
+	for si3 in 5:
+		if Rect2(20 + si3 * 34, 108, 32, 32).has_point(mp):
+			use_item(si3)
+			return
 	for i in 4:
 		if Rect2(Vector2(1280 - 306 + i * 76 - 32, 720 - 56 - 32), Vector2(64, 64)).has_point(mp):
 			use_skill(i)
@@ -803,8 +835,38 @@ func click_skill(mp: Vector2) -> void:
 	if rank >= 1 and Rect2(Vector2(1280 - 306 - 80 - 32, 720 - 56 - 32), Vector2(64, 64)).has_point(mp):
 		use_sub()
 
+func touch_input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		touch_seen = true
+		var p: Vector2 = event.position
+		if event.pressed:
+			if p.distance_to(ATK_BTN) < 70.0 and atk_touch_id < 0:
+				atk_touch_id = event.index
+			elif p.x < 520.0 and p.y > 300.0 and stick_id < 0:
+				stick_id = event.index
+				stick_o = p
+				stick_v = Vector2.ZERO
+			elif event.index > 0:
+				click_skill(hudc.get_local_mouse_position() if false else p)
+		else:
+			if event.index == stick_id:
+				stick_id = -1
+				stick_v = Vector2.ZERO
+			if event.index == atk_touch_id: atk_touch_id = -1
+	elif event is InputEventScreenDrag and event.index == stick_id:
+		var d: Vector2 = event.position - stick_o
+		if d.length() > 90.0: stick_o = event.position - d.normalized() * 90.0
+		stick_v = (event.position - stick_o) / 90.0
+		stick_v = stick_v.limit_length(1.0)
+
 func _input(event: InputEvent) -> void:
 	if save_edit != null and save_edit.has_focus(): return
+	if chosen and not over and not choosing and not paused: touch_input(event)
+	elif event is InputEventScreenTouch and not event.pressed:
+		if event.index == stick_id:
+			stick_id = -1
+			stick_v = Vector2.ZERO
+		if event.index == atk_touch_id: atk_touch_id = -1
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and chosen and not over and not paused and not choosing and not shop_open:
 		click_skill(hudc.get_local_mouse_position())
 	if event is InputEventKey and event.pressed and not event.echo and chosen and not over:
@@ -1573,6 +1635,7 @@ func _process(delta: float) -> void:
 		return
 	# movement
 	var v := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+	if stick_v.length() > 0.12: v = stick_v
 	var auto_near := false
 	if auto_on:
 		var ne = nearest_enemy(true)
@@ -1601,7 +1664,7 @@ func _process(delta: float) -> void:
 	combo_reset -= delta
 	swing = maxf(0.0, swing - delta)
 	if combo_reset <= 0.0: combo_i = 0
-	if atk_cd <= 0.0 and (auto_near or Input.is_key_pressed(KEY_SPACE) or Input.is_key_pressed(KEY_J)):
+	if atk_cd <= 0.0 and (auto_near or atk_touch_id >= 0 or Input.is_key_pressed(KEY_SPACE) or Input.is_key_pressed(KEY_J)):
 		attack()
 	for ci in cds.size(): cds[ci] = maxf(0.0, cds[ci] - delta)
 	Fx.skill_t = maxf(0.0, Fx.skill_t - delta)
@@ -3064,7 +3127,41 @@ func end_game(win: bool) -> void:
 	over_label.text = "The lantern went out at wave %d" % wave
 	hud.text = ""
 
+func _draw_preview() -> void:
+	var cs: float = [0.55, 0.7, 0.85, 1.0, 1.2, 1.45][keep_stage]
+	var oct := PackedVector2Array()
+	for oi in 8:
+		oct.append(Vector2.from_angle(oi * TAU / 8.0 + TAU / 16.0) * 118 * cs)
+	draw_colored_polygon(oct, Color(0.28, 0.28, 0.33))
+	var oct2 := PackedVector2Array()
+	for oi in 8:
+		oct2.append(Vector2.from_angle(oi * TAU / 8.0 + TAU / 16.0) * 96 * cs)
+	draw_colored_polygon(oct2, Color(0.42, 0.42, 0.48))
+	draw_castle_stage()
+	draw_building(keep_stage, 1.0)
+
+func make_keep_preview(st: int, parent: Control) -> void:
+	var svc := SubViewportContainer.new()
+	svc.custom_minimum_size = Vector2(250, 240)
+	svc.stretch = true
+	var sv := SubViewport.new()
+	sv.size = Vector2i(250, 240)
+	sv.transparent_bg = true
+	svc.add_child(sv)
+	var n: Node2D = get_script().new()
+	n.preview = true
+	n.keep_stage = st
+	n.lantern_pos = Vector2.ZERO
+	n.position = Vector2(125, 150)
+	var sc := 0.42 if st >= 4 else (0.55 if st >= 2 else 0.8)
+	n.scale = Vector2(sc, sc)
+	sv.add_child(n)
+	parent.add_child(svc)
+
 func _draw() -> void:
+	if preview:
+		_draw_preview()
+		return
 	var night := phase == "night"
 	var dim := 0.5 if night else 1.0
 	var cc := cam.get_screen_center_position() if cam != null else Vector2(640, 360)
@@ -3551,6 +3648,14 @@ func draw_weapon(a: float) -> void:
 
 func _draw_hud() -> void:
 	var font := ThemeDB.fallback_font
+	if touch_seen and chosen and not over:
+		var so := stick_o if stick_id >= 0 else Vector2(150, 560)
+		hudc.draw_circle(so, 90.0, Color(1, 1, 1, 0.08))
+		hudc.draw_arc(so, 90.0, 0, TAU, 40, Color(1, 1, 1, 0.3), 3)
+		hudc.draw_circle(so + stick_v * 90.0, 36.0, Color(1, 1, 1, 0.3))
+		hudc.draw_circle(ATK_BTN, 62.0, Color(1, 0.4, 0.3, 0.35 if atk_touch_id >= 0 else 0.18))
+		hudc.draw_arc(ATK_BTN, 62.0, 0, TAU, 40, Color(1, 0.6, 0.5, 0.6), 3)
+		hudc.draw_string(font, ATK_BTN + Vector2(-26, 8), "ATTACK", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 1, 1, 0.8))
 	# castle HP bar
 	var ratio := clampf(float(lantern_hp) / float(lantern_max), 0.0, 1.0)
 	hudc.draw_rect(Rect2(438, 46, 404, 24), Color.BLACK)
