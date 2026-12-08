@@ -65,7 +65,7 @@ const WEAPONS := {
 	"cleric": ["Wood Lute", "Silver Lute", "Harp", "Holy Harp", "Angel Harp"],
 	"wizard": ["Oak Staff", "Crystal Staff", "Arcane Staff", "Star Staff", "Sage Staff"],
 }
-const SHOP_ITEMS := {"potion": ["Potion (castle +25%, you +50%)", 80], "bomb": ["Bomb (hits all)", 150], "haste": ["Haste (8s fast attacks)", 120]}
+const SHOP_ITEMS := {"potion": ["Potion (castle +25%, you +50%)", 80], "bomb": ["Bomb (hits all)", 150], "haste": ["Haste (8s fast attacks)", 120], "shield": ["Aegis (8s half damage)", 130], "freeze": ["Frost Bomb (freeze all)", 160], "elixir": ["Elixir (reset cooldowns)", 200], "mega": ["Mega Potion (full heal)", 300]}
 const NECKLACE_COST := 1000
 var weapon_lv := 0
 var cur_theme := 0
@@ -229,7 +229,7 @@ const SKILL_DESC := {
 	"cleric": ["Channel a prayer that hurts enemies.", "Burst of holy light.", "Judgment strikes down on enemies.", "Sanctuary that protects the castle."],
 	"wizard": ["Blue meteors fall on every enemy.", "Curse all enemies: lowers AC, no damage, red mark.", "Freeze nearby enemies.", "Chain lightning jumps between enemies."],
 }
-const ITEM_DESC := {"potion": "Heals castle 25% and you 50%.", "bomb": "Damages every enemy on screen.", "haste": "Faster attacks for 8 seconds."}
+const ITEM_DESC := {"potion": "Heals castle 25% and you 50%.", "bomb": "Damages every enemy on screen.", "haste": "Faster attacks for 8 seconds.", "shield": "Castle and you take half damage for 8s.", "freeze": "Freezes every enemy for 4 seconds.", "elixir": "All skill cooldowns reset instantly.", "mega": "Castle and you fully healed."}
 var coin_fx: Array = []
 var gold := 0
 var inv: Array = []
@@ -237,6 +237,9 @@ var rank := 0
 var sub_job := ""
 var skill_lv := [1, 1, 1, 1]
 var shop_open := false
+var equip_open := false
+var equip_box: Control
+var equip_list: VBoxContainer
 var shop_box: Control
 var shop_list: VBoxContainer
 var shop_tab := 0
@@ -306,7 +309,7 @@ func buy_keep() -> void:
 	add_ring(lantern_pos, Color(1.0, 0.85, 0.4), 260.0, 0.8)
 	sfx("boom", 2.0, 0.8)
 	build_shop()
-const GEAR_SLOTS := ["Helm", "Armor", "Ring", "Boots"]
+const GEAR_SLOTS := ["Helm", "Armor", "Gloves", "Boots", "Cape", "Belt", "Ring", "Earring", "Necklace"]
 const GEAR_EPIC := ["Dragon", "Phoenix", "Abyss", "Titan"]
 const GEAR_RARE := ["Silver", "Azure", "Crimson", "Jade"]
 var select_box: Control
@@ -547,6 +550,37 @@ func _ready() -> void:
 	panel.add_child(shop_list)
 	shop_box.visible = false
 	cl.add_child(shop_box)
+	equip_box = Control.new()
+	equip_box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var ebg := ColorRect.new()
+	ebg.color = Color(0, 0, 0, 0.8)
+	ebg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	equip_box.add_child(ebg)
+	var ecc := CenterContainer.new()
+	ecc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	equip_box.add_child(ecc)
+	var epanel := PanelContainer.new()
+	var esb := StyleBoxFlat.new()
+	esb.bg_color = Color(0.07, 0.08, 0.12, 1.0)
+	esb.border_color = Color(0.6, 0.8, 1.0)
+	esb.set_border_width_all(3)
+	esb.set_content_margin_all(16)
+	epanel.add_theme_stylebox_override("panel", esb)
+	ecc.add_child(epanel)
+	equip_list = VBoxContainer.new()
+	equip_list.custom_minimum_size = Vector2(900, 0)
+	equip_list.add_theme_constant_override("separation", 10)
+	epanel.add_child(equip_list)
+	equip_box.visible = false
+	cl.add_child(equip_box)
+	var eqb := Button.new()
+	eqb.text = "Equipment (I)"
+	eqb.position = Vector2(20, 236)
+	eqb.custom_minimum_size = Vector2(140, 30)
+	eqb.size = Vector2(140, 30)
+	eqb.focus_mode = Control.FOCUS_NONE
+	eqb.pressed.connect(toggle_equip)
+	cl.add_child(eqb)
 	# hero select
 	select_box = Control.new()
 	select_box.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -652,7 +686,8 @@ func _input(event: InputEvent) -> void:
 			return
 		if event.keycode == KEY_V: toggle_auto()
 		if event.keycode == KEY_B: toggle_shop()
-		elif event.keycode >= KEY_1 and event.keycode <= KEY_5 and not shop_open: use_item(event.keycode - KEY_1)
+		if event.keycode == KEY_I: toggle_equip()
+		elif event.keycode >= KEY_1 and event.keycode <= KEY_5 and not shop_open and not equip_open: use_item(event.keycode - KEY_1)
 
 func toggle_auto() -> void:
 	auto_on = not auto_on
@@ -676,7 +711,7 @@ func nearest_enemy(zone := false):
 	return best
 
 func inv_cap() -> int:
-	return 2 if rank == 0 else (3 if rank == 1 else 5)
+	return 5
 
 func weapon_tier() -> int:
 	return weapon_lv
@@ -700,6 +735,77 @@ func toggle_shop() -> void:
 		choosing = true
 		shop_box.visible = true
 		build_shop()
+
+func toggle_equip() -> void:
+	if not chosen or over: return
+	if equip_open:
+		equip_open = false
+		equip_box.visible = false
+		if not card_box.visible and not shop_open: choosing = false
+	else:
+		if choosing or paused: return
+		equip_open = true
+		choosing = true
+		equip_box.visible = true
+		build_equip()
+
+func build_equip() -> void:
+	for ch in equip_list.get_children(): ch.queue_free()
+	var hl := Label.new()
+	hl.text = "EQUIPMENT      Total  ATK +%d   MAG +%d      [I] close" % [atk_bonus, mag_bonus]
+	hl.add_theme_font_size_override("font_size", 24)
+	hl.add_theme_color_override("font_color", Color(0.7, 0.9, 1.0))
+	equip_list.add_child(hl)
+	var grid := GridContainer.new()
+	grid.columns = 5
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	equip_list.add_child(grid)
+	var slots: Array = ["Weapon"] + GEAR_SLOTS
+	for sl in slots:
+		var b := Panel.new()
+		b.custom_minimum_size = Vector2(168, 120)
+		var item_name := "- empty -"
+		var line2 := ""
+		var col := Color(0.5, 0.5, 0.58)
+		if sl == "Weapon":
+			item_name = WEAPONS[job][weapon_tier()]
+			line2 = "Glows %s" % Fx.hero_elem
+			col = Fx.elem_color(Fx.hero_elem)
+		elif gear.has(sl):
+			var g: Dictionary = gear[sl]
+			item_name = str(g.name)
+			line2 = "ATK +%d  MAG +%d" % [g.atk, g.mag]
+			col = Color(0.8, 0.4, 1.0) if g.epic else Color(0.4, 0.7, 1.0)
+		var sbx := StyleBoxFlat.new()
+		sbx.bg_color = Color(0.1, 0.11, 0.16)
+		sbx.border_color = col
+		sbx.set_border_width_all(2)
+		b.add_theme_stylebox_override("panel", sbx)
+		var l1 := Label.new()
+		l1.text = sl.to_upper()
+		l1.position = Vector2(8, 6)
+		l1.add_theme_font_size_override("font_size", 13)
+		l1.add_theme_color_override("font_color", Color(0.7, 0.75, 0.85))
+		b.add_child(l1)
+		var l2 := Label.new()
+		l2.text = wrap_text(item_name, 17)
+		l2.position = Vector2(8, 34)
+		l2.add_theme_font_size_override("font_size", 17)
+		l2.add_theme_color_override("font_color", col.lightened(0.3))
+		b.add_child(l2)
+		var l3 := Label.new()
+		l3.text = line2
+		l3.position = Vector2(8, 94)
+		l3.add_theme_font_size_override("font_size", 13)
+		l3.add_theme_color_override("font_color", Color(0.85, 0.9, 0.95))
+		b.add_child(l3)
+		grid.add_child(b)
+	var nl := Label.new()
+	nl.text = "Rare gear drops every 3 waves, Epic gear (3%) from bosses. Better pieces equip automatically."
+	nl.add_theme_font_size_override("font_size", 13)
+	nl.add_theme_color_override("font_color", Color(0.7, 0.75, 0.85))
+	equip_list.add_child(nl)
 
 func shop_btn(text: String, cb: Callable, enabled := true, icon := "") -> void:
 	var row := HBoxContainer.new()
@@ -812,6 +918,22 @@ func draw_shop_icon(c: Control, kind: String, enabled: bool) -> void:
 			c.draw_circle(p + Vector2(0, -8), 7, Color(0.96, 0.8, 0.66, a))
 			c.draw_rect(Rect2(p.x - 9, p.y - 1, 18, 16), Color(0.4, 0.5, 0.9, a))
 			c.draw_colored_polygon(PackedVector2Array([p + Vector2(10, -14), p + Vector2(16, -8), p + Vector2(10, -2)]), Color(1.0, 0.85, 0.3, a))
+		"shield":
+			c.draw_colored_polygon(PackedVector2Array([p + Vector2(-13, -12), p + Vector2(13, -12), p + Vector2(11, 6), p + Vector2(0, 16), p + Vector2(-11, 6)]), Color(0.5, 0.7, 1.0, a))
+			c.draw_line(p + Vector2(0, -10), p + Vector2(0, 12), Color(1, 1, 1, 0.7 * a), 2)
+		"freeze":
+			for fi in 3:
+				var fa := fi * PI / 3.0
+				c.draw_line(p + Vector2.from_angle(fa) * 14, p - Vector2.from_angle(fa) * 14, Color(0.7, 0.95, 1.0, a), 3)
+		"elixir":
+			c.draw_rect(Rect2(p.x - 7, p.y - 2, 14, 16), Color(0.8, 0.35, 0.95, a))
+			c.draw_rect(Rect2(p.x - 3, p.y - 12, 6, 10), Color(0.8, 0.85, 0.9, a))
+			c.draw_circle(p + Vector2(0, 8), 4, Color(1, 1, 1, 0.5 * a))
+		"mega":
+			c.draw_rect(Rect2(p.x - 8, p.y - 2, 16, 16), Color(0.2, 0.9, 0.45, a))
+			c.draw_rect(Rect2(p.x - 4, p.y - 12, 8, 10), Color(0.8, 0.85, 0.9, a))
+			c.draw_rect(Rect2(p.x - 1, p.y + 2, 2, 8), Color.WHITE)
+			c.draw_rect(Rect2(p.x - 4, p.y + 5, 8, 2), Color.WHITE)
 		"keep":
 			c.draw_rect(Rect2(p.x - 14, p.y - 2, 28, 16), Color(0.7, 0.72, 0.8, a))
 			c.draw_rect(Rect2(p.x - 14, p.y - 10, 7, 8), Color(0.7, 0.72, 0.8, a))
@@ -952,6 +1074,26 @@ func use_item(idx: int) -> void:
 		"haste":
 			buff_t = 8.0
 			Fx.popup_text(self, player_pos, "HASTE!", Color(1.0, 0.9, 0.3))
+		"shield":
+			shield_t = 8.0
+			Fx.popup_text(self, player_pos, "AEGIS!", Color(0.6, 0.8, 1.0))
+			add_ring(player_pos, Color(0.6, 0.8, 1.0), 160.0, 0.5)
+		"freeze":
+			for e in living():
+				e.stun_t = 4.0
+				e.frozen = true
+			add_ring(player_pos, Color(0.6, 0.9, 1.0), 600.0, 0.6)
+			Fx.popup_text(self, player_pos, "FROZEN!", Color(0.6, 0.9, 1.0))
+			sfx("crack", 0.0, 1.2)
+		"elixir":
+			for ci in cds.size(): cds[ci] = 0.0
+			Fx.popup_text(self, player_pos, "COOLDOWNS RESET!", Color(1.0, 0.8, 1.0))
+			add_ring(player_pos, Color(1.0, 0.8, 1.0), 200.0, 0.5)
+		"mega":
+			lantern_hp = lantern_max
+			player_hp = player_max
+			Fx.popup_text(self, player_pos, "FULL HEAL!", Color(0.5, 1.0, 0.6))
+			add_ring(player_pos, Color(0.5, 1.0, 0.6), 300.0, 0.6)
 		"bomb":
 			var dmg := 60 + level * 12 + atk_bonus * 3
 			for e in living(): hit_enemy(e, dmg, (e.position - player_pos).normalized(), 500.0, Color(1.0, 0.6, 0.2))
@@ -2871,7 +3013,10 @@ func _draw_hud() -> void:
 		hudc.draw_rect(Rect2(sp, Vector2(30, 30)), Color(0.5, 0.5, 0.6), false, 1.0)
 		hudc.draw_string(font, sp + Vector2(2, 9), str(si + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(1, 1, 1, 0.7))
 		if si < inv.size():
-			hudc.draw_string(font, sp + Vector2(3, 24), str(inv[si]).substr(0, 5), HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(1.0, 0.9, 0.6))
+			hudc.draw_set_transform(sp, 0.0, Vector2(30.0 / 44.0, 30.0 / 44.0))
+			draw_shop_icon(hudc, str(inv[si]), true)
+			hudc.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			hudc.draw_string(font, sp + Vector2(2, 9), str(si + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(1, 1, 1, 0.9))
 	for i in 4:
 		hudc.draw_string(font, Vector2(1280 - 306 + i * 76 - 30, 720 - 94), "Lv%d" % skill_lv[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1.0, 0.9, 0.5))
 	if rank >= 1:
