@@ -559,8 +559,21 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and (event.keycode == KEY_P or event.keycode == KEY_ESCAPE):
 		toggle_pause()
 
+func click_skill(mp: Vector2) -> void:
+	for i in 4:
+		if Rect2(Vector2(1280 - 306 + i * 76 - 32, 720 - 56 - 32), Vector2(64, 64)).has_point(mp):
+			use_skill(i)
+			return
+		if Rect2(Vector2(1280 - 306 + i * 76 - 32, 720 - 132 - 32), Vector2(64, 64)).has_point(mp):
+			use_adv(i)
+			return
+	if rank >= 1 and Rect2(Vector2(1280 - 306 - 80 - 32, 720 - 56 - 32), Vector2(64, 64)).has_point(mp):
+		use_sub()
+
 func _input(event: InputEvent) -> void:
 	if save_edit != null and save_edit.has_focus(): return
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and chosen and not over and not paused and not choosing and not shop_open:
+		click_skill(hudc.get_local_mouse_position())
 	if event is InputEventKey and event.pressed and not event.echo and chosen and not over:
 		if card_box.visible:
 			if event.keycode == KEY_Q: pick_card(0)
