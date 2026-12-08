@@ -9,6 +9,7 @@ static var hero_elem := "earth"
 static var necklace := false
 static var force_elem := ""
 static var halt := false
+static var power := 0.0
 static var int_mult := 1.0
 static var crit_chance := 0.05
 static var last_crit := false
@@ -97,7 +98,7 @@ static func sparks(parent: Node, pos: Vector2, dir: Vector2, big := false, col :
 	p.emitting = true
 	p.one_shot = true
 	p.explosiveness = 1.0
-	p.amount = 18 if big else 8
+	p.amount = int((18 if big else 8) * (0.6 + 0.9 * power))
 	p.lifetime = 0.35
 	p.direction = dir
 	p.spread = 50.0
@@ -443,5 +444,22 @@ static func skill_glyph(ci: CanvasItem, nm: String, c: Vector2, col: Color, a :=
 		"Chain":
 			ci.draw_polyline(PackedVector2Array([c + Vector2(-12, -10), c + Vector2(-2, -2), c + Vector2(-6, 2), c + Vector2(6, 10), c + Vector2(12, 10)]), w, 4)
 			ci.draw_circle(c + Vector2(-12, -10), 3, k)
+		"Palm Quake", "Divine Wrath", "Heaven Fist", "Judgment Blade":
+			ci.draw_circle(c, 5, w)
+			for i in 10: ci.draw_line(c + Vector2.from_angle(i * TAU / 10) * 8, c + Vector2.from_angle(i * TAU / 10) * (15 if i % 2 == 0 else 12), k, 3)
+		"Tiger Claw", "Poison Dart", "Shield Bash", "Fire Wall":
+			for i in 3: ci.draw_line(c + Vector2(-9 + i * 8, -13), c + Vector2(-3 + i * 8, 13), w if i == 1 else k, 4)
+		"Ice Nova", "Arcane Storm", "Whirlwind", "Blink":
+			ci.draw_arc(c, 13, 0.2, 2.6, 12, k, 4)
+			ci.draw_arc(c, 13, 3.3, 5.7, 12, w, 4)
+			ci.draw_circle(c, 3, k)
+		"Heal", "Blessing", "Rally", "Iron Body":
+			ci.draw_line(c + Vector2(0, -12), c + Vector2(0, 12), k, 6)
+			ci.draw_line(c + Vector2(-12, 0), c + Vector2(12, 0), k, 6)
+			ci.draw_circle(c, 4, w)
+		"Death Mark", "Shadow Step", "Trap", "Smite":
+			ci.draw_arc(c, 12, 0, TAU, 16, k, 3)
+			ci.draw_line(c + Vector2(-7, -7), c + Vector2(7, 7), w, 3)
+			ci.draw_line(c + Vector2(7, -7), c + Vector2(-7, 7), w, 3)
 		_:
 			ci.draw_circle(c, 9, k)

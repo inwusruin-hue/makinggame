@@ -25,7 +25,7 @@ func _init() -> void:
 	m.skill_single()
 	if m.enemies.size() != 1: fails += 1; print("FAIL single kill ", m.enemies.size())
 	m.enemies[0].curse_t = 5.0
-	m.cds = [0.0, 0.0, 0.0, 0.0, 0.0]
+	m.cds = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 	m.skill_meteor()
 	for i in 40: m.update_meteors(0.02)
 	if not m.enemies.is_empty(): fails += 1; print("FAIL meteor cursed one-hit")
@@ -43,13 +43,13 @@ func _init() -> void:
 	var te = m.enemies[0]
 	te.position = m.player_pos + Vector2(190, 0)
 	m.facing = Vector2.RIGHT
-	m.cds = [0.0, 0.0, 0.0, 0.0, 0.0]
+	m.cds = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 	m.skill_thunder()
 	for i in 50: m.update_thunder(0.02)
 	if te.hp >= te.max_hp: fails += 1; print("FAIL thunder")
 	m.spawn_enemy()
 	var ce = m.enemies[0]
-	m.cds = [0.0, 0.0, 0.0, 0.0, 0.0]
+	m.cds = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 	m.skill_curse()
 	if ce.curse_t <= 0 or m.cds[1] <= 0: fails += 1; print("FAIL curse")
 	var before: int = ce.hp
@@ -114,7 +114,7 @@ func _init() -> void:
 		m.atk_cd = 0.0
 		m.attack()
 		for i in 4:
-			m.cds = [0.0, 0.0, 0.0, 0.0, 0.0]
+			m.cds = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 			m.use_skill(i)
 			for k in 60:
 				m.update_bolts(0.02); m.update_fx(0.02); m.update_prayer(0.02); m.update_thunder(0.02); m.update_q(0.02); m.update_meteors(0.02)
@@ -144,7 +144,7 @@ func _init() -> void:
 	m.gain_xp(m.xp_need())
 	if m.level != 2 or m.pending_cards < 1: fails += 1; print("FAIL level up")
 	var locked_cd: float = m.cds[1]
-	m.cds = [0.0, 0.0, 0.0, 0.0, 0.0]
+	m.cds = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 	m.use_skill(1)
 	if m.cds[1] != 1.0: fails += 1; print("FAIL skill lock")
 	m.set_speed(2.0)
@@ -173,5 +173,19 @@ func _init() -> void:
 	if m.gold < g0 + 7: fails += 1; print("FAIL coin pickup")
 	m.use_sub()
 	m.save_game()
+	# --- advanced skills smoke ---
+	m.level = 30
+	for jb2 in ["monk", "knight", "ranger", "cleric", "wizard"]:
+		m.job = jb2
+		for ae in 4:
+			var en2 := Enemy.new()
+			en2.setup("slime", 3)
+			en2.position = m.player_pos + Vector2(60, 0)
+			m.add_child(en2)
+			m.enemies.append(en2)
+			m.cds = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+			m.use_adv(ae)
+			if m.cds[5 + ae] <= 0.0 and m.enemies.size() > 0 and jb2 != "ranger" and ae != 1: fails += 1; print("FAIL adv skill not cast ", jb2, ae)
+			m.update_fx(0.1); m.update_bolts(0.1)
 	print("tests done, failures: ", fails)
 	quit(fails)

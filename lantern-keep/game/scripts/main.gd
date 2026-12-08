@@ -39,7 +39,23 @@ var speed_label: Label
 var chosen := false
 var paused := false
 var choosing := false
-var cds := [0.0, 0.0, 0.0, 0.0, 0.0]
+var cds := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+const ADV_LEVELS := [12, 16, 20, 25]
+const ADV_KEYS := ["Z", "X", "C", "G"]
+const ADV := {
+	"monk": [["Palm Quake", 10.0], ["Tiger Claw", 9.0], ["Iron Body", 16.0], ["Heaven Fist", 30.0]],
+	"knight": [["Whirlwind", 9.0], ["Shield Bash", 10.0], ["Rally", 18.0], ["Judgment Blade", 30.0]],
+	"ranger": [["Poison Dart", 8.0], ["Shadow Step", 7.0], ["Trap", 12.0], ["Death Mark", 25.0]],
+	"cleric": [["Heal", 14.0], ["Smite", 10.0], ["Blessing", 20.0], ["Divine Wrath", 30.0]],
+	"wizard": [["Fire Wall", 8.0], ["Ice Nova", 12.0], ["Blink", 9.0], ["Arcane Storm", 30.0]],
+}
+const ADV_DESC := {
+	"monk": ["Slam the ground: damage and brief stun around you.", "Rake a line of enemies ahead.", "Shield for 5s and heal yourself 30%.", "Heaven Fist: crush the strongest enemy (40% max HP, boss 12%)."],
+	"knight": ["Spin: damage everything around you.", "Bash enemies ahead and stun them.", "Heal yourself 40% and attack faster for 8s.", "Judgment Blade: massive damage to all enemies nearby."],
+	"ranger": ["Three darts at the nearest enemies.", "Blink behind the strongest enemy and stab it.", "Set a trap ahead: burst damage and stun.", "Death Mark: curse the strongest enemy and deal 30% max HP."],
+	"cleric": ["Heal the castle 25% and yourself 40%.", "Smite 5 random enemies with light.", "Heal yourself and speed up your attacks for 8s.", "Divine Wrath: holy blast across the whole area."],
+	"wizard": ["Flame line ahead.", "Frost nova: damage and freeze nearby enemies.", "Blink forward; a blast hits where you stood.", "Arcane Storm: bolts strike 12 enemies."],
+}
 const ELEM := {"monk": "fire", "knight": "earth", "ranger": "wind", "cleric": "water", "wizard": "fire"}
 const WEAPONS := {
 	"monk": ["Cloth Wraps", "Iron Knuckles", "Steel Gauntlets", "Dragon Fists", "Heaven Fists"],
@@ -382,10 +398,11 @@ func weapon_tier() -> int:
 	return weapon_lv
 
 func refresh_power() -> void:
-	Fx.dmg_mult = 1.0 + 0.2 * weapon_tier() + (0.5 if rank >= 2 else 0.0) + 0.02 * stats.str
+	Fx.power = fx_power()
+	Fx.dmg_mult = 1.0 + 0.2 * weapon_tier() + [0.0, 0.25, 0.75][rank] + 0.02 * stats.str
 	Fx.crit_chance = minf(0.8, (0.30 if job == "ranger" else 0.05) + 0.005 * stats.dex)
 	Fx.int_mult = 1.0 + 0.02 * stats.int
-	player_max = 100 + 30 * level + 8 * stats.con
+	player_max = 100 + 30 * level + 8 * stats.con + 100 * rank
 
 func toggle_shop() -> void:
 	if not chosen or over: return
@@ -491,7 +508,7 @@ func build_shop() -> void:
 		for jk in ["monk", "knight", "ranger", "cleric", "wizard"]:
 			if jk != job: shop_btn("Change class: learn %s - %s" % [JOBS[jk].name, JOBS[jk].skills[0][0]], class_change.bind(jk), level >= 10 and gold >= 400, "class")
 	elif rank == 1:
-		shop_btn("PROMOTION (Lv 25, 2000g): 5 item slots, +50% damage", promote, level >= 25 and gold >= 2000, "promote")
+		shop_btn("PROMOTION (Lv 25, 2000g): 5 slots, +50% damage, +100 HP, stronger skills", promote, level >= 25 and gold >= 2000, "promote")
 
 func buy_item(k: String) -> void:
 	var price: int = SHOP_ITEMS[k][1]
@@ -532,6 +549,7 @@ func class_change(jk: String) -> void:
 	if gold < 400 or level < 10: return
 	gold -= 400
 	rank = 1
+	refresh_power()
 	sub_job = jk
 	sfx("boom", -4.0, 1.4)
 	build_shop()
@@ -680,7 +698,7 @@ func _process(delta: float) -> void:
 	if combo_reset <= 0.0: combo_i = 0
 	if atk_cd <= 0.0 and (auto_near or Input.is_key_pressed(KEY_SPACE) or Input.is_key_pressed(KEY_J)):
 		attack()
-	for ci in 5: cds[ci] = maxf(0.0, cds[ci] - delta)
+	for ci in cds.size(): cds[ci] = maxf(0.0, cds[ci] - delta)
 	Fx.skill_t = maxf(0.0, Fx.skill_t - delta)
 	hurt_t = maxf(0.0, hurt_t - delta)
 	for cf in coin_fx.duplicate():
@@ -689,7 +707,7 @@ func _process(delta: float) -> void:
 			coin_fx.erase(cf)
 			if randf() < 0.3: sfx("hit", -16.0, 2.8)
 	calm_t += delta
-	player_max = 100 + 30 * level + 8 * stats.con
+	player_max = 100 + 30 * level + 8 * stats.con + 100 * rank
 	if calm_t > 3.0 and player_hp < player_max and int(calm_t * 4.0) != int((calm_t - delta) * 4.0): player_hp = mini(player_max, player_hp + maxi(1, player_max / 40))
 	if bgm != null and (boss_ref != null) != bgm_boss:
 		bgm_boss = boss_ref != null
@@ -718,12 +736,20 @@ func _process(delta: float) -> void:
 	if Input.is_key_pressed(KEY_R): use_skill(2)
 	if Input.is_key_pressed(KEY_F): use_skill(3)
 	if Input.is_key_pressed(KEY_T): use_sub()
+	if Input.is_key_pressed(KEY_Z): use_adv(0)
+	if Input.is_key_pressed(KEY_X): use_adv(1)
+	if Input.is_key_pressed(KEY_C): use_adv(2)
+	if Input.is_key_pressed(KEY_G): use_adv(3)
 	if auto_on:
 		var an = nearest_enemy()
 		if an != null and an.position.distance_to(player_pos) < 280.0:
 			for ai in 4:
 				if level >= SKILL_LEVELS[ai] and cds[ai] <= 0.0:
 					use_skill(ai)
+					break
+			for aj in 4:
+				if level >= ADV_LEVELS[aj] and cds[5 + aj] <= 0.0:
+					use_adv(aj)
 					break
 			if rank >= 1: use_sub()
 	update_meteors(delta)
@@ -872,7 +898,7 @@ func retry_wave() -> void:
 	bolts.clear()
 	beams.clear()
 	boss_ref = null
-	cds = [0.0, 0.0, 0.0, 0.0, 0.0]
+	cds = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 	player_hp = player_max
 	shield_t = 0.0
 	prayer_t = 0.0
@@ -1115,7 +1141,7 @@ func use_skill(i: int) -> void:
 			cds[i] = 1.0
 		return
 	var tier := skill_tier(i)
-	Fx.skill_boost = (1.0 + 0.25 * float((skill_lv[i] - 1) % 10) + 1.5 * tier) * (1.0 + 0.06 * wave) * Fx.int_mult
+	Fx.skill_boost = (1.0 + 0.25 * float((skill_lv[i] - 1) % 10) + 1.5 * tier) * (1.0 + 0.06 * wave) * Fx.int_mult * (1.0 + 0.25 * rank)
 	Fx.skill_t = 2.5
 	var before: float = cds[i]
 	cast(job, i)
@@ -1125,6 +1151,126 @@ func use_skill(i: int) -> void:
 		if fl > 0:
 			shake = maxf(shake, minf(4.0 + fl * 2.0, 16.0))
 			Fx.popup_text(self, player_pos + Vector2(0, -60), "%s %s" % [JOBS[job].skills[i][0], "I".repeat(tier + 1)], JOBS[job].col)
+
+func adv_base() -> int:
+	return int((50 + level * 8 + (mag_bonus if job == "wizard" or job == "cleric" else atk_bonus) * 2) * Fx.dmg_mult)
+
+func adv_aoe(center: Vector2, radius: float, dmg: int, col: Color, stun := 0.0, kb := 500.0) -> void:
+	for e in living():
+		var d: Vector2 = e.position - center
+		if d.length() <= radius:
+			hit_enemy(e, dmg, d.normalized() if d.length() > 1.0 else Vector2.RIGHT, kb, col)
+			if stun > 0.0:
+				e.stun_t = stun
+				e.frozen = col.b > col.r
+	add_ring(center, col, radius, 0.45)
+	add_ring(center, col.lightened(0.3), radius * 0.6, 0.35)
+	shake = maxf(shake, 8.0 + 8.0 * fx_power())
+	sfx("boom", 0.0, 1.1)
+
+func adv_line(length: float, width: float, dmg: int, col: Color, stun := 0.0) -> void:
+	var f := facing.normalized()
+	beams.append({"a": player_pos, "b": player_pos + f * length, "t": 0.0, "life": 0.35})
+	for e in living():
+		var rel: Vector2 = e.position - player_pos
+		var pr := rel.dot(f)
+		if pr > 0.0 and pr < length and absf(rel.cross(f)) < width:
+			hit_enemy(e, dmg, f, 600.0, col)
+			if stun > 0.0: e.stun_t = stun
+	add_ring(player_pos + f * length * 0.5, col, width * 2.0, 0.3)
+	shake = maxf(shake, 7.0)
+	sfx("crack", 2.0, 1.2)
+
+func adv_strike(n: int, dmg: int, col: Color, strongest := false, pct := 0.0) -> void:
+	var cands: Array = living()
+	if strongest: cands.sort_custom(func(a, b): return a.max_hp > b.max_hp)
+	else: cands.shuffle()
+	for i in mini(n, cands.size()):
+		var e = cands[i]
+		var dd := dmg
+		if pct > 0.0: dd = maxi(dmg, int(e.max_hp * (0.12 if e.kind == "boss" else pct)))
+		beams.append({"a": e.position + Vector2(0, -420), "b": e.position, "t": 0.0, "life": 0.3})
+		hit_enemy(e, dd, Vector2.DOWN, 300.0, col)
+		add_ring(e.position, col, 70.0, 0.35)
+	shake = maxf(shake, 8.0)
+	sfx("crack", 3.0, 0.9)
+
+func use_adv(e: int) -> void:
+	if level < ADV_LEVELS[e]:
+		if cds[5 + e] <= 0.0:
+			Fx.popup_text(self, player_pos, "Unlocks at Lv %d" % ADV_LEVELS[e], Color(0.8, 0.8, 0.9))
+			cds[5 + e] = 1.0
+		return
+	if cds[5 + e] > 0.0: return
+	cds[5 + e] = float(ADV[job][e][1]) * cd_mult
+	Fx.skill_boost = (1.0 + 0.2 * e) * (1.0 + 0.06 * wave) * Fx.int_mult * (1.0 + 0.25 * rank)
+	Fx.skill_t = 2.5
+	var col: Color = JOBS[job].col
+	var b := adv_base()
+	var f := facing.normalized()
+	Fx.popup_text(self, player_pos + Vector2(0, -60), str(ADV[job][e][0]), col)
+	match str(ADV[job][e][0]):
+		"Palm Quake": adv_aoe(player_pos, 210.0, b, col, 0.6)
+		"Tiger Claw": adv_line(280.0, 60.0, int(b * 1.3), col)
+		"Iron Body":
+			shield_t = 5.0
+			player_hp = mini(player_max, player_hp + int(player_max * 0.3))
+			add_ring(player_pos, col, 120.0, 0.5)
+		"Heaven Fist": adv_strike(1, b * 3, col, true, 0.4)
+		"Whirlwind":
+			adv_aoe(player_pos, 180.0, b, col, 0.0, 400.0)
+			adv_aoe(player_pos, 150.0, b, col.lightened(0.3), 0.0, 400.0)
+		"Shield Bash": adv_line(170.0, 70.0, int(b * 1.1), col, 1.5)
+		"Rally":
+			buff_t = 8.0
+			player_hp = mini(player_max, player_hp + int(player_max * 0.4))
+			add_ring(player_pos, col, 160.0, 0.5)
+		"Judgment Blade": adv_aoe(player_pos, 420.0, b * 4, col, 0.8, 900.0)
+		"Poison Dart":
+			var cands: Array = living()
+			cands.sort_custom(func(a, c): return a.position.distance_to(player_pos) < c.position.distance_to(player_pos))
+			for i in mini(3, cands.size()):
+				beams.append({"a": player_pos, "b": cands[i].position, "t": 0.0, "life": 0.3})
+				hit_enemy(cands[i], int(b * 1.4), (cands[i].position - player_pos).normalized(), 300.0, col)
+				cands[i].curse_t = 4.0
+				cands[i].curse_fx = 0.8
+			sfx("stab", 0.0, 1.2)
+		"Shadow Step":
+			var ls: Array = living()
+			if ls.is_empty(): cds[5 + e] = 0.0; return
+			ls.sort_custom(func(a, c): return a.max_hp > c.max_hp)
+			var tg = ls[0]
+			for gi in 5: ghosts.append({"pos": player_pos.lerp(tg.position, gi / 5.0), "t": 0.0, "life": 0.35})
+			player_pos = (tg.position - (lantern_pos - tg.position).normalized() * 30.0).clamp(Vector2(80, 90), WORLD - Vector2(80, 80))
+			hit_enemy(tg, int(b * 3), (tg.position - player_pos).normalized(), 400.0, col)
+			sfx("assassin", 2.0)
+		"Trap": adv_aoe(player_pos + f * 160.0, 150.0, int(b * 1.8), col, 1.5)
+		"Death Mark":
+			var lt: Array = living()
+			if lt.is_empty(): cds[5 + e] = 0.0; return
+			lt.sort_custom(func(a, c): return a.max_hp > c.max_hp)
+			lt[0].curse_t = 8.0
+			lt[0].curse_fx = 0.8
+			adv_strike(1, b * 2, col, true, 0.3)
+		"Heal":
+			lantern_hp = mini(lantern_max, lantern_hp + int(lantern_max * 0.25))
+			player_hp = mini(player_max, player_hp + int(player_max * 0.4))
+			add_ring(player_pos, Color(0.5, 1.0, 0.6), 200.0, 0.6)
+			add_ring(lantern_pos, Color(0.5, 1.0, 0.6), 200.0, 0.6)
+			sfx("note", 0.0, 1.5)
+		"Smite": adv_strike(5, int(b * 1.5), col)
+		"Blessing":
+			buff_t = 8.0
+			player_hp = mini(player_max, player_hp + int(player_max * 0.3))
+			add_ring(player_pos, col, 150.0, 0.5)
+			sfx("note", 0.0, 1.8)
+		"Divine Wrath": adv_aoe(player_pos, 560.0, b * 4, col, 1.0, 800.0)
+		"Fire Wall": adv_line(320.0, 55.0, int(b * 1.4), Color(1.0, 0.45, 0.15))
+		"Ice Nova": adv_aoe(player_pos, 260.0, int(b * 1.2), Color(0.5, 0.8, 1.0), 1.8)
+		"Blink":
+			adv_aoe(player_pos, 150.0, b, col)
+			player_pos = (player_pos + f * 300.0).clamp(Vector2(80, 90), WORLD - Vector2(80, 80))
+		"Arcane Storm": adv_strike(12, int(b * 1.5), col)
 
 func use_sub() -> void:
 	if rank < 1 or sub_job == "" or cds[4] > 0.0: return
@@ -1169,7 +1315,15 @@ func cast(j: String, i: int) -> void:
 				2: wizard_e()
 				3: wizard_r()
 
+func fx_power() -> float:
+	return clampf(float(level - 1) / 30.0 + 0.12 * rank + 0.05 * weapon_lv, 0.0, 1.0)
+
 func add_ring(pos: Vector2, col: Color, max_r: float, life: float) -> void:
+	var p := fx_power()
+	col = Color.from_hsv(col.h, clampf(col.s * lerpf(0.45, 1.15, p), 0.0, 1.0), clampf(col.v * lerpf(0.85, 1.0, p), 0.0, 1.0), col.a)
+	max_r *= lerpf(0.7, 1.3, p)
+	if p > 0.5:
+		rings.append({"pos": pos, "col": col.lightened(0.4), "r": max_r * 0.6, "t": 0.0, "life": life * 0.8})
 	rings.append({"pos": pos, "col": col, "r": max_r, "t": 0.0, "life": life})
 
 func update_fx(delta: float) -> void:
@@ -2042,3 +2196,28 @@ func _draw_hud() -> void:
 		hudc.draw_rect(Rect2(tx, ty, tw, tip.size() * 22.0 + 12), Color(0.8, 0.7, 0.3), false, 2.0)
 		for li in tip.size():
 			hudc.draw_string(font, Vector2(tx + 8, ty + 22 + li * 22), str(tip[li]), HORIZONTAL_ALIGNMENT_LEFT, int(tw) - 14, 14, Color(1.0, 0.9, 0.5) if li == 0 else Color(0.9, 0.9, 0.95))
+	# advanced skills row
+	for ae in 4:
+		var ac := Vector2(1280 - 306 + ae * 76, 720 - 132)
+		var an: String = ADV[job][ae][0]
+		var ajc: Color = JOBS[job].col
+		var alocked: bool = level < ADV_LEVELS[ae]
+		hudc.draw_rect(Rect2(ac - Vector2(32, 32), Vector2(64, 64)), Color(0.08, 0.08, 0.12, 0.9))
+		Fx.skill_glyph(hudc, an, ac + Vector2(0, -4), ajc)
+		hudc.draw_string(font, ac + Vector2(-30, 28), an, HORIZONTAL_ALIGNMENT_LEFT, 60, 11, Color(0.85, 0.85, 0.9))
+		hudc.draw_string(font, ac + Vector2(-30, -37), ADV_KEYS[ae], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
+		if alocked:
+			hudc.draw_rect(Rect2(ac - Vector2(32, 32), Vector2(64, 64)), Color(0, 0, 0, 0.75))
+			hudc.draw_string(font, ac + Vector2(-17, 6), "Lv %d" % ADV_LEVELS[ae], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.8, 0.8, 0.9))
+		elif cds[5 + ae] > 0.0:
+			hudc.draw_rect(Rect2(ac - Vector2(32, 32), Vector2(64, 64)), Color(0, 0, 0, 0.6))
+			hudc.draw_string(font, ac + Vector2(-8, 8), str(ceili(cds[5 + ae])), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color.WHITE)
+		hudc.draw_rect(Rect2(ac - Vector2(32, 32), Vector2(64, 64)), ajc if (not alocked and cds[5 + ae] <= 0.0) else Color(0.35, 0.35, 0.4), false, 3.0)
+		if Rect2(ac - Vector2(32, 32), Vector2(64, 64)).has_point(hudc.get_local_mouse_position()):
+			var mp2 := hudc.get_local_mouse_position()
+			var tx2 := clampf(mp2.x - 330.0, 4.0, 946.0)
+			hudc.draw_rect(Rect2(tx2, mp2.y - 78, 330, 70), Color(0.04, 0.04, 0.08, 0.95))
+			hudc.draw_rect(Rect2(tx2, mp2.y - 78, 330, 70), Color(0.8, 0.7, 0.3), false, 2.0)
+			hudc.draw_string(font, Vector2(tx2 + 8, mp2.y - 56), "%s   (unlocks Lv %d)" % [an, ADV_LEVELS[ae]], HORIZONTAL_ALIGNMENT_LEFT, 314, 14, Color(1.0, 0.9, 0.5))
+			hudc.draw_string(font, Vector2(tx2 + 8, mp2.y - 34), ADV_DESC[job][ae], HORIZONTAL_ALIGNMENT_LEFT, 314, 14, Color(0.9, 0.9, 0.95))
+			hudc.draw_string(font, Vector2(tx2 + 8, mp2.y - 14), "Cooldown %.0fs" % (float(ADV[job][ae][1]) * cd_mult), HORIZONTAL_ALIGNMENT_LEFT, 314, 14, Color(0.8, 0.8, 0.9))
