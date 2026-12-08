@@ -32,6 +32,11 @@ var booms: Array = []
 var meteor_flash := 0.0
 var face_x := 1.0
 var kick_t := 0.0
+var f_cd := 0.0
+var thunder_t := 0.0
+var thunder_hit := false
+var thunder_dir := Vector2.RIGHT
+var shocks: Array = []
 var notes: Array = []
 var cleric_cd := 1.0
 var over_box: Control
@@ -120,11 +125,14 @@ func _process(delta: float) -> void:
 	kick_t = maxf(0.0, kick_t - delta)
 	punch_t = maxf(0.0, punch_t - delta)
 	r_cd = maxf(0.0, r_cd - delta)
+	f_cd = maxf(0.0, f_cd - delta)
+	update_thunder(delta)
 	curse_wave = maxf(0.0, curse_wave - delta)
 	boom_cd = maxf(0.0, boom_cd - delta)
 	if Input.is_key_pressed(KEY_Q): skill_single()
 	if Input.is_key_pressed(KEY_E): skill_meteor()
 	if Input.is_key_pressed(KEY_R): skill_curse()
+	if Input.is_key_pressed(KEY_F): skill_thunder()
 	update_meteors(delta)
 	update_cleric(delta)
 	# phases
@@ -144,7 +152,7 @@ func _process(delta: float) -> void:
 	# shake
 	shake = move_toward(shake, 0.0, 40.0 * delta)
 	cam.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake
-	hud.text = "Wave %d  [%s %d]   Lantern HP: %d   WASD/Arrows move, Space/J attack   Q kick-kill / E meteor / R curse all" % [wave, phase, int(maxf(timer, 0)), lantern_hp]
+	hud.text = "Wave %d  [%s %d]   Lantern HP: %d   Move: WASD  Punch: Space  Q kick  E meteor  R curse  F thunder" % [wave, phase, int(maxf(timer, 0)), lantern_hp]
 	queue_redraw()
 	hudc.queue_redraw()
 
@@ -287,6 +295,38 @@ func skill_single() -> void:
 	shake = maxf(shake, 16.0)
 	if is_inside_tree(): Fx.hitstop(get_tree(), 0.15)
 
+func skill_thunder() -> void:
+	if f_cd > 0.0 or thunder_t > 0.0: return
+	f_cd = 6.0
+	thunder_t = 0.45
+	thunder_hit = false
+	thunder_dir = facing
+	sfx("whoosh", 2.0, 0.8)
+
+func update_thunder(delta: float) -> void:
+	if thunder_t <= 0.0: return
+	thunder_t = maxf(0.0, thunder_t - delta)
+	if not thunder_hit and thunder_t <= 0.2:
+		thunder_hit = true
+		var hit_any := false
+		for e in enemies.duplicate():
+			if e.dead: continue
+			var d: Vector2 = e.position - player_pos
+			if d.length() <= 190.0 and d.normalized().dot(thunder_dir) > -0.1:
+				hit_any = true
+				var dmg := 60 + atk_bonus * 3
+				e.take_hit(dmg, d.normalized(), 850.0)
+				Fx.damage_number(self, e.position, dmg, true)
+				Fx.sparks(self, e.position, d.normalized(), true)
+		shocks.append({"pos": player_pos, "dir": thunder_dir, "t": 0.0})
+		shake = maxf(shake, 26.0)
+		sfx("thump", 6.0)
+		sfx("boom", 0.0, 1.2)
+		if is_inside_tree() and hit_any: Fx.hitstop(get_tree(), 0.12)
+	for s in shocks.duplicate():
+		s.t += delta
+		if s.t > 0.5: shocks.erase(s)
+
 func skill_curse() -> void:
 	if r_cd > 0.0: return
 	r_cd = 3.0
@@ -327,8 +367,13 @@ func meteor_land(m: Dictionary) -> void:
 		sfx("boom", 3.0, randf_range(0.9, 1.1))
 	var e = m.e
 	if is_instance_valid(e) and not e.dead:
-		e.take_hit(999 + mag_bonus, (e.position - m.pos + Vector2(0.1, 0)).normalized(), 450.0)
-	Fx.damage_number(self, m.pos + Vector2(randf_range(-20, 20), randf_range(-10, 10)), randi_range(105000, 109999) + mag_bonus, true)
+		var mdmg: int
+		if e.curse_t > 0.0:
+			mdmg = 999 + mag_bonus
+		else:
+			mdmg = mini(int(e.max_hp * 0.5) + 1 + mag_bonus, e.max_hp - 1) + e.cur_ac()
+		e.take_hit(mdmg, (e.position - m.pos + Vector2(0.1, 0)).normalized(), 450.0)
+		Fx.damage_number(self, m.pos + Vector2(randf_range(-20, 20), randf_range(-10, 10)), randi_range(105000, 109999) + mag_bonus if e.curse_t > 0.0 else mdmg - e.cur_ac(), true)
 	Fx.sparks(self, m.pos, Vector2.UP, true)
 	shake = maxf(shake, 22.0)
 	meteor_flash = 0.15
@@ -392,7 +437,20 @@ func _draw() -> void:
 		var k := 1.0 - curse_wave / 0.7
 		draw_arc(player_pos, 40 + 1100 * k, 0, TAU, 48, Color(0.9, 0.1, 0.1, 1.0 - k), 14)
 		draw_arc(player_pos, 20 + 1000 * k, 0, TAU, 48, Color(0.5, 0.0, 0.05, 0.6 * (1.0 - k)), 30)
-	Fx.draw_person(self, player_pos, face_x, Color(0.9, 0.55, 0.2), Color(0.95, 0.8, 0.65), Color(0.1, 0.1, 0.1), false, "kick" if kick_t > 0.0 else ("punch" if punch_t > 0.0 else ""))
+	var jump_y := 0.0
+	if thunder_t > 0.0:
+		jump_y = -90.0 * sin(PI * clampf((0.45 - thunder_t) / 0.3, 0.0, 1.0))
+		draw_circle(player_pos + Vector2(0, 16), 14, Color(0, 0, 0, 0.3))
+	Fx.draw_person(self, player_pos + Vector2(0, jump_y), face_x, Color(0.9, 0.55, 0.2), Color(0.95, 0.8, 0.65), Color(0.1, 0.1, 0.1), false, "kick" if (kick_t > 0.0 or thunder_t > 0.0) else ("punch" if punch_t > 0.0 else ""))
+	# else ("punch" if punch_t > 0.0 else ""))
+	for s in shocks:
+		var k: float = s.t / 0.5
+		var a0: float = s.dir.angle()
+		draw_arc(s.pos, 40 + 170 * k, a0 - 1.2, a0 + 1.2, 24, Color(1.0, 0.85, 0.3, 1.0 - k), 12)
+		draw_arc(s.pos, 20 + 120 * k, a0 - 1.0, a0 + 1.0, 24, Color(1.0, 1.0, 1.0, 0.8 * (1.0 - k)), 6)
+		for j in 7:
+			var ang: float = a0 - 0.9 + j * 0.3
+			draw_line(s.pos + Vector2.from_angle(ang) * 30, s.pos + Vector2.from_angle(ang) * (60 + 140 * k), Color(0.2, 0.15, 0.1, 1.0 - k), 4)
 	if swing > 0.0:
 		draw_arc(player_pos, 60, facing.angle() - 0.9, facing.angle() + 0.9, 12, Color(1, 1, 1, 0.8), 6)
 	for m in meteors:
@@ -423,10 +481,11 @@ func _draw_hud() -> void:
 		{"k": "Q", "cd": q_cd, "max": 4.0, "col": Color(1.0, 0.8, 0.3)},
 		{"k": "E", "cd": e_cd, "max": 15.0, "col": Color(0.4, 0.7, 1.0)},
 		{"k": "R", "cd": r_cd, "max": 3.0, "col": Color(0.9, 0.15, 0.15)},
+		{"k": "F", "cd": f_cd, "max": 6.0, "col": Color(1.0, 0.6, 0.1)},
 	]
-	for i in 3:
+	for i in 4:
 		var d: Dictionary = defs[i]
-		var c := Vector2(1280 - 220 + i * 76, 720 - 56)
+		var c := Vector2(1280 - 296 + i * 76, 720 - 56)
 		var ready: bool = d.cd <= 0.0
 		hudc.draw_rect(Rect2(c - Vector2(32, 32), Vector2(64, 64)), Color(0.08, 0.08, 0.12, 0.9))
 		var col: Color = d.col
@@ -438,6 +497,10 @@ func _draw_hud() -> void:
 			hudc.draw_line(c + Vector2(-20, -22), c + Vector2(4, 2), col.darkened(0.3), 10)
 			hudc.draw_circle(c + Vector2(8, 6), 13, col)
 			hudc.draw_circle(c + Vector2(8, 6), 6, Color.WHITE)
+		elif i == 3:
+			hudc.draw_line(c + Vector2(-18, -16), c + Vector2(6, 6), col, 9)
+			hudc.draw_circle(c + Vector2(10, 10), 9, col)
+			hudc.draw_arc(c + Vector2(10, 10), 18, 0.2, 2.6, 10, Color.WHITE, 3)
 		else:
 			hudc.draw_circle(c + Vector2(0, -2), 17, col)
 			hudc.draw_rect(Rect2(c.x - 9, c.y - 8, 6, 7), Color.BLACK)

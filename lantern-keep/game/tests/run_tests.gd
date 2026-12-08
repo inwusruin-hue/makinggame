@@ -22,9 +22,27 @@ func _init() -> void:
 	m.spawn_enemy(); m.spawn_enemy()
 	m.skill_single()
 	if m.enemies.size() != 1: fails += 1; print("FAIL single kill ", m.enemies.size())
+	m.enemies[0].curse_t = 5.0
 	m.skill_meteor()
 	for i in 40: m.update_meteors(0.02)
-	if not m.enemies.is_empty(): fails += 1; print("FAIL meteor")
+	if not m.enemies.is_empty(): fails += 1; print("FAIL meteor cursed one-hit")
+	m.spawn_enemy()
+	var un = m.enemies[0]
+	m.e_cd = 0.0
+	m.skill_meteor()
+	for i in 40: m.update_meteors(0.02)
+	if un.dead or un.hp <= 0: fails += 1; print("FAIL meteor uncursed should survive one")
+	m.e_cd = 0.0
+	m.skill_meteor()
+	for i in 40: m.update_meteors(0.02)
+	if not un.dead: fails += 1; print("FAIL meteor uncursed should die in two")
+	m.spawn_enemy()
+	var te = m.enemies[0]
+	te.position = m.player_pos + Vector2(90, 0)
+	m.facing = Vector2.RIGHT
+	m.skill_thunder()
+	for i in 30: m.update_thunder(0.02)
+	if te.hp >= te.max_hp: fails += 1; print("FAIL thunder")
 	m.spawn_enemy()
 	var ce = m.enemies[0]
 	m.skill_curse()
