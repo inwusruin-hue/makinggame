@@ -177,7 +177,7 @@ func _init() -> void:
 	m.level = 30
 	for jb2 in ["monk", "knight", "ranger", "cleric", "wizard"]:
 		m.job = jb2
-		for ae in 4:
+		for ae in 2:
 			var en2 := Enemy.new()
 			en2.setup("slime", 3)
 			en2.position = m.player_pos + Vector2(60, 0)
@@ -185,7 +185,15 @@ func _init() -> void:
 			m.enemies.append(en2)
 			m.cds = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 			m.use_adv(ae)
-			if m.cds[5 + ae] <= 0.0 and m.enemies.size() > 0 and jb2 != "ranger" and ae != 1: fails += 1; print("FAIL adv skill not cast ", jb2, ae)
+			if m.cds[5 + ae] <= 0.0 and m.enemies.size() > 0 and jb2 != "ranger": fails += 1; print("FAIL adv skill not cast ", jb2, ae)
 			m.update_fx(0.1); m.update_bolts(0.1)
+	# evolution names + 6-slot shop
+	for jb3 in ["monk", "knight", "ranger", "cleric", "wizard"]:
+		m.job = jb3
+		m.skill_lv = [1, 11, 21, 30, 12, 25]
+		if m.evo_name(0) != str(m.JOBS[jb3].skills[0][0]): fails += 1; print("FAIL evo tier0 ", jb3)
+		if m.evo_name(1) == str(m.JOBS[jb3].skills[1][0]) or m.evo_name(5) == str(m.ADV[jb3][1][0]): fails += 1; print("FAIL evo name ", jb3)
+	m.shop_tab = 2
+	m.build_shop()
 	print("tests done, failures: ", fails)
 	quit(fails)

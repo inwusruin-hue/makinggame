@@ -36,8 +36,8 @@ func setup(k: String, wave: int) -> void:
 		"bat": hp_m = 0.6; sp_m = 1.7
 		"spider": hp_m = 0.9; sp_m = 1.25
 		"ogre": hp_m = 3.5; sp_m = 0.55; ac += 2; atk_dmg = 12; reach = 62.0
-		"archer": hp_m = 0.8; sp_m = 0.9; atk_dmg = 9; reach = 300.0
-		"boss": hp_m = 14.0; sp_m = 0.4; ac += 3; atk_dmg = 30; reach = 90.0
+		"archer": hp_m = 0.8; sp_m = 0.9; atk_dmg = 7; reach = 300.0
+		"boss": hp_m = 8.0; sp_m = 0.4; ac += 3; atk_dmg = 20; reach = 90.0
 	max_hp = int(30.0 * pow(1.3, wave - 1) * hp_m)
 	hp = max_hp
 	ac += int(wave * 0.5)

@@ -41,21 +41,30 @@ var chosen := false
 var paused := false
 var choosing := false
 var cds := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
-const ADV_LEVELS := [12, 16, 20, 25]
-const ADV_KEYS := ["Z", "X", "C", "G"]
+const ADV_LEVELS := [12, 16]
+const ADV_KEYS := ["Z", "X"]
+# max 6 skill slots (Q E R F Z X); each slot evolves with its skill level (tier 2 at Lv11, tier 3 at Lv21)
 const ADV := {
-	"monk": [["Palm Quake", 10.0], ["Tiger Claw", 9.0], ["Iron Body", 16.0], ["Heaven Fist", 30.0]],
-	"knight": [["Whirlwind", 9.0], ["Shield Bash", 10.0], ["Rally", 18.0], ["Judgment Blade", 30.0]],
-	"ranger": [["Poison Dart", 8.0], ["Shadow Step", 7.0], ["Trap", 12.0], ["Death Mark", 25.0]],
-	"cleric": [["Heal", 14.0], ["Smite", 10.0], ["Blessing", 20.0], ["Divine Wrath", 30.0]],
-	"wizard": [["Big Fireball", 8.0], ["Earthquake", 12.0], ["Blink", 9.0], ["Arcane Storm", 30.0]],
+	"monk": [["Tiger Claw", 9.0], ["Heaven Fist", 30.0]],
+	"knight": [["Whirlwind", 9.0], ["Judgment Blade", 30.0]],
+	"ranger": [["Poison Dart", 8.0], ["Death Mark", 25.0]],
+	"cleric": [["Smite", 10.0], ["Divine Wrath", 30.0]],
+	"wizard": [["Big Fireball", 8.0], ["Earthquake", 12.0]],
 }
 const ADV_DESC := {
-	"monk": ["Slam the ground: damage and brief stun around you.", "Rake a line of enemies ahead.", "Shield for 5s and heal yourself 30%.", "Heaven Fist: crush the strongest enemy (40% max HP, boss 12%)."],
-	"knight": ["Spin: damage everything around you.", "Bash enemies ahead and stun them.", "Heal yourself 40% and attack faster for 8s.", "Judgment Blade: massive damage to all enemies nearby."],
-	"ranger": ["Three darts at the nearest enemies.", "Blink behind the strongest enemy and stab it.", "Set a trap ahead: burst damage and stun.", "Death Mark: curse the strongest enemy and deal 30% max HP."],
-	"cleric": ["Heal the castle 25% and yourself 40%.", "Smite 5 random enemies with light.", "Heal yourself and speed up your attacks for 8s.", "Divine Wrath: holy blast across the whole area."],
-	"wizard": ["Hurl a huge fireball that explodes for massive area damage.", "Earthquake: the ground splits open and crushes everything nearby, 3 tremors.", "Blink forward; a blast hits where you stood.", "Arcane Storm: bolts strike 12 enemies."],
+	"monk": ["Rake a line of enemies ahead with golden claws.", "Heaven Fist: a giant fist crushes the strongest enemy."],
+	"knight": ["Spin: damage everything around you.", "Judgment Blade: massive damage to all enemies nearby."],
+	"ranger": ["Three poison darts at the nearest enemies.", "Death Mark: curse the strongest enemy and deal 30% max HP."],
+	"cleric": ["Smite 5 random enemies with light.", "Divine Wrath: holy blast across the whole area."],
+	"wizard": ["Hurl a huge fireball that explodes for massive area damage.", "Earthquake: the ground splits open, 3 tremors."],
+}
+# evolved names for tier 2 / tier 3 of each of the 6 slots (Q E R F Z X)
+const EVO := {
+	"monk": [["Thunder Kick", "Dragon Barrage"], ["Twin Dragons", "Sky Dragon"], ["Inner Focus", "Enlightenment"], ["Cyclone", "Storm Fist"], ["Tiger Fury", "Tiger God"], ["Heaven Fist II", "Fist of Heaven"]],
+	"knight": [["Great Slayer", "Dawn Slayer"], ["Battle Roar", "Warlord Cry"], ["Steel Wall", "Bastion"], ["Lancer Charge", "Gallant Rush"], ["Tempest", "Blade Storm"], ["Judgment II", "Final Verdict"]],
+	"ranger": [["Sure Kill", "Reaper's Mark"], ["Blade Fan", "Blade Storm"], ["Shade", "Void Cloak"], ["Gas Cloud", "Night Fog"], ["Venom Darts", "Plague Rain"], ["Death Mark II", "Doom Mark"]],
+	"cleric": [["Litany", "Hymn of Light"], ["Radiance", "Sunburst"], ["Gavel", "Divine Verdict"], ["Haven", "Holy Sanctuary"], ["Holy Lance", "Heaven's Spear"], ["Wrath II", "Judgment Day"]],
+	"wizard": [["Meteor Swarm", "Starfall"], ["Hex", "Doom Curse"], ["Glacier", "Absolute Zero"], ["Storm Chain", "Thunder God"], ["Inferno Sphere", "Sun Orb"], ["Quake II", "World Breaker"]],
 }
 const ELEM := {"monk": "fire", "knight": "earth", "ranger": "wind", "cleric": "water", "wizard": "fire"}
 const WEAPONS := {
@@ -222,6 +231,13 @@ const MAIN_STAT := {"monk": "con", "knight": "str", "ranger": "dex", "cleric": "
 var cur_cards: Array = []
 var auto_on := false
 var auto_btn: Button
+var sound_btn: Button
+var sound_on := true
+
+func toggle_sound() -> void:
+	sound_on = not sound_on
+	AudioServer.set_bus_mute(0, not sound_on)
+	if sound_btn != null: sound_btn.text = "Sound: %s" % ("ON" if sound_on else "OFF")
 const SKILL_DESC := {
 	"monk": ["Teleport-kick up to 3 enemies in a chain.", "Ground splits and a dragon surges forward in 3 waves.", "Punches get faster and stronger for a few seconds.", "Spin and hit everything around you."],
 	"knight": ["Heavy forward crash strike with shockwaves.", "Stun nearby enemies and knock them back.", "Castle takes half damage for 6 seconds.", "Dash forward through enemies."],
@@ -235,7 +251,7 @@ var gold := 0
 var inv: Array = []
 var rank := 0
 var sub_job := ""
-var skill_lv := [1, 1, 1, 1]
+var skill_lv := [1, 1, 1, 1, 1, 1]
 var shop_open := false
 var equip_open := false
 var equip_box: Control
@@ -457,16 +473,16 @@ func _ready() -> void:
 	cl.add_child(prio_box)
 	speed_label = Label.new()
 	speed_label.text = "SPEED"
-	speed_label.position = Vector2(662, 14)
+	speed_label.position = Vector2(690, 14)
 	speed_label.add_theme_font_size_override("font_size", 16)
 	speed_label.add_theme_color_override("font_color", Color(1.0, 0.9, 0.4))
 	cl.add_child(speed_label)
 	for si in 5:
 		var sb := Button.new()
 		sb.text = ["x1", "x1.5", "x2", "x5", "x10"][si]
-		sb.position = Vector2(732 + si * 66, 8)
-		sb.custom_minimum_size = Vector2(62, 34)
-		sb.size = Vector2(62, 34)
+		sb.position = Vector2(756 + si * 58, 8)
+		sb.custom_minimum_size = Vector2(54, 34)
+		sb.size = Vector2(54, 34)
 		sb.focus_mode = Control.FOCUS_NONE
 		sb.add_theme_font_size_override("font_size", 16)
 		sb.pressed.connect(set_speed.bind([1.0, 1.5, 2.0, 5.0, 10.0][si]))
@@ -516,14 +532,22 @@ func _ready() -> void:
 	cl.add_child(pause_box)
 	auto_btn = Button.new()
 	auto_btn.text = "Auto: OFF (V)"
-	auto_btn.position = Vector2(410, 8)
+	auto_btn.position = Vector2(340, 8)
 	auto_btn.custom_minimum_size = Vector2(120, 34)
 	auto_btn.focus_mode = Control.FOCUS_NONE
 	auto_btn.pressed.connect(toggle_auto)
 	cl.add_child(auto_btn)
+	sound_btn = Button.new()
+	sound_btn.text = "Sound: ON"
+	sound_btn.position = Vector2(465, 8)
+	sound_btn.custom_minimum_size = Vector2(100, 34)
+	sound_btn.size = Vector2(100, 34)
+	sound_btn.focus_mode = Control.FOCUS_NONE
+	sound_btn.pressed.connect(toggle_sound)
+	cl.add_child(sound_btn)
 	var sb := Button.new()
 	sb.text = "Shop (B)"
-	sb.position = Vector2(540, 8)
+	sb.position = Vector2(570, 8)
 	sb.custom_minimum_size = Vector2(110, 34)
 	sb.focus_mode = Control.FOCUS_NONE
 	sb.pressed.connect(toggle_shop)
@@ -669,7 +693,7 @@ func click_skill(mp: Vector2) -> void:
 		if Rect2(Vector2(1280 - 306 + i * 76 - 32, 720 - 56 - 32), Vector2(64, 64)).has_point(mp):
 			use_skill(i)
 			return
-		if Rect2(Vector2(1280 - 306 + i * 76 - 32, 720 - 132 - 32), Vector2(64, 64)).has_point(mp):
+		if i < 2 and Rect2(Vector2(1280 - 306 + i * 76 - 32, 720 - 132 - 32), Vector2(64, 64)).has_point(mp):
 			use_adv(i)
 			return
 	if rank >= 1 and Rect2(Vector2(1280 - 306 - 80 - 32, 720 - 56 - 32), Vector2(64, 64)).has_point(mp):
@@ -686,6 +710,7 @@ func _input(event: InputEvent) -> void:
 			elif event.keycode == KEY_E: pick_card(2)
 			return
 		if event.keycode == KEY_V: toggle_auto()
+		if event.keycode == KEY_M: toggle_sound()
 		if event.keycode == KEY_B: toggle_shop()
 		if event.keycode == KEY_I: toggle_equip()
 		elif event.keycode >= KEY_1 and event.keycode <= KEY_5 and not shop_open and not equip_open: use_item(event.keycode - KEY_1)
@@ -952,6 +977,11 @@ func shop_label(text: String, size := 18, col := Color.WHITE) -> void:
 	l.add_theme_color_override("font_color", col)
 	shop_list.add_child(l)
 
+func evo_name(i: int) -> String:
+	var base: String = str(JOBS[job].skills[i][0]) if i < 4 else str(ADV[job][i - 4][0])
+	var t := mini(skill_tier(i), 2)
+	return base if t == 0 else str(EVO[job][i][t - 1])
+
 func skill_tier(i: int) -> int:
 	return (skill_lv[i] - 1) / 10
 
@@ -992,10 +1022,13 @@ func build_shop() -> void:
 				var nm: String = str(SHOP_ITEMS[k][0]).split(" (")[0]
 				shop_card(k, nm, ITEM_DESC[k], "%dg" % SHOP_ITEMS[k][1], gold >= SHOP_ITEMS[k][1] and inv.size() < inv_cap(), buy_item.bind(k))
 		2:
-			var keys := ["Q", "E", "R", "F"]
-			for i in 4:
-				var sk: Array = JOBS[job].skills[i]
-				shop_card("skill" + keys[i], "%s %s  Lv %d" % [keys[i], sk[0], skill_lv[i]], SKILL_DESC[job][i], "%dg" % skill_cost(i) if level >= SKILL_LEVELS[i] else "Unlocks at Lv %d" % SKILL_LEVELS[i], gold >= skill_cost(i) and level >= SKILL_LEVELS[i] and skill_lv[i] < 30, upgrade_skill.bind(i))
+			var keys := ["Q", "E", "R", "F", "Z", "X"]
+			for i in 6:
+				var req_lv: int = SKILL_LEVELS[i] if i < 4 else ADV_LEVELS[i - 4]
+				var desc: String = SKILL_DESC[job][i] if i < 4 else ADV_DESC[job][i - 4]
+				var nxt := ""
+				if skill_lv[i] % 10 == 0 and skill_lv[i] < 30: nxt = "  EVOLVES -> %s" % EVO[job][i][skill_lv[i] / 10 - 1]
+				shop_card("skill" + keys[mini(i, 3)], "%s %s  Lv %d" % [keys[i], evo_name(i), skill_lv[i]], desc + nxt, "%dg" % skill_cost(i) if level >= req_lv else "Unlocks at Lv %d" % req_lv, gold >= skill_cost(i) and level >= req_lv and skill_lv[i] < 30, upgrade_skill.bind(i))
 		4:
 			if keep_stage < 5:
 				var kc: int = KEEP_COST[keep_stage]
@@ -1043,7 +1076,10 @@ func upgrade_skill(i: int) -> void:
 	gold -= skill_cost(i)
 	skill_lv[i] += 1
 	sfx("note", 0.0, 1.3)
-	if skill_lv[i] % 10 == 1 and skill_lv[i] > 1: sfx("boom", -4.0, 1.2)
+	if skill_lv[i] % 10 == 1 and skill_lv[i] > 1:
+		sfx("boom", -4.0, 1.2)
+		Fx.popup_text(self, player_pos + Vector2(0, -70), "EVOLVED: %s" % evo_name(i), Color(1.0, 0.9, 0.4))
+		add_ring(player_pos, JOBS[job].col, 220.0, 0.7)
 	build_shop()
 
 func class_change(jk: String) -> void:
@@ -1194,6 +1230,7 @@ func load_game(path: String) -> void:
 	xp = int(c.get_value("s", "xp", 0))
 	gold = int(c.get_value("s", "gold", 0))
 	skill_lv = Array(c.get_value("s", "skill_lv", [1, 1, 1, 1]))
+	while skill_lv.size() < 6: skill_lv.append(1)
 	inv = Array(c.get_value("s", "inv", []))
 	rank = int(c.get_value("s", "rank", 0))
 	sub_job = str(c.get_value("s", "sub_job", ""))
@@ -1354,8 +1391,6 @@ func _process(delta: float) -> void:
 	if Input.is_key_pressed(KEY_T): use_sub()
 	if Input.is_key_pressed(KEY_Z): use_adv(0)
 	if Input.is_key_pressed(KEY_X): use_adv(1)
-	if Input.is_key_pressed(KEY_C): use_adv(2)
-	if Input.is_key_pressed(KEY_G): use_adv(3)
 	if auto_on:
 		var an = nearest_enemy(true)
 		if an != null:
@@ -1363,13 +1398,14 @@ func _process(delta: float) -> void:
 				if level >= SKILL_LEVELS[ai] and cds[ai] <= 0.0 and req_ok(ai):
 					use_skill(ai)
 					break
-			for aj in 4:
+			for aj in 2:
 				if level >= ADV_LEVELS[aj] and cds[5 + aj] <= 0.0:
 					use_adv(aj)
 					break
 			if rank >= 1: use_sub()
 	update_meteors(delta)
 	update_eshots(delta)
+	update_vfx(delta)
 	update_quakes(delta)
 	for bb in booms2.duplicate():
 		bb.t += delta
@@ -1572,7 +1608,7 @@ func pick_kind() -> String:
 	var kinds := ["slime"]
 	if wave >= 3: kinds.append("bat")
 	if wave >= 5: kinds.append("spider")
-	if wave >= 10 and randf() < 0.3: return "archer"
+	if wave >= 10 and randf() < 0.2: return "archer"
 	if wave >= 7 and randf() < 0.35: return "ogre"
 	return kinds[randi() % kinds.size()]
 
@@ -1657,6 +1693,89 @@ func on_player_hit(d: int) -> void:
 	if player_hp <= 0: end_game(false)
 
 var eshots: Array = []
+var vfx: Array = []
+
+func vfx_add(kind: String, pos: Vector2, dir: Vector2, life: float, follow := false) -> void:
+	if vfx.size() > 40: return
+	vfx.append({"k": kind, "pos": pos, "dir": dir, "t": 0.0, "life": life, "seed": randf() * 10.0, "follow": follow, "pw": 1.0 + fx_power()})
+
+func update_vfx(delta: float) -> void:
+	for v in vfx.duplicate():
+		v.t += delta
+		if v.follow: v.pos = player_pos
+		if v.k == "ibody" and shield_t <= 0.0 and v.t > 0.3: v.life = minf(v.life, v.t + 0.2)
+		if v.t > v.life: vfx.erase(v)
+
+func draw_vfx() -> void:
+	for v in vfx:
+		var u: float = clampf(v.t / v.life, 0.0, 1.0)
+		var pw: float = v.pw
+		var gold := Color(1.0, 0.8, 0.25)
+		match v.k:
+			"palm":
+				var fa: float = 1.0 - u
+				for ri in 3:
+					var rr: float = (60.0 + ri * 50.0) * pw * clampf(u * 2.0 - ri * 0.15, 0.0, 1.0)
+					draw_arc(v.pos, rr, 0, TAU, 40, Color(1.0, 0.85, 0.3, fa), 7.0 - ri * 2)
+				for j in 12:
+					var an: float = j * TAU / 12.0 + v.seed
+					draw_line(v.pos + Vector2.from_angle(an) * 20.0, v.pos + Vector2.from_angle(an) * (40.0 + 190.0 * pw * clampf(u * 2.0, 0.0, 1.0)), Color(1.0, 0.7, 0.2, fa), 4.0)
+				# glowing palm print
+				var pa: float = clampf(1.0 - u * 1.4, 0.0, 1.0)
+				draw_circle(v.pos, 34 * pw, Color(1.0, 0.85, 0.3, 0.5 * pa))
+				for fi in 5:
+					var fan: float = -PI / 2.0 + (fi - 2) * 0.5
+					draw_circle(v.pos + Vector2.from_angle(fan) * 44.0 * pw, 11 * pw, Color(1.0, 0.9, 0.5, 0.7 * pa))
+			"claw":
+				var perp := Vector2(-v.dir.y, v.dir.x)
+				for ci in 3:
+					var off: float = (ci - 1) * 34.0
+					var prog: float = clampf((u * 1.6) - ci * 0.12, 0.0, 1.0)
+					var ca: float = 1.0 - clampf((u - 0.5) / 0.5, 0.0, 1.0)
+					var pts := PackedVector2Array()
+					for k in 12:
+						var kt: float = float(k) / 11.0 * prog
+						var lat: float = off + sin(kt * PI) * 26.0 * (1.0 if ci != 1 else -1.0)
+						pts.append(v.pos + v.dir * (30.0 + 260.0 * kt) + perp * lat)
+					if pts.size() > 1:
+						draw_polyline(pts, Color(1.0, 0.4, 0.1, 0.55 * ca), 16.0)
+						draw_polyline(pts, Color(1.0, 0.7, 0.2, ca), 8.0)
+						draw_polyline(pts, Color(1.0, 1.0, 0.9, ca), 3.0)
+			"ibody":
+				var ia: float = clampf(minf(v.t / 0.25, (v.life - v.t) / 0.25), 0.0, 1.0)
+				var rot: float = v.t * 1.5
+				var hexp := PackedVector2Array()
+				for hk in 6:
+					hexp.append(v.pos + Vector2.from_angle(rot + hk * TAU / 6.0) * (46.0 + 4.0 * sin(v.t * 6.0)))
+				draw_circle(v.pos, 46, Color(1.0, 0.8, 0.25, 0.14 * ia))
+				for hk in 6:
+					draw_line(hexp[hk], hexp[(hk + 1) % 6], Color(1.0, 0.85, 0.35, 0.9 * ia), 4.0)
+					draw_circle(hexp[hk], 5, Color(1.0, 1.0, 0.8, ia))
+				draw_arc(v.pos, 60, rot, rot + PI * 1.2, 16, Color(1.0, 0.7, 0.2, 0.6 * ia), 3.0)
+			"heaven":
+				var beam: float = clampf(u / 0.3, 0.0, 1.0)
+				var drop: float = clampf((u - 0.1) / 0.3, 0.0, 1.0)
+				var fade: float = 1.0 - clampf((u - 0.7) / 0.3, 0.0, 1.0)
+				# pillar of light from the sky
+				draw_rect(Rect2(v.pos.x - 40 * pw * beam, v.pos.y - 900, 80 * pw * beam, 900), Color(1.0, 0.85, 0.4, 0.25 * fade))
+				draw_rect(Rect2(v.pos.x - 16 * pw * beam, v.pos.y - 900, 32 * pw * beam, 900), Color(1.0, 0.95, 0.7, 0.5 * fade))
+				# giant fist slamming down
+				var fy: float = v.pos.y - 600.0 * (1.0 - drop * drop) - 40.0
+				var fp := Vector2(v.pos.x, fy)
+				if drop < 1.0 or u < 0.55:
+					var fs: float = 70.0 * pw
+					draw_circle(fp, fs * 1.4, Color(1.0, 0.7, 0.2, 0.3 * fade))
+					draw_rect(Rect2(fp.x - fs * 0.6, fp.y - fs * 0.5, fs * 1.2, fs), Color(1.0, 0.82, 0.35, fade))
+					for kn in 4:
+						draw_circle(fp + Vector2((kn - 1.5) * fs * 0.3, fs * 0.5), fs * 0.18, Color(1.0, 0.9, 0.55, fade))
+					draw_rect(Rect2(fp.x - fs * 0.35, fp.y - fs * 1.4, fs * 0.7, fs * 0.9), Color(0.9, 0.6, 0.2, fade))
+				if drop >= 1.0:
+					var ik: float = clampf((u - 0.4) / 0.6, 0.0, 1.0)
+					draw_circle(v.pos, 40 + 160 * pw * ik, Color(1.0, 0.85, 0.4, 0.5 * (1.0 - ik)))
+					draw_arc(v.pos, 50 + 220 * pw * ik, 0, TAU, 40, Color(1.0, 0.95, 0.7, 1.0 - ik), 8.0)
+					for j in 10:
+						var an: float = j * TAU / 10.0 + v.seed
+						draw_line(v.pos + Vector2.from_angle(an) * 30.0, v.pos + Vector2.from_angle(an) * (60.0 + 200.0 * pw * ik), Color(1.0, 0.8, 0.3, 1.0 - ik), 5.0)
 var quakes: Array = []
 
 func update_quakes(delta: float) -> void:
@@ -1873,12 +1992,13 @@ func update_bolts(delta: float) -> void:
 	for b in bolts.duplicate():
 		var perp := Vector2(-b.dir.y, b.dir.x)
 		var speed := 850.0 if b.kind == "arrow" else (620.0 if b.kind == "fire" else (400.0 if b.kind == "bigfire" else 480.0))
+		var prevp: Vector2 = b.pos
 		b.pos += b.dir * speed * delta
 		if b.kind == "bigfire":
 			b.life -= delta
 			var hitb: bool = b.life <= 0.0
 			for e in enemies:
-				if not e.dead and e.position.distance_to(b.pos) < 48.0:
+				if not e.dead and e.position.distance_to(Geometry2D.get_closest_point_to_segment(e.position, prevp, b.pos)) < 48.0:
 					hitb = true
 					break
 			if hitb:
@@ -1891,7 +2011,7 @@ func update_bolts(delta: float) -> void:
 		if not done:
 			for e in enemies:
 				if e.dead: continue
-				if e.position.distance_to(b.pos) < (28.0 if b.kind == "fire" else 24.0):
+				if e.position.distance_to(Geometry2D.get_closest_point_to_segment(e.position, prevp, b.pos)) < (28.0 if b.kind == "fire" else 24.0):
 					var col := Color(1.0, 0.9, 0.6)
 					if b.kind == "note": col = Color(1.0, 0.95, 0.5)
 					if b.kind == "fire": col = Color(1.0, 0.5, 0.15)
@@ -1978,7 +2098,7 @@ func use_skill(i: int) -> void:
 		for r in fl: add_ring(player_pos, JOBS[job].col, 120.0 + 70.0 * r, 0.4 + 0.1 * r)
 		if fl > 0:
 			shake = maxf(shake, minf(4.0 + fl * 2.0, 16.0))
-			Fx.popup_text(self, player_pos + Vector2(0, -60), "%s %s" % [JOBS[job].skills[i][0], "I".repeat(tier + 1)], JOBS[job].col)
+			Fx.popup_text(self, player_pos + Vector2(0, -60), "%s %s" % [evo_name(i), "I".repeat(tier + 1)], JOBS[job].col)
 
 func adv_base() -> int:
 	return int((50 + level * 8 + (mag_bonus if job == "wizard" or job == "cleric" else atk_bonus) * 2) * Fx.dmg_mult)
@@ -2031,20 +2151,32 @@ func use_adv(e: int) -> void:
 		return
 	if cds[5 + e] > 0.0: return
 	cds[5 + e] = float(ADV[job][e][1]) * cd_mult
-	Fx.skill_boost = (1.0 + 0.2 * e) * (1.0 + 0.06 * wave) * Fx.int_mult * (1.0 + 0.25 * rank)
+	var atier := skill_tier(4 + e)
+	Fx.skill_boost = (1.0 + 0.2 * e + 0.25 * float((skill_lv[4 + e] - 1) % 10) + 1.5 * atier) * (1.0 + 0.06 * wave) * Fx.int_mult * (1.0 + 0.25 * rank)
 	Fx.skill_t = 2.5
 	var col: Color = JOBS[job].col
 	var b := adv_base()
 	var f := facing.normalized()
-	Fx.popup_text(self, player_pos + Vector2(0, -60), str(ADV[job][e][0]), col)
+	Fx.popup_text(self, player_pos + Vector2(0, -60), evo_name(4 + e), col)
+	for r in mini(atier * 2 + wave / 4, 5): add_ring(player_pos, col, 120.0 + 70.0 * r, 0.4 + 0.1 * r)
 	match str(ADV[job][e][0]):
-		"Palm Quake": adv_aoe(player_pos, 210.0, b, col, 0.6)
-		"Tiger Claw": adv_line(280.0, 60.0, int(b * 1.3), col)
+		"Palm Quake":
+			adv_aoe(player_pos, 210.0, b, col, 0.6)
+			vfx_add("palm", player_pos, f, 0.8)
+		"Tiger Claw":
+			adv_line(280.0, 60.0, int(b * 1.3), col)
+			vfx_add("claw", player_pos, f, 0.55)
 		"Iron Body":
 			shield_t = 5.0
 			player_hp = mini(player_max, player_hp + int(player_max * 0.3))
 			add_ring(player_pos, col, 120.0, 0.5)
-		"Heaven Fist": adv_strike(1, b * 3, col, true, 0.4)
+			vfx_add("ibody", player_pos, f, 5.0, true)
+		"Heaven Fist":
+			var hl: Array = living()
+			hl.sort_custom(func(a, c): return a.max_hp > c.max_hp)
+			if not hl.is_empty():
+				vfx_add("heaven", hl[0].position, f, 1.0)
+			adv_strike(1, b * 3, col, true, 0.4)
 		"Whirlwind":
 			adv_aoe(player_pos, 180.0, b, col, 0.0, 400.0)
 			adv_aoe(player_pos, 150.0, b, col.lightened(0.3), 0.0, 400.0)
@@ -2939,6 +3071,7 @@ func _draw() -> void:
 			_:
 				draw_circle(b.pos, 11, Color(0.4, 0.7, 1.0, 0.5))
 				draw_circle(b.pos, 6, Color(0.9, 0.97, 1.0))
+	draw_vfx()
 	for q in quakes:
 		var qr: float = quake_radius(q.t)
 		var qf: float = 1.0 - clampf((q.t - 1.5) / 0.5, 0.0, 1.0)
@@ -3183,7 +3316,7 @@ func _draw_hud() -> void:
 		hudc.draw_rect(Rect2(c - Vector2(32, 32), Vector2(64, 64)), Color(0.08, 0.08, 0.12, 0.9))
 		hudc.draw_circle(c + Vector2(0, -4), 18, col.darkened(0.2))
 		Fx.skill_glyph(hudc, str(sk[0]), c + Vector2(0, -4), col)
-		hudc.draw_string(font, c + Vector2(-30, 28), str(sk[0]), HORIZONTAL_ALIGNMENT_LEFT, 60, 11, Color(0.85, 0.85, 0.9))
+		hudc.draw_string(font, c + Vector2(-30, 28), evo_name(i), HORIZONTAL_ALIGNMENT_LEFT, 60, 11, Color(0.85, 0.85, 0.9))
 		if locked:
 			hudc.draw_rect(Rect2(c - Vector2(32, 32), Vector2(64, 64)), Color(0, 0, 0, 0.75))
 			hudc.draw_string(font, c + Vector2(-17, 6), "Lv %d" % SKILL_LEVELS[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.8, 0.8, 0.9))
@@ -3222,8 +3355,8 @@ func _draw_hud() -> void:
 			draw_shop_icon(hudc, str(inv[si]), true)
 			hudc.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 			hudc.draw_string(font, sp + Vector2(2, 9), str(si + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(1, 1, 1, 0.9))
-	for i in 4:
-		hudc.draw_string(font, Vector2(1280 - 306 + i * 76 - 30, 720 - 94), "Lv%d" % skill_lv[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1.0, 0.9, 0.5))
+	for i in 6:
+		hudc.draw_string(font, Vector2(1280 - 306 + (i % 4 if i < 4 else i - 4) * 76 - 30, 720 - 94 - (0 if i < 4 else 76)), "Lv%d" % skill_lv[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1.0, 0.9, 0.5))
 	if rank >= 1:
 		var tc := Vector2(1280 - 306 - 80, 720 - 56)
 		var tcd: float = cds[4]
@@ -3245,7 +3378,7 @@ func _draw_hud() -> void:
 		var tc := Vector2(1280 - 306 + ti * 76, 720 - 56)
 		if Rect2(tc - Vector2(32, 32), Vector2(64, 64)).has_point(mp):
 			var tk: Array = JOBS[job].skills[ti]
-			tip = ["%s   (Lv %d, tier %d)" % [tk[0], skill_lv[ti], skill_tier(ti) + 1], SKILL_DESC[job][ti], "Cooldown %.0fs   Unlocks at Lv %d" % [float(tk[1]) * cd_mult, SKILL_LEVELS[ti]]]
+			tip = ["%s   (Lv %d, tier %d)" % [evo_name(ti), skill_lv[ti], skill_tier(ti) + 1], SKILL_DESC[job][ti], "Cooldown %.0fs   Unlocks at Lv %d" % [float(tk[1]) * cd_mult, SKILL_LEVELS[ti]]]
 			if req_name(ti) != "": tip.append("Needs %s cast within 10s (combo x1.5)" % req_name(ti))
 	for si2 in inv.size():
 		if Rect2(20 + si2 * 34, 108, 30, 30).has_point(mp): tip = [str(inv[si2]).capitalize(), ITEM_DESC[inv[si2]]]
@@ -3261,13 +3394,13 @@ func _draw_hud() -> void:
 		for li in tip.size():
 			hudc.draw_string(font, Vector2(tx + 8, ty + 22 + li * 22), str(tip[li]), HORIZONTAL_ALIGNMENT_LEFT, int(tw) - 14, 14, Color(1.0, 0.9, 0.5) if li == 0 else Color(0.9, 0.9, 0.95))
 	# advanced skills row
-	for ae in 4:
+	for ae in 2:
 		var ac := Vector2(1280 - 306 + ae * 76, 720 - 132)
-		var an: String = ADV[job][ae][0]
+		var an: String = evo_name(4 + ae)
 		var ajc: Color = JOBS[job].col
 		var alocked: bool = level < ADV_LEVELS[ae]
 		hudc.draw_rect(Rect2(ac - Vector2(32, 32), Vector2(64, 64)), Color(0.08, 0.08, 0.12, 0.9))
-		Fx.skill_glyph(hudc, an, ac + Vector2(0, -4), ajc)
+		Fx.skill_glyph(hudc, str(ADV[job][ae][0]), ac + Vector2(0, -4), ajc)
 		hudc.draw_string(font, ac + Vector2(-30, 28), an, HORIZONTAL_ALIGNMENT_LEFT, 60, 11, Color(0.85, 0.85, 0.9))
 		hudc.draw_string(font, ac + Vector2(-30, -37), ADV_KEYS[ae], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
 		if alocked:
