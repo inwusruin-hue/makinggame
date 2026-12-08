@@ -382,6 +382,17 @@ func _ready() -> void:
 	pb.focus_mode = Control.FOCUS_NONE
 	pb.pressed.connect(toggle_pause)
 	cl.add_child(pb)
+	var svb2 := Button.new()
+	svb2.text = "Save"
+	svb2.position = Vector2(1066, 8)
+	svb2.custom_minimum_size = Vector2(80, 34)
+	svb2.size = Vector2(80, 34)
+	svb2.focus_mode = Control.FOCUS_NONE
+	svb2.pressed.connect(func():
+		if chosen and not over:
+			save_game()
+			Fx.popup_text(self, player_pos + Vector2(0, -80), "Game saved", Color(0.6, 1.0, 0.7)))
+	cl.add_child(svb2)
 	card_mode_btn = Button.new()
 	card_mode_btn.text = "Reward: Ask me"
 	card_mode_btn.position = Vector2(1090, 158)
@@ -397,14 +408,14 @@ func _ready() -> void:
 	cl.add_child(prio_box)
 	speed_label = Label.new()
 	speed_label.text = "SPEED"
-	speed_label.position = Vector2(752, 14)
+	speed_label.position = Vector2(662, 14)
 	speed_label.add_theme_font_size_override("font_size", 16)
 	speed_label.add_theme_color_override("font_color", Color(1.0, 0.9, 0.4))
 	cl.add_child(speed_label)
 	for si in 5:
 		var sb := Button.new()
 		sb.text = ["x1", "x1.5", "x2", "x5", "x10"][si]
-		sb.position = Vector2(822 + si * 66, 8)
+		sb.position = Vector2(732 + si * 66, 8)
 		sb.custom_minimum_size = Vector2(62, 34)
 		sb.size = Vector2(62, 34)
 		sb.focus_mode = Control.FOCUS_NONE
@@ -456,14 +467,14 @@ func _ready() -> void:
 	cl.add_child(pause_box)
 	auto_btn = Button.new()
 	auto_btn.text = "Auto: OFF (V)"
-	auto_btn.position = Vector2(500, 8)
+	auto_btn.position = Vector2(410, 8)
 	auto_btn.custom_minimum_size = Vector2(120, 34)
 	auto_btn.focus_mode = Control.FOCUS_NONE
 	auto_btn.pressed.connect(toggle_auto)
 	cl.add_child(auto_btn)
 	var sb := Button.new()
 	sb.text = "Shop (B)"
-	sb.position = Vector2(630, 8)
+	sb.position = Vector2(540, 8)
 	sb.custom_minimum_size = Vector2(110, 34)
 	sb.focus_mode = Control.FOCUS_NONE
 	sb.pressed.connect(toggle_shop)
