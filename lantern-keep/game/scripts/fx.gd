@@ -60,7 +60,7 @@ static func ai_draw(ci: CanvasItem, name: String, pos: Vector2, flip: bool, col:
 
 static func ai_hero(ci: CanvasItem, p: Vector2, fx: float, style: String, pose: String, flash: bool, a: float) -> void:
 	var tm := Time.get_ticks_msec() * 0.001
-	var feet := p + Vector2(0, 24)
+	var feet := p + Vector2(0, 30)
 	var flip := fx < 0.0
 	var sgn := -1.0 if flip else 1.0
 	var col := Color(1, 1, 1, a) if not flash else Color(3, 3, 3, a)
@@ -72,13 +72,13 @@ static func ai_hero(ci: CanvasItem, p: Vector2, fx: float, style: String, pose: 
 		elif gear_tier[k] == 1: rares += 1
 	var ac := elem_color(hero_elem)
 	if hero_rank >= 1 or epics > 0:
-		var ar := 30.0 + 9.0 * hero_rank + 3.0 * epics
+		var ar := 58.0 + 12.0 * hero_rank + 4.0 * epics
 		ci.draw_circle(p + Vector2(0, 8), ar, Color(ac.r, ac.g, ac.b, (0.07 + 0.03 * hero_rank + 0.015 * epics) * a))
 		ci.draw_arc(p + Vector2(0, 8), ar + 2.0 * pulse, 0.0, TAU, 40, Color(ac.r, ac.g, ac.b, (0.35 + 0.15 * hero_rank) * a), 2.0)
 		for k in 3 + 2 * hero_rank:
 			var an := tm * (1.2 + 0.2 * k) + k * TAU / float(3 + 2 * hero_rank)
 			ci.draw_circle(p + Vector2(cos(an) * (ar + 6.0), sin(an) * (ar * 0.5) + 8.0), 2.5 + hero_rank, Color(1.0, 0.95, 0.7, 0.8 * a))
-	shadow(ci, feet, 17.0 + 2.0 * hero_tier, a)
+	shadow(ci, feet, 32.0 + 3.0 * hero_tier, a)
 	var bob := 0.0
 	var tilt := 0.0
 	var sx := 1.0
@@ -86,7 +86,7 @@ static func ai_hero(ci: CanvasItem, p: Vector2, fx: float, style: String, pose: 
 	var off := Vector2.ZERO
 	if hero_moving:
 		var ph := tm * 13.0
-		bob = -absf(sin(ph)) * 4.0
+		bob = -absf(sin(ph)) * 6.0
 		tilt = sin(ph) * 0.07
 		sy = 1.0 + 0.03 * sin(ph * 2.0)
 		sx = 1.0 - 0.02 * sin(ph * 2.0)
@@ -96,11 +96,11 @@ static func ai_hero(ci: CanvasItem, p: Vector2, fx: float, style: String, pose: 
 		sx = 1.0 - 0.012 * br
 	if punch_prog < 1.0:
 		var k := sin(punch_prog * PI)
-		off = Vector2(sgn * 9.0 * k, 0)
+		off = Vector2(sgn * 14.0 * k, 0)
 		tilt += 0.18 * k
 		sx += 0.10 * k
 		sy -= 0.07 * k
-	var sc := (0.5 + 0.012 * hero_tier)
+	var sc := (1.0 + 0.025 * hero_tier)
 	var name := "ai_" + style
 	# glow behind the sprite for rare / epic gear
 	if rares + epics > 0:

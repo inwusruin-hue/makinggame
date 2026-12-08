@@ -2579,7 +2579,7 @@ func attack_stab() -> void:
 		for e2 in enemies.duplicate():
 			if e2.dead or e2 == tgt: continue
 			var d3: Vector2 = e2.position - player_pos
-			if d3.length() < 85.0 * reach_mult(): hit_enemy(e2, int(dmg * 0.6), d3.normalized(), 200.0, Color(0.8, 0.5, 1.0))
+			if d3.length() < 85.0 * reach_mult() + body_r(e2): hit_enemy(e2, int(dmg * 0.6), d3.normalized(), 200.0, Color(0.8, 0.5, 1.0))
 		add_ring(player_pos, Color(0.7, 0.4, 1.0), 85.0, 0.25)
 		Fx.popup_text(self, tgt.position, "BACKSTAB!", Color(0.8, 0.5, 1.0))
 		sfx("hit", 1.0, 1.4)
@@ -2639,8 +2639,11 @@ func update_bolts(delta: float) -> void:
 					break
 		if done: bolts.erase(b)
 
+func body_r(e) -> float:
+	return {"slime": 20.0, "bat": 18.0, "spider": 22.0, "archer": 18.0, "ogre": 34.0, "boss": 66.0}.get(e.kind, 18.0)
+
 func reach_mult() -> float:
-	return minf(1.6, 0.6 + 0.03 * (level - 1) + 0.10 * rank + 0.015 * gear.size() + 0.05 * weapon_lv)
+	return minf(1.7, 0.85 + 0.03 * (level - 1) + 0.10 * rank + 0.015 * gear.size() + 0.05 * weapon_lv)
 
 func attack_melee(mult: float, reach_add: float) -> void:
 	var c: Dictionary = COMBO[combo_i]
@@ -2656,7 +2659,7 @@ func attack_melee(mult: float, reach_add: float) -> void:
 	for e in enemies.duplicate():
 		if e.dead: continue
 		var d: Vector2 = e.position - player_pos
-		if d.length() <= (c.reach + reach_add) * reach_mult() and (d.length() < 30.0 or d.normalized().dot(facing) > 0.2 or (job == "knight" and rank >= 2)):
+		if d.length() <= (c.reach + reach_add) * reach_mult() + body_r(e) and (d.length() < 30.0 or d.normalized().dot(facing) > 0.2 or (job == "knight" and rank >= 2)):
 			hit_any = true
 			var dir := d.normalized()
 			var dmgv := int(round(c.dmg * mult)) + atk_bonus
@@ -3883,7 +3886,7 @@ func weapon_glow() -> void:
 	draw_circle(player_pos + Vector2(0, 17), 24.0 + 10.0 * fx_power(), aura)
 	draw_arc(player_pos + Vector2(0, 17), 26.0 + 10.0 * fx_power(), 0, TAU, 24, Color(aura.r, aura.g, aura.b, 0.35), 2.0)
 	var sgn := 1.0 if face_x >= 0.0 else -1.0
-	var base := player_pos + Vector2(sgn * 14.0, 4.0)
+	var base := player_pos + Vector2(sgn * 28.0, 8.0)
 	var gp := base + Vector2(sgn * 4, -28)
 	match job:
 		"knight":
@@ -3927,7 +3930,7 @@ func draw_weapon(a: float) -> void:
 	var ec := Fx.elem_color(Fx.hero_elem)
 	var blade := Color(0.9, 0.95, 1.0).lerp(ec, 0.2 + 0.15 * weapon_lv)
 	var sgn := 1.0 if face_x >= 0.0 else -1.0
-	var base := player_pos + Vector2(sgn * 14.0, 4.0)
+	var base := player_pos + Vector2(sgn * 28.0, 8.0)
 	match job:
 		"knight":
 			if swing > 0.0:
