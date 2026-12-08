@@ -36,6 +36,7 @@ var xp := 0
 var pending_cards := 0
 const SKILL_LEVELS := [1, 3, 5, 8]
 var speed_label: Label
+var speed_btns: Array = []
 var chosen := false
 var paused := false
 var choosing := false
@@ -380,21 +381,23 @@ func _ready() -> void:
 	pb.pressed.connect(toggle_pause)
 	cl.add_child(pb)
 	speed_label = Label.new()
-	speed_label.text = "Speed x1.0"
-	speed_label.position = Vector2(890, 12)
-	speed_label.add_theme_font_size_override("font_size", 16)
+	speed_label.text = "SPEED"
+	speed_label.position = Vector2(880, 17)
+	speed_label.add_theme_font_size_override("font_size", 18)
+	speed_label.add_theme_color_override("font_color", Color(1.0, 0.9, 0.4))
 	cl.add_child(speed_label)
-	var sl := HSlider.new()
-	sl.min_value = 1.0
-	sl.max_value = 2.0
-	sl.step = 0.5
-	sl.value = 1.0
-	sl.position = Vector2(985, 16)
-	sl.custom_minimum_size = Vector2(150, 20)
-	sl.size = Vector2(150, 20)
-	sl.focus_mode = Control.FOCUS_NONE
-	sl.value_changed.connect(set_speed)
-	cl.add_child(sl)
+	for si in 3:
+		var sb := Button.new()
+		sb.text = ["x1", "x1.5", "x2"][si]
+		sb.position = Vector2(955 + si * 76, 10)
+		sb.custom_minimum_size = Vector2(70, 34)
+		sb.size = Vector2(70, 34)
+		sb.focus_mode = Control.FOCUS_NONE
+		sb.add_theme_font_size_override("font_size", 18)
+		sb.pressed.connect(set_speed.bind([1.0, 1.5, 2.0][si]))
+		cl.add_child(sb)
+		speed_btns.append(sb)
+	set_speed(Fx.base_speed if Fx.base_speed >= 1.0 else 1.0)
 	pause_box = Control.new()
 	pause_box.set_anchors_preset(Control.PRESET_FULL_RECT)
 	var pbg := ColorRect.new()
@@ -865,7 +868,10 @@ func load_game(path: String) -> void:
 func set_speed(v: float) -> void:
 	Fx.base_speed = v
 	Engine.time_scale = v
-	if speed_label != null: speed_label.text = "Speed x%.1f" % v
+	for si in speed_btns.size():
+		var on: bool = is_equal_approx(v, [1.0, 1.5, 2.0][si])
+		var bt: Button = speed_btns[si]
+		bt.modulate = Color(1.0, 0.85, 0.2) if on else Color(0.75, 0.75, 0.8)
 
 func toggle_pause() -> void:
 	if not chosen or over or choosing: return
@@ -1032,7 +1038,7 @@ func _process(delta: float) -> void:
 	kill_t -= delta
 	if kill_t <= 0.0: kill_streak = 0
 	cam.position = player_pos
-	hud.text = "%s   Wave %d  [%s %d]   WASD move  Space attack  Q/E/R/F skills  P pause" % [JOBS[job].name, wave, phase, int(maxf(timer, 0))]
+	hud.text = "%s   Wave %d  [%s %d]" % [JOBS[job].name, wave, phase, int(maxf(timer, 0))]
 	queue_redraw()
 	hudc.queue_redraw()
 
