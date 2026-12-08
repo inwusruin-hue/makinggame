@@ -392,19 +392,19 @@ func _ready() -> void:
 	cl.add_child(card_mode_btn)
 	speed_label = Label.new()
 	speed_label.text = "SPEED"
-	speed_label.position = Vector2(892, 14)
+	speed_label.position = Vector2(752, 14)
 	speed_label.add_theme_font_size_override("font_size", 16)
 	speed_label.add_theme_color_override("font_color", Color(1.0, 0.9, 0.4))
 	cl.add_child(speed_label)
-	for si in 3:
+	for si in 5:
 		var sb := Button.new()
-		sb.text = ["x1", "x1.5", "x2"][si]
-		sb.position = Vector2(962 + si * 62, 8)
-		sb.custom_minimum_size = Vector2(58, 34)
-		sb.size = Vector2(58, 34)
+		sb.text = ["x1", "x1.5", "x2", "x5", "x10"][si]
+		sb.position = Vector2(822 + si * 66, 8)
+		sb.custom_minimum_size = Vector2(62, 34)
+		sb.size = Vector2(62, 34)
 		sb.focus_mode = Control.FOCUS_NONE
 		sb.add_theme_font_size_override("font_size", 16)
-		sb.pressed.connect(set_speed.bind([1.0, 1.5, 2.0][si]))
+		sb.pressed.connect(set_speed.bind([1.0, 1.5, 2.0, 5.0, 10.0][si]))
 		cl.add_child(sb)
 		speed_btns.append(sb)
 	set_speed(Fx.base_speed if Fx.base_speed >= 1.0 else 1.0)
@@ -451,14 +451,14 @@ func _ready() -> void:
 	cl.add_child(pause_box)
 	auto_btn = Button.new()
 	auto_btn.text = "Auto: OFF (V)"
-	auto_btn.position = Vector2(640, 8)
+	auto_btn.position = Vector2(500, 8)
 	auto_btn.custom_minimum_size = Vector2(120, 34)
 	auto_btn.focus_mode = Control.FOCUS_NONE
 	auto_btn.pressed.connect(toggle_auto)
 	cl.add_child(auto_btn)
 	var sb := Button.new()
 	sb.text = "Shop (B)"
-	sb.position = Vector2(770, 8)
+	sb.position = Vector2(630, 8)
 	sb.custom_minimum_size = Vector2(110, 34)
 	sb.focus_mode = Control.FOCUS_NONE
 	sb.pressed.connect(toggle_shop)
@@ -983,7 +983,7 @@ func set_speed(v: float) -> void:
 	Fx.base_speed = v
 	Engine.time_scale = v
 	for si in speed_btns.size():
-		var on: bool = is_equal_approx(v, [1.0, 1.5, 2.0][si])
+		var on: bool = is_equal_approx(v, [1.0, 1.5, 2.0, 5.0, 10.0][si])
 		var bt: Button = speed_btns[si]
 		bt.modulate = Color(1.0, 0.85, 0.2) if on else Color(0.75, 0.75, 0.8)
 
