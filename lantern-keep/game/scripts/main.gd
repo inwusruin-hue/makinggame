@@ -1368,6 +1368,7 @@ func _process(delta: float) -> void:
 			if rank >= 1: use_sub()
 	update_meteors(delta)
 	update_eshots(delta)
+	update_barrier(delta)
 	update_cleric(delta)
 	update_items(delta)
 	# phases
@@ -1547,6 +1548,7 @@ func castle_max(w: int) -> int:
 func start_night() -> void:
 	phase = "night"
 	wave += 1
+	refill_barrier()
 	if theme_idx() != cur_theme:
 		cur_theme = theme_idx()
 		Fx.popup_text(self, player_pos + Vector2(0, -110), "ZONE: %s" % THEMES[cur_theme].name, Color(1.0, 0.9, 0.5))
@@ -1571,6 +1573,7 @@ func pick_kind() -> String:
 
 func retry_wave() -> void:
 	Fx.halt = false
+	refill_barrier()
 	for e in enemies: if is_instance_valid(e): e.queue_free()
 	enemies.clear()
 	notes.clear()
@@ -1650,6 +1653,31 @@ func on_player_hit(d: int) -> void:
 	if player_hp <= 0: end_game(false)
 
 var eshots: Array = []
+var barrier_hp := 0
+var barrier_max := 1
+var barrier_flash := 0.0
+var barrier_idle := 0.0
+const BARRIER_R := 290.0
+
+func barrier_cap() -> int:
+	# hut: very weak shield, grows with the keep ("full defense" at the citadel)
+	return maxi(1, int(lantern_max * [0.12, 0.25, 0.45, 0.75, 1.2, 2.0][keep_stage]))
+
+func update_barrier(delta: float) -> void:
+	barrier_max = barrier_cap()
+	barrier_hp = mini(barrier_hp, barrier_max)
+	barrier_flash = maxf(0.0, barrier_flash - delta)
+	barrier_idle += delta
+	if phase == "day": barrier_hp = mini(barrier_max, barrier_hp + int(ceil(barrier_max * 0.15 * delta)))
+	elif barrier_hp > 0 and barrier_idle > 4.0:
+		barrier_hp = mini(barrier_max, barrier_hp + int(ceil(barrier_max * (0.01 + 0.006 * keep_stage) * delta)))
+	Fx.barrier_r = BARRIER_R if barrier_hp > 0 else 0.0
+	Fx.lantern_pos = lantern_pos
+
+func refill_barrier() -> void:
+	barrier_max = barrier_cap()
+	barrier_hp = barrier_max
+	Fx.barrier_r = BARRIER_R
 
 func on_enemy_shot(origin: Vector2, dest: Vector2, dmg: int) -> void:
 	if eshots.size() > 60: return
@@ -1660,7 +1688,11 @@ func update_eshots(delta: float) -> void:
 		sh.pos += sh.dir * 380.0 * delta
 		sh.life -= delta
 		var done: bool = sh.life <= 0.0
-		if not done and Fx.player_visible and sh.pos.distance_to(player_pos) < 24.0:
+		if not done and barrier_hp > 0 and sh.pos.distance_to(lantern_pos) < BARRIER_R:
+			on_lantern_hit(sh.dmg)
+			add_ring(sh.pos, Color(0.6, 0.85, 1.0), 50.0, 0.2)
+			done = true
+		elif not done and Fx.player_visible and sh.pos.distance_to(player_pos) < 24.0:
 			on_player_hit(sh.dmg)
 			done = true
 		elif not done and sh.pos.distance_to(lantern_pos) < 60.0:
@@ -1670,7 +1702,20 @@ func update_eshots(delta: float) -> void:
 		if done: eshots.erase(sh)
 
 func on_lantern_hit(d: int) -> void:
-	lantern_hp -= int(d * (0.5 if shield_t > 0.0 else 1.0))
+	var dd := int(d * (0.5 if shield_t > 0.0 else 1.0))
+	if barrier_hp > 0:
+		barrier_hp -= dd
+		barrier_flash = 0.25
+		barrier_idle = 0.0
+		if barrier_hp <= 0:
+			barrier_hp = 0
+			Fx.barrier_r = 0.0
+			Fx.popup_text(self, lantern_pos + Vector2(0, -170), "BARRIER BROKEN!", Color(0.6, 0.85, 1.0))
+			shake = maxf(shake, 14.0)
+			add_ring(lantern_pos, Color(0.6, 0.85, 1.0), 320.0, 0.6)
+			sfx("crack", 2.0, 0.8)
+		return
+	lantern_hp -= dd
 	shake = maxf(shake, 5.0)
 
 func spawn_boss() -> void:
@@ -2610,6 +2655,32 @@ func _draw() -> void:
 	# rune circle on the plaza
 	var glow := 0.35 + 0.15 * sin(Time.get_ticks_msec() * 0.003)
 	draw_arc(lantern_pos, 300, 0, TAU, 72, Color(0.5, 0.7, 1.0, glow * (1.6 if night else 0.8)), 4)
+	# barrier dome: light-blue translucent, stronger/brighter with the keep stage
+	var bst := keep_stage
+	var bratio := clampf(float(barrier_hp) / float(maxi(barrier_max, 1)), 0.0, 1.0)
+	var tnow := Time.get_ticks_msec() * 0.001
+	if barrier_hp > 0:
+		var fa: float = [0.04, 0.06, 0.08, 0.10, 0.13, 0.17][bst] * (0.5 + 0.5 * bratio) + barrier_flash * 0.5
+		draw_circle(lantern_pos, BARRIER_R, Color(0.6, 0.85, 1.0, fa))
+		draw_circle(lantern_pos, BARRIER_R * 0.7, Color(0.7, 0.9, 1.0, fa * 0.6))
+		var rw: float = [2.0, 2.5, 3.5, 4.5, 6.0, 8.0][bst]
+		draw_arc(lantern_pos, BARRIER_R, 0, TAU, 96, Color(0.7, 0.92, 1.0, 0.45 + 0.35 * bratio + barrier_flash), rw)
+		draw_arc(lantern_pos, BARRIER_R - rw * 1.5, 0, TAU, 96, Color(1, 1, 1, 0.15 + barrier_flash), 1.5)
+		if bst >= 2:
+			for hi in 12:
+				var ha := hi * TAU / 12.0 + tnow * 0.05
+				draw_line(lantern_pos + Vector2.from_angle(ha) * BARRIER_R * 0.55, lantern_pos + Vector2.from_angle(ha) * BARRIER_R, Color(0.8, 0.95, 1.0, 0.12), 1.5)
+		if bst >= 3:
+			draw_arc(lantern_pos, BARRIER_R * 0.8, 0, TAU, 72, Color(0.8, 0.95, 1.0, 0.14), 2)
+		if bst >= 4:
+			var sw := fmod(tnow * 0.6, 1.0)
+			draw_arc(lantern_pos, BARRIER_R * (0.3 + 0.7 * sw), 0, TAU, 72, Color(1, 1, 1, 0.25 * (1.0 - sw)), 3)
+		if bratio < 0.35:
+			for ci in 5:
+				var ca := ci * 1.3 + 0.4
+				draw_line(lantern_pos + Vector2.from_angle(ca) * BARRIER_R, lantern_pos + Vector2.from_angle(ca + 0.12) * (BARRIER_R - 40.0), Color(1, 1, 1, 0.5), 2)
+	else:
+		draw_arc(lantern_pos, BARRIER_R, 0, TAU, 48, Color(0.6, 0.7, 0.8, 0.12), 2)
 	draw_arc(lantern_pos, 250, 0, TAU, 72, Color(0.5, 0.7, 1.0, glow * 0.6), 2)
 	for ri in 8:
 		var ra := ri * TAU / 8.0 + 0.2
@@ -2984,6 +3055,9 @@ func _draw_hud() -> void:
 	hudc.draw_rect(Rect2(440, 48, 400 * ratio, 20), Color(1.0 - ratio, 0.8 * ratio + 0.15, 0.2))
 	hudc.draw_string(font, Vector2(560, 64), "CASTLE HP %d/%d" % [maxi(lantern_hp, 0), lantern_max], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
 	hudc.draw_string(font, Vector2(480, 114), "Cleric heal in %ds   Music -%d%%" % [ceili(heal_cd), int(music_pen * 100)], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.6, 1.0, 0.7))
+	hudc.draw_rect(Rect2(438, 72, 404, 8), Color.BLACK)
+	hudc.draw_rect(Rect2(439, 73, 402.0 * clampf(float(barrier_hp) / float(maxi(barrier_max, 1)), 0.0, 1.0), 6), Color(0.65, 0.88, 1.0))
+	hudc.draw_string(font, Vector2(850, 80), "BARRIER %d/%d" % [barrier_hp, barrier_max], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.7, 0.9, 1.0))
 	hudc.draw_string(font, Vector2(520, 92), "ATK +%d    MAG +%d" % [atk_bonus, mag_bonus], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 0.9, 0.6))
 	if boss_ref != null and is_instance_valid(boss_ref) and not boss_ref.dead:
 		var br := clampf(float(boss_ref.hp) / boss_ref.max_hp, 0.0, 1.0)

@@ -59,7 +59,7 @@ func _process(delta: float) -> void:
 	if knock.length() > 5.0:
 		position += knock * delta
 		knock = knock.move_toward(Vector2.ZERO, 900.0 * delta)
-	elif to.length() > reach:
+	elif to.length() > goal_reach(chasing):
 		position += to.normalized() * speed * delta
 	else:
 		atk_cd -= delta
@@ -70,12 +70,21 @@ func _process(delta: float) -> void:
 				shot.emit(position + Vector2(0, -10), (Fx.player_pos if chasing else target), atk_dmg)
 			elif chasing: hit_player.emit(atk_dmg)
 			else: hit_lantern.emit(atk_dmg)
+	if Fx.barrier_r > 0.0:
+		var bd: Vector2 = position - Fx.lantern_pos
+		var bl := bd.length()
+		if bl < Fx.barrier_r: position = Fx.lantern_pos + (bd / bl if bl > 0.5 else Vector2.RIGHT) * Fx.barrier_r
 	if Fx.player_solid:
 		var pd: Vector2 = position - Fx.player_pos
 		var pl := pd.length()
 		var minr := 38.0 if kind != "boss" else 70.0
 		if pl < minr: position = Fx.player_pos + (pd / pl if pl > 0.5 else Vector2.RIGHT) * minr
 	queue_redraw()
+
+func goal_reach(chase: bool) -> float:
+	if chase or kind == "archer" or Fx.barrier_r <= 0.0: return reach
+	# melee monsters stop at the barrier edge and hit it
+	return Fx.barrier_r + 10.0
 
 func cur_ac() -> int:
 	return ac - (CURSE_AC if curse_t > 0.0 else 0)

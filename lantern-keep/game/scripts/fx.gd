@@ -1,6 +1,8 @@
 class_name Fx
 extends RefCounted
 static var base_speed := 1.0
+static var barrier_r := 0.0
+static var lantern_pos := Vector2(1280, 720)
 static var dmg_mult := 1.0
 static var skill_boost := 1.0
 static var skill_t := 0.0
