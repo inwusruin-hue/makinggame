@@ -12,7 +12,7 @@ func _init() -> void:
 	e.position = m.player_pos + Vector2(40, 0)
 	m.facing = Vector2.RIGHT
 	m.attack()
-	if e.hp != 20: fails += 1; print("FAIL hit dmg ", e.hp)
+	if e.hp != 30 - (10 - e.ac): fails += 1; print("FAIL hit dmg ", e.hp)
 	if e.knock.x <= 0: fails += 1; print("FAIL knockback")
 	if m.combo_i != 1: fails += 1; print("FAIL combo")
 	if m.shake <= 0: fails += 1; print("FAIL shake")
@@ -31,7 +31,7 @@ func _init() -> void:
 	if ce.curse_t <= 0 or m.r_cd <= 0: fails += 1; print("FAIL curse")
 	var before: int = ce.hp
 	ce.take_hit(10, Vector2.RIGHT, 0.0)
-	if before - ce.hp != 15: fails += 1; print("FAIL curse dmg ", before - ce.hp)
+	if before - ce.hp != 10 - (ce.ac - 10): fails += 1; print("FAIL curse dmg ", before - ce.hp)
 	Engine.time_scale = 1.0
 	print("tests done, failures: ", fails)
 	quit(fails)

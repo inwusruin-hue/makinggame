@@ -134,6 +134,7 @@ func spawn_enemy() -> void:
 	e.target = lantern_pos
 	e.max_hp = 30 + (wave - 1) * 6
 	e.hp = e.max_hp
+	e.ac = 3 + wave
 	e.speed = 70.0 + minf(wave * 3.0, 60.0)
 	e.died.connect(func(x): enemies.erase(x))
 	e.hit_lantern.connect(func(d): lantern_hp -= d; shake = maxf(shake, 5.0))
@@ -196,7 +197,9 @@ func skill_curse() -> void:
 	sfx("curse", 2.0)
 	shake = maxf(shake, 8.0)
 	for e in enemies:
-		if not e.dead: e.curse_t = 8.0
+		if not e.dead:
+			e.curse_t = 8.0
+			Fx.damage_number(self, e.position + Vector2(0, -20), -Enemy.CURSE_AC, false)
 
 func skill_meteor() -> void:
 	if e_cd > 0.0 or not meteors.is_empty(): return
