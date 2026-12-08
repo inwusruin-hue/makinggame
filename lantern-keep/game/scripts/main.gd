@@ -836,11 +836,25 @@ func on_enemy_died(e) -> void:
 		Fx.popup_text(self, e.position, "BOSS DOWN!", Color(1.0, 0.85, 0.3))
 		var kinds2 := ["heal", "atk", "mag"]
 		for bi in 3:
-			items.append({"pos": (e.position + Vector2(randf_range(-60, 60), randf_range(-40, 40))).clamp(Vector2(80, 90), WORLD - Vector2(80, 80)), "kind": kinds2[bi], "t": 0.0})
+			apply_drop(kinds2[bi], e.position + Vector2(randf_range(-60, 60), randf_range(-40, 40)))
 		return
-	if randf() < drop_rate and items.size() < 40:
+	if randf() < drop_rate:
 		var kinds := ["heal", "atk", "mag"]
-		items.append({"pos": e.position.clamp(Vector2(80, 90), WORLD - Vector2(80, 80)), "kind": kinds[randi() % 3], "t": 0.0})
+		apply_drop(kinds[randi() % 3], e.position)
+
+func apply_drop(kind: String, pos: Vector2) -> void:
+	sfx("note", -6.0, 1.5)
+	match kind:
+		"heal":
+			var heal := maxi(5, int(lantern_max * 0.03))
+			lantern_hp = mini(lantern_max, lantern_hp + heal)
+			Fx.popup_text(self, pos, "Castle HP +%d" % heal, Color(0.4, 1.0, 0.5))
+		"atk":
+			atk_bonus += 1
+			Fx.popup_text(self, pos, "ATK +1", Color(1.0, 0.7, 0.3))
+		"mag":
+			mag_bonus += 1
+			Fx.popup_text(self, pos, "MAG +1", Color(0.5, 0.8, 1.0))
 
 func update_items(delta: float) -> void:
 	for it in items.duplicate():
