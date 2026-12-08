@@ -390,6 +390,11 @@ func _ready() -> void:
 	card_mode_btn.focus_mode = Control.FOCUS_NONE
 	card_mode_btn.pressed.connect(cycle_card_mode)
 	cl.add_child(card_mode_btn)
+	prio_box = VBoxContainer.new()
+	prio_box.position = Vector2(1090, 192)
+	prio_box.add_theme_constant_override("separation", 2)
+	prio_box.visible = false
+	cl.add_child(prio_box)
 	speed_label = Label.new()
 	speed_label.text = "SPEED"
 	speed_label.position = Vector2(752, 14)
@@ -922,6 +927,8 @@ func save_game(silent := false, snapshot_name := "") -> void:
 	c.set_value("s", "atk", atk_bonus)
 	c.set_value("s", "mag", mag_bonus)
 	c.set_value("s", "gear", gear)
+	c.set_value("s", "prio", prio)
+	c.set_value("s", "card_mode", card_mode)
 	c.set_value("s", "castle_mult", castle_mult)
 	c.set_value("s", "speed_mult", speed_mult)
 	c.set_value("s", "cd_mult", cd_mult)
@@ -980,6 +987,11 @@ func load_game(path: String) -> void:
 	atk_bonus = int(c.get_value("s", "atk", 0))
 	mag_bonus = int(c.get_value("s", "mag", 0))
 	gear = Dictionary(c.get_value("s", "gear", {}))
+	prio = Array(c.get_value("s", "prio", prio))
+	card_mode = int(c.get_value("s", "card_mode", 0))
+	if card_mode_btn != null:
+		card_mode = (card_mode + 4) % 5
+		cycle_card_mode()
 	castle_mult = float(c.get_value("s", "castle_mult", 1.0))
 	speed_mult = float(c.get_value("s", "speed_mult", 1.0))
 	cd_mult = float(c.get_value("s", "cd_mult", 1.0))
@@ -2066,9 +2078,43 @@ func wizard_r() -> void:
 var card_mode := 0
 var card_mode_btn: Button
 
+var prio: Array = ["atk", "mag", "str", "dex", "con", "int", "cd", "castle", "speed", "drop", "restore"]
+var prio_box: VBoxContainer
+
 func cycle_card_mode() -> void:
-	card_mode = (card_mode + 1) % 4
-	if card_mode_btn != null: card_mode_btn.text = "Reward: " + ["Ask me", "Auto #1", "Auto #2", "Auto random"][card_mode]
+	card_mode = (card_mode + 1) % 5
+	if card_mode_btn != null: card_mode_btn.text = "Reward: " + ["Ask me", "Auto #1", "Auto #2", "Auto random", "Priority"][card_mode]
+	build_prio()
+
+func card_name(id: String) -> String:
+	for c in CARDS:
+		if c.id == id: return str(c.name)
+	return id
+
+func prio_up(i: int) -> void:
+	if i <= 0: return
+	var t = prio[i]
+	prio[i] = prio[i - 1]
+	prio[i - 1] = t
+	build_prio()
+
+func build_prio() -> void:
+	if prio_box == null: return
+	for ch in prio_box.get_children(): ch.queue_free()
+	prio_box.visible = card_mode == 4
+	if card_mode != 4: return
+	var hl := Label.new()
+	hl.text = "Priority (click = move up)"
+	hl.add_theme_font_size_override("font_size", 12)
+	prio_box.add_child(hl)
+	for i in prio.size():
+		var b := Button.new()
+		b.text = "%d. %s" % [i + 1, card_name(prio[i])]
+		b.custom_minimum_size = Vector2(180, 20)
+		b.focus_mode = Control.FOCUS_NONE
+		b.add_theme_font_size_override("font_size", 12)
+		b.pressed.connect(prio_up.bind(i))
+		prio_box.add_child(b)
 
 func show_cards() -> void:
 	choosing = true
@@ -2086,6 +2132,14 @@ func show_cards() -> void:
 		cur_cards.append({"id": c.id, "val": val, "name": c.name, "text": (c.desc % val) if c.hi > 0 else c.desc})
 	if card_mode > 0 and cur_cards.size() > 0:
 		var ai: int = randi() % cur_cards.size() if card_mode == 3 else mini(card_mode - 1, cur_cards.size() - 1)
+		if card_mode == 4:
+			var bp := 999
+			for ci in cur_cards.size():
+				var pi: int = prio.find(cur_cards[ci].id)
+				if pi < 0: pi = 500
+				if pi < bp:
+					bp = pi
+					ai = ci
 		var pk: Dictionary = cur_cards[ai]
 		Fx.popup_text(self, player_pos + Vector2(0, -70), "%s: %s" % [pk.name, pk.text], Color(0.7, 0.9, 1.0))
 		apply_card(pk.id, pk.val)
