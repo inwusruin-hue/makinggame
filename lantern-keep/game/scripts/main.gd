@@ -242,6 +242,33 @@ var shop_list: VBoxContainer
 var shop_tab := 0
 var shop_grid: GridContainer
 var bgm: AudioStreamPlayer
+var heart: AudioStreamPlayer
+
+func make_heartbeat() -> AudioStreamWAV:
+	# looping 'lub-dub' heartbeat, ~72 bpm
+	var rate := 22050
+	var n := int(rate * 0.83)
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	for i in n:
+		var t := float(i) / rate
+		var v := 0.0
+		for hb in [[0.0, 1.0, 62.0], [0.24, 0.7, 54.0]]:
+			var tt: float = t - hb[0]
+			if tt >= 0.0:
+				var f: float = hb[2] * (1.0 + 1.2 * exp(-tt * 28.0))
+				v += hb[1] * sin(TAU * f * tt) * exp(-tt * 16.0)
+		var q := int(clampf(v * 0.95, -1.0, 1.0) * 32000.0)
+		data.encode_s16(i * 2, q)
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = rate
+	w.stereo = false
+	w.data = data
+	w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	w.loop_begin = 0
+	w.loop_end = n
+	return w
 var bgm_streams := {}
 var bgm_boss := false
 var cd_mult := 1.0
@@ -1047,9 +1074,14 @@ func start_job(j: String) -> void:
 			bgm_streams["normal" if k == "field" else "boss"] = st
 	bgm = AudioStreamPlayer.new()
 	bgm.stream = bgm_streams["normal"]
-	bgm.volume_db = -16.0
+	bgm.volume_db = -13.0
 	add_child(bgm)
 	bgm.play()
+	heart = AudioStreamPlayer.new()
+	heart.stream = make_heartbeat()
+	heart.volume_db = -7.0
+	add_child(heart)
+	heart.play()
 	select_box.visible = false
 	phase = "day"
 	timer = DAY_TIME
@@ -1119,6 +1151,7 @@ func _process(delta: float) -> void:
 		bgm_boss = boss_ref != null
 		bgm.stream = bgm_streams["boss" if bgm_boss else "normal"]
 		bgm.play()
+		if heart != null: heart.pitch_scale = 1.35 if bgm_boss else 1.0
 	if pending_cards > 0 and not choosing:
 		pending_cards -= 1
 		show_cards()
