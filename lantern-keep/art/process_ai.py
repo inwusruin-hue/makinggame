@@ -47,6 +47,12 @@ def sc_(pts): return [(x * K, y * K) for x, y in pts]
 # name -> (polygon of the held weapon in source px, pivot where the hand grips it); the part is saved as ai_<name>_part.png
 SPLITS = {
     'knight': ([(640, 800), (1400, 925), (1530, 995), (1400, 1040), (640, 935)], (650, 870)),
+    'knight_front': ([(470, 860), (615, 895), (560, 975), (400, 1160), (270, 1395), (110, 1535), (60, 1520), (190, 1260), (330, 1040)], (610, 790)),
+    'knight_back': ([(895, 885), (1440, 1290), (1535, 1395), (1410, 1400), (880, 1025)], (780, 870)),
+    'wizard_front': (sc_([(820, 60), (1125, 60), (1125, 925), (830, 925)]), (940 * K, 950 * K)),
+    'wizard_back': (sc_([(20, 120), (300, 120), (300, 915), (20, 915)]), (215 * K, 935 * K)),
+    'cleric_front': ([sc_([(0, 40), (360, 40), (360, 470), (290, 640), (240, 640), (200, 500), (0, 480)]), sc_([(280, 730), (350, 730), (455, 1235), (450, 1280), (400, 1260), (380, 1100)])], (265 * K, 690 * K)),
+    'cleric_back': ([sc_([(790, 60), (1110, 60), (1110, 420), (960, 640), (905, 640), (880, 430), (790, 420)]), sc_([(890, 1190), (975, 1190), (985, 1340), (900, 1340)])], (925 * K, 660 * K)),
     'wizard': (sc_([(820, 100), (1120, 100), (1120, 930), (830, 930)]), (915 * K, 960 * K)),
     'cleric': ([sc_([(0, 60), (385, 60), (385, 420), (340, 640), (340, 672), (270, 672), (270, 620), (0, 620)]), sc_([(270, 735), (360, 735), (540, 1250), (540, 1360), (390, 1360), (350, 1000)])], (315 * K, 672 * K)),
 }
@@ -75,12 +81,12 @@ def main():
             poly, pv = SPLITS[name]
             m = Image.new('L', im.size, 0)
             for pg in (poly if isinstance(poly[0], list) else [poly]): ImageDraw.Draw(m).polygon(pg, fill=255)
-            al = np.array(im.getchannel('A')); mk = np.array(m) > 0
+            al = np.array(im.getchannel('A')); mk = np.array(m.filter(ImageFilter.MaxFilter(9))) > 0
             body = im.copy(); body.putalpha(Image.fromarray(np.where(mk, 0, al).astype(np.uint8)))
             part = im.copy(); part.putalpha(Image.fromarray(np.where(mk, al, 0).astype(np.uint8)))
             c, sc, ox = finish(body, bb, mir, th, cxf); c.save(os.path.join(OUT, 'ai_%s.png' % name))
             cb, _, _ = finish(part, bb, mir, th, cxf); cb.save(os.path.join(OUT, 'ai_%s_part.png' % name))
-            print(name, 'PIVOT', round((pv[0] - bb[0]) * sc + ox, 1), round((pv[1] - bb[1]) * sc, 1), 'size', c.size)
+            print(name, 'PIVOT', round(((bb[2] - pv[0]) if mir else (pv[0] - bb[0])) * sc + ox, 1), round((pv[1] - bb[1]) * sc, 1), 'size', c.size)
             continue
         c, _, _ = finish(im, bb, mir, th, cxf)
         c.save(os.path.join(OUT, 'ai_%s.png' % name))

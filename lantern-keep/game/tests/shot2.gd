@@ -13,6 +13,7 @@ func _process(_d: float) -> bool:
 		m.start_job(job)
 		m.facing = Vector2.RIGHT
 		m.face_x = 1.0
+	if frame >= 2 and m != null: m.facing = Vector2(0.05, float(OS.get_environment("FVY"))).normalized()
 	if frame >= 6 and frame % 14 == 6 and frame < 100:
 		m.atk_cd = 0.0
 		m.attack()
@@ -20,6 +21,6 @@ func _process(_d: float) -> bool:
 		var img = root.get_texture().get_image()
 		var c = m.player_pos
 		var cam = m.cam.get_screen_center_position() if m.cam else c
-		img.save_png("/tmp/s_%s_%03d.png" % [job, frame])
+		img.save_png("/tmp/s_%s%s_%03d.png" % [job, OS.get_environment("FVY"), frame])
 	if frame > 100: quit()
 	return false

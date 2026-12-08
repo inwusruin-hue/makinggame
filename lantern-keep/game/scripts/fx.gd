@@ -104,19 +104,29 @@ static func ai_hero(ci: CanvasItem, p: Vector2, fx: float, style: String, pose: 
 		for d in [Vector2(2, 0), Vector2(-2, 0), Vector2(0, 2), Vector2(0, -2)]:
 			ai_draw(ci, name, feet, flip, gcol, sc * 1.03, bob, tilt, sx, sy, off + d)
 	ai_draw(ci, name, feet, flip, col, sc, bob, tilt, sx, sy, off)
-	if name == "ai_" + style: ai_parts(ci, style, feet, flip, col, sc, bob, tilt, sx, sy, a)
+	ai_parts(ci, style, name.substr(("ai_" + style).length()), feet, flip, col, sc, bob, tilt, sx, sy, a)
 	for k in epics * 2:
 		var ph2 := fmod(tm * 0.8 + k * 0.37, 1.0)
 		ci.draw_circle(p + Vector2(sin(k * 2.3 + tm) * 14.0, 22.0 - ph2 * 56.0), 2.0 * (1.0 - ph2) + 0.6, Color(0.85, 0.6, 1.0, (1.0 - ph2) * a))
 
 static var atk_side := 0
-const PART_PIVOT := {"knight": Vector2(110.1, 70.5), "wizard": Vector2(65.9, 61.7)}
+# where the hand grips the weapon, in sprite pixels (from art/process_ai.py)
+const PART_PIVOT := {"knight": Vector2(110.1, 70.5), "knight_front": Vector2(48.8, 63.3), "knight_back": Vector2(110.6, 71.5),
+	"wizard": Vector2(65.9, 61.7), "wizard_front": Vector2(64.9, 61.8), "wizard_back": Vector2(63.5, 60.9),
+	"cleric": Vector2(23.9, 39.0), "cleric_front": Vector2(20.1, 41.5), "cleric_back": Vector2(60.2, 39.0)}
+# mouth position for the flute, relative to the hand
+const FLUTE_LIPS := {"cleric": Vector2(23, -20), "cleric_front": Vector2(21, -15), "cleric_back": Vector2(0, -24)}
+# fists: [front fist, rear fist, front shoulder, rear shoulder] and punch direction per view
+const FISTS := {"": [Vector2(82, 54), Vector2(27, 55), Vector2(65, 45), Vector2(40, 45), Vector2(1, 0)],
+	"_front": [Vector2(51, 54), Vector2(22, 59), Vector2(45, 45), Vector2(28, 45), Vector2(0.25, 1)],
+	"_back": [Vector2(44, 75), Vector2(9, 74), Vector2(40, 45), Vector2(15, 45), Vector2(0.25, -1)]}
+const BOW_AT := {"": Vector2(44, 55), "_front": Vector2(66, 66), "_back": Vector2(64, 70)}
 
 # the body stays put; only the held weapon / hands move during an attack
-static func ai_parts(ci: CanvasItem, style: String, feet: Vector2, flip: bool, col: Color, sc: float, bob: float, tilt: float, sx: float, sy: float, a: float) -> void:
+static func ai_parts(ci: CanvasItem, style: String, view: String, feet: Vector2, flip: bool, col: Color, sc: float, bob: float, tilt: float, sx: float, sy: float, a: float) -> void:
 	var sgn := -1.0 if flip else 1.0
 	var base := Transform2D(tilt * sgn, Vector2(sx * sgn, sy), 0.0, feet + Vector2(0, bob))
-	var t = tex("ai_" + style)
+	var t = tex("ai_" + style + view)
 	if t == null: return
 	var tw: float = t.get_width()
 	var th: float = t.get_height()
@@ -124,23 +134,29 @@ static func ai_parts(ci: CanvasItem, style: String, feet: Vector2, flip: bool, c
 	var act := pr < 1.0
 	var k := sin(pr * PI)
 	var LP := func(px: float, py: float) -> Vector2: return Vector2((px - tw / 2.0) * sc, (py - th) * sc)
+	var key := style + view
 	match style:
 		"knight", "wizard":
-			var pt = tex("ai_" + style + "_part")
+			var pt = tex("ai_" + key + "_part")
 			if pt == null: return
-			var piv: Vector2 = PART_PIVOT[style]
+			var piv: Vector2 = PART_PIVOT[key]
 			var rot := 0.0
 			if act:
 				if style == "knight":
-					if pr < 0.14: rot = lerpf(0.0, -1.35, pr / 0.14)
-					elif pr < 0.62: rot = lerpf(-1.35, 0.95, pow((pr - 0.14) / 0.48, 0.6))
-					else: rot = lerpf(0.95, 0.0, (pr - 0.62) / 0.38)
+					var w0 := -1.35
+					var w1 := 0.95
+					if view == "_front":
+						w0 = 1.6
+						w1 = -0.7
+					if pr < 0.14: rot = lerpf(0.0, w0, pr / 0.14)
+					elif pr < 0.62: rot = lerpf(w0, w1, pow((pr - 0.14) / 0.48, 0.6))
+					else: rot = lerpf(w1, 0.0, (pr - 0.62) / 0.38)
 				else:
 					rot = 0.6 * k - 0.25 * sin(pr * PI * 2.0)
 			var P: Vector2 = LP.call(piv.x, piv.y)
 			ci.draw_set_transform_matrix(base * Transform2D(rot, Vector2.ONE, 0.0, P))
 			ci.draw_texture_rect(pt, Rect2(-tw / 2.0 * sc - P.x, -th * sc - P.y, tw * sc, th * sc), false, col)
-			if style == "knight" and act and pr > 0.14 and pr < 0.7:  # blade trail
+			if style == "knight" and view == "" and act and pr > 0.14 and pr < 0.7:  # blade trail
 				var tip: Vector2 = Vector2((176.0 - piv.x) * sc, (79.0 - piv.y) * sc)
 				for i in 5:
 					var r2 := -0.18 * float(i + 1)
@@ -149,24 +165,29 @@ static func ai_parts(ci: CanvasItem, style: String, feet: Vector2, flip: bool, c
 		"monk":
 			if not act: return
 			ci.draw_set_transform_matrix(base)
+			var fd: Array = FISTS[view]
 			var front := atk_side == 0
-			var from: Vector2 = LP.call(79.0, 58.0) if front else LP.call(28.0, 56.0)
-			var sh: Vector2 = LP.call(62.0, 45.0) if front else LP.call(40.0, 45.0)
-			var reach := (30.0 if front else 62.0) * sc
-			var f := from + Vector2(reach * ease(minf(pr / 0.4, 1.0), 0.4) * (1.0 if pr < 0.6 else 1.0 - (pr - 0.6) / 0.4), -3.0 * k)
+			var from: Vector2 = LP.call(fd[0].x, fd[0].y) if front else LP.call(fd[1].x, fd[1].y)
+			var sh: Vector2 = LP.call(fd[2].x, fd[2].y) if front else LP.call(fd[3].x, fd[3].y)
+			var dir: Vector2 = fd[4]
+			var reach := (30.0 if front else 52.0) * sc
+			var ex := ease(minf(pr / 0.4, 1.0), 0.4) * (1.0 if pr < 0.6 else 1.0 - (pr - 0.6) / 0.4)
+			var f: Vector2 = from + dir * reach * ex
+			var fr := (8.0 + (3.0 * ex if view != "" else 0.0)) * sc
 			ci.draw_line(sh, f, Color(0.93, 0.78, 0.62, a), 9.0 * sc)
-			ci.draw_circle(f, 9.5 * sc, Color(0.08, 0.06, 0.05, a))
-			ci.draw_circle(f, 8.0 * sc, Color(0.92, 0.9, 0.84, a))
-			ci.draw_arc(f, 8.0 * sc, 0.5, 2.6, 8, Color(0.6, 0.55, 0.5, a), 2.0)
+			ci.draw_circle(f, fr + 1.5 * sc, Color(0.08, 0.06, 0.05, a))
+			ci.draw_circle(f, fr, Color(0.92, 0.9, 0.84, a))
+			ci.draw_arc(f, fr, 0.5, 2.6, 8, Color(0.6, 0.55, 0.5, a), 2.0)
 			if pr > 0.2 and pr < 0.7:
 				for i in 3:
-					ci.draw_line(f + Vector2(-20 - i * 8, (i - 1) * 6) * sc, f + Vector2(-6, (i - 1) * 3) * sc, Color(1, 1, 1, 0.5 - i * 0.12), 3.0)
+					ci.draw_line(f - dir * (14.0 + i * 8.0) * sc + Vector2(dir.y, -dir.x) * (i - 1) * 6.0 * sc, f - dir * 6.0 * sc, Color(1, 1, 1, 0.5 - i * 0.12), 3.0)
 			ci.draw_set_transform_matrix(Transform2D.IDENTITY)
 		"cleric":
 			ci.draw_set_transform_matrix(base)
 			var kk := clampf(k * 1.6, 0.0, 1.0) if act else 0.0
-			var hand: Vector2 = LP.call(24.0, 40.0)
-			var lips: Vector2 = LP.call(47.0, 19.0)
+			var hp: Vector2 = PART_PIVOT[key]
+			var hand: Vector2 = LP.call(hp.x, hp.y)
+			var lips: Vector2 = hand + FLUTE_LIPS[key] * sc
 			var a0 := hand + Vector2(-9, 16) * sc
 			var a1 := hand + Vector2(8, -20) * sc
 			var b0 := lips + Vector2(-2, 2) * sc
@@ -190,7 +211,8 @@ static func ai_parts(ci: CanvasItem, style: String, feet: Vector2, flip: bool, c
 		"ranger":
 			if not act: return
 			ci.draw_set_transform_matrix(base)
-			var c0: Vector2 = LP.call(44.0, 55.0)
+			var bc: Vector2 = BOW_AT[view]
+			var c0: Vector2 = LP.call(bc.x, bc.y)
 			var R := 25.0 * sc
 			var pull := (sin(minf(pr / 0.55, 1.0) * PI * 0.5) if pr < 0.55 else 0.0) * 14.0 * sc
 			var tipa := c0 + Vector2(cos(-1.1), sin(-1.1)) * R
