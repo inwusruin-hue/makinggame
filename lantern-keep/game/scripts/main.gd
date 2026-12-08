@@ -1392,7 +1392,7 @@ func attack_melee(mult: float, reach_add: float) -> void:
 	for e in enemies.duplicate():
 		if e.dead: continue
 		var d: Vector2 = e.position - player_pos
-		if d.length() <= c.reach + reach_add and (d.length() < 30.0 or d.normalized().dot(facing) > 0.2):
+		if d.length() <= c.reach + reach_add and (d.length() < 30.0 or d.normalized().dot(facing) > 0.2 or (job == "knight" and rank >= 2)):
 			hit_any = true
 			var dir := d.normalized()
 			var dmgv := int(round(c.dmg * mult)) + atk_bonus
@@ -2036,15 +2036,15 @@ func update_meteors(delta: float) -> void:
 	for m in meteors.duplicate():
 		m.t += delta
 		if is_instance_valid(m.e) and not m.e.dead: m.pos = m.e.position
-		if m.t >= 0.45:
+		if m.t >= 0.75:
 			meteors.erase(m)
 			meteor_land(m)
 	for b in booms.duplicate():
 		b.t += delta
-		if b.t > 0.6: booms.erase(b)
+		if b.t > 1.6: booms.erase(b)
 
 func meteor_land(m: Dictionary) -> void:
-	booms.append({"pos": m.pos, "t": 0.0})
+	booms.append({"pos": m.pos, "t": 0.0, "seed": randf() * 10.0})
 	if boom_cd <= 0.0:
 		boom_cd = 0.08
 		sfx("boom", 3.0, randf_range(0.9, 1.1))
@@ -2349,17 +2349,50 @@ func _draw() -> void:
 		draw_arc(player_pos, 60, facing.angle() - 0.9, facing.angle() + 0.9, 12, Color(1, 1, 1, 0.8), 6)
 	for m in meteors:
 		if m.t < 0.0: continue
-		var f: float = m.t / 0.45
-		var head: Vector2 = m.pos + Vector2(-260, -620) * (1.0 - f)
-		draw_line(head + Vector2(-90, -220), head, Color(0.3, 0.6, 1.0, 0.45), 26)
-		draw_line(head + Vector2(-60, -150), head, Color(0.6, 0.85, 1.0, 0.8), 14)
-		draw_circle(head, 28, Color(0.35, 0.65, 1.0))
-		draw_circle(head, 14, Color(0.9, 0.97, 1.0))
+		var f: float = clampf(m.t / 0.75, 0.0, 1.0)
+		var ff: float = f * f
+		var off := Vector2(-300, -760)
+		var head: Vector2 = m.pos + off * (1.0 - ff)
+		# ground shadow/target growing as it nears
+		draw_circle(m.pos, 16 + 46 * ff, Color(0.0, 0.0, 0.1, 0.25 + 0.3 * ff))
+		draw_arc(m.pos, 20 + 50 * (1.0 - f), 0, TAU, 20, Color(0.5, 0.8, 1.0, 0.4 + 0.5 * f), 2.5)
+		# comet tail: embers streaming back along the path
+		for ti in 18:
+			var tf: float = float(ti) / 18.0
+			var tp: Vector2 = head - off.normalized() * tf * (140.0 + 260.0 * ff) + Vector2(sin(ti * 2.1 + m.t * 30.0) * 8.0 * tf, 0)
+			var tr: float = (26.0 - 24.0 * tf)
+			draw_circle(tp, tr * 1.6, Color(0.15, 0.35, 1.0, 0.18 * (1.0 - tf)))
+			draw_circle(tp, tr, Color(0.4 + 0.4 * (1.0 - tf), 0.7 + 0.2 * (1.0 - tf), 1.0, 0.7 * (1.0 - tf)))
+		# glowing rocky core
+		draw_circle(head, 46, Color(0.2, 0.45, 1.0, 0.25))
+		draw_circle(head, 32, Color(0.35, 0.65, 1.0, 0.6))
+		var rot: float = m.t * 9.0
+		var rock := PackedVector2Array()
+		for ri in 9:
+			var ra: float = rot + ri * TAU / 9.0
+			rock.append(head + Vector2.from_angle(ra) * (20.0 + 5.0 * sin(ri * 3.3)))
+		draw_colored_polygon(rock, Color(0.12, 0.18, 0.4))
+		draw_circle(head + Vector2(3, 3), 11, Color(0.85, 0.95, 1.0, 0.95))
 	for b in booms:
-		var k: float = b.t / 0.6
+		var k: float = minf(b.t / 0.6, 1.0)
+		var sc: float = clampf(1.0 - (b.t - 0.5) / 1.1, 0.0, 1.0)
+		# lingering crater scar
+		draw_set_transform(b.pos, 0, Vector2(1, 0.55))
+		draw_circle(Vector2.ZERO, 46, Color(0.02, 0.03, 0.08, 0.7 * sc))
+		draw_arc(Vector2.ZERO, 46, 0, TAU, 24, Color(0.4, 0.75, 1.0, 0.8 * sc), 3)
+		draw_circle(Vector2.ZERO, 30, Color(0.3, 0.6, 1.0, 0.35 * sc))
+		draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+		# flying debris
+		for di in 8:
+			var da: float = di * TAU / 8.0 + b.seed
+			var dd: float = 90.0 * k * (0.5 + 0.5 * fmod(b.seed * (di + 1), 1.0))
+			var dp: Vector2 = b.pos + Vector2(cos(da) * dd, sin(da) * dd * 0.6 - sin(k * PI) * 60.0)
+			draw_circle(dp, 5.0 * (1.0 - k) + 1.0, Color(0.5, 0.8, 1.0, 1.0 - k))
 		draw_circle(b.pos, 30 + 70 * k, Color(0.25, 0.5, 1.0, 0.6 * (1.0 - k)))
 		draw_circle(b.pos, 18 + 40 * k, Color(0.7, 0.9, 1.0, 0.9 * (1.0 - k)))
 		draw_arc(b.pos, 40 + 90 * k, 0, TAU, 24, Color(0.5, 0.8, 1.0, 1.0 - k), 5)
+		# rising pillar of light
+		draw_rect(Rect2(b.pos.x - 14 * (1.0 - k), b.pos.y - 160 * k, 28 * (1.0 - k), 160 * k), Color(0.6, 0.85, 1.0, 0.5 * (1.0 - k)))
 	if meteor_flash > 0.0:
 		draw_rect(Rect2(cam.get_screen_center_position() - Vector2(640, 360), Vector2(1280, 720)), Color(0.5, 0.8, 1.0, meteor_flash * 1.0))
 
@@ -2400,18 +2433,25 @@ func draw_weapon(a: float) -> void:
 		"knight":
 			if swing > 0.0:
 				var prog := 1.0 - swing / swing_len
-				var ang := facing.angle() + lerpf(-1.3, 1.3, prog)
-				var hilt := player_pos + Vector2.from_angle(ang) * 14.0
-				var tip := player_pos + Vector2.from_angle(ang) * 78.0
-				draw_arc(player_pos, 64, facing.angle() - 1.3, ang, 16, Color(1.0, 1.0, 1.0, 0.45), 14)
-				draw_arc(player_pos, 64, facing.angle() - 1.3, ang, 16, Color(0.8, 0.9, 1.0, 0.8), 5)
-				draw_line(hilt, tip, Color(0.05, 0.05, 0.08), 10)
-				draw_line(hilt, tip, blade, 6)
-				draw_line(hilt + Vector2.from_angle(ang + PI / 2.0) * 9, hilt + Vector2.from_angle(ang - PI / 2.0) * 9, Color(0.85, 0.7, 0.25), 5)
+				var sw: float = PI if rank >= 2 else 0.85
+				var ang := facing.angle() + lerpf(-sw, sw, prog)
+				var dv := Vector2.from_angle(ang)
+				var nv := dv.rotated(PI / 2.0)
+				var hilt := player_pos + dv * 14.0
+				var tip := player_pos + dv * (88.0 if rank >= 2 else 80.0)
+				draw_arc(player_pos, 66, facing.angle() - sw, ang, 24, Color(1.0, 1.0, 1.0, 0.3), 7)
+				draw_arc(player_pos, 66, facing.angle() - sw, ang, 24, Color(0.8, 0.92, 1.0, 0.85), 2.5)
+				# slim, sharp blade: tapered polygon
+				var bs := hilt + dv * 8.0
+				draw_colored_polygon(PackedVector2Array([bs + nv * 3.0, tip, bs - nv * 3.0]), Color(0.05, 0.05, 0.08))
+				draw_colored_polygon(PackedVector2Array([bs + nv * 1.8, tip - dv * 1.5, bs - nv * 1.8]), blade)
+				draw_line(bs, tip - dv * 3.0, Color(1, 1, 1, 0.9), 1)
+				draw_line(hilt + nv * 6, hilt - nv * 6, Color(0.85, 0.7, 0.25), 3)
 			else:
-				draw_line(base + Vector2(0, 10), base + Vector2(sgn * 4, -28), Color(0.05, 0.05, 0.08), 8)
-				draw_line(base + Vector2(0, 10), base + Vector2(sgn * 4, -28), blade, 4)
-				draw_line(base + Vector2(-6, 6), base + Vector2(6, 6), Color(0.85, 0.7, 0.25), 4)
+				var bt := base + Vector2(sgn * 3, -32)
+				draw_colored_polygon(PackedVector2Array([base + Vector2(-3, 8), bt, base + Vector2(3, 8)]), Color(0.05, 0.05, 0.08))
+				draw_colored_polygon(PackedVector2Array([base + Vector2(-1.6, 8), bt + Vector2(0, 2), base + Vector2(1.6, 8)]), blade)
+				draw_line(base + Vector2(-5, 8), base + Vector2(5, 8), Color(0.85, 0.7, 0.25), 3)
 		"ranger":
 			var al := Color(0.85, 0.88, 1.0, a).lerp(ec, 0.2 + 0.15 * weapon_lv)
 			if stab_t > 0.0:
