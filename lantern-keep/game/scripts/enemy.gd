@@ -38,11 +38,12 @@ func setup(k: String, wave: int) -> void:
 		"ogre": hp_m = 3.5; sp_m = 0.55; ac += 2; atk_dmg = 12; reach = 62.0
 		"archer": hp_m = 0.8; sp_m = 0.9; atk_dmg = 7; reach = 300.0
 		"boss": hp_m = 8.0; sp_m = 0.4; ac += 3; atk_dmg = 20; reach = 90.0
-	max_hp = int(30.0 * pow(1.22, wave - 1) * hp_m)
+	var early := exp(-float(wave - 1) / 3.0)  # tougher first waves that fade out, so power growth is felt
+	max_hp = int(30.0 * pow(1.22, wave - 1) * hp_m * (1.0 + 0.7 * early))
 	hp = max_hp
 	ac += int(wave * 0.5)
-	speed = (70.0 + minf(wave * 3.0, 60.0)) * sp_m
-	atk_dmg = int(atk_dmg * pow(1.11, wave - 1))
+	speed = (70.0 + minf(wave * 3.0, 60.0)) * sp_m * (1.0 + 0.18 * early)
+	atk_dmg = int(atk_dmg * pow(1.11, wave - 1) * (1.0 + 0.6 * early))
 
 func _process(delta: float) -> void:
 	if dead or Fx.halt: return

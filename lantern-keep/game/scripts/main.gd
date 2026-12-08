@@ -2026,7 +2026,7 @@ func _process(delta: float) -> void:
 	else:
 		spawn_cd -= delta
 		if to_spawn > 0 and spawn_cd <= 0.0 and enemies.size() < 120:
-			spawn_cd = clampf(40.0 / maxf(to_spawn, 1.0), 0.04, 0.7)
+			spawn_cd = clampf(40.0 / maxf(to_spawn, 1.0), 0.04, 0.7) * (0.7 if wave <= 3 else 1.0)
 			to_spawn -= 1
 			spawn_enemy()
 		if to_spawn == 0 and enemies.is_empty():
@@ -2217,7 +2217,7 @@ func start_night() -> void:
 	var old_max := lantern_max
 	lantern_max = castle_max(wave)
 	lantern_hp += lantern_max - old_max
-	to_spawn = int(5.0 * pow(1.8, wave - 1))
+	to_spawn = int(5.0 * pow(1.8, wave - 1) * (1.0 + 0.9 * exp(-float(wave - 1) / 3.0)))
 	spawn_cd = 0.0
 	if wave % 10 == 0: spawn_boss()
 	if wave % 3 == 0: drop_gear(false, lantern_pos + Vector2(0, 70))

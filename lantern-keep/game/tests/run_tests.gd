@@ -12,6 +12,8 @@ func _init() -> void:
 	m.start_night()
 	m.spawn_enemy()
 	var e = m.enemies[0]
+	e.max_hp = 30
+	e.hp = 30
 	e.position = m.player_pos + Vector2(40, 0)
 	m.facing = Vector2.RIGHT
 	m.attack()
