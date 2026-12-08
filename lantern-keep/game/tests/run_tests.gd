@@ -1,0 +1,24 @@
+extends SceneTree
+
+func _init() -> void:
+	var m = load("res://scripts/main.gd").new()
+	root.add_child(m)
+	m._ready()
+	var fails := 0
+	# combo cycles and enemy takes damage/knockback
+	m.start_night()
+	m.spawn_enemy()
+	var e = m.enemies[0]
+	e.position = m.player_pos + Vector2(40, 0)
+	m.facing = Vector2.RIGHT
+	m.attack()
+	if e.hp != 20: fails += 1; print("FAIL hit dmg ", e.hp)
+	if e.knock.x <= 0: fails += 1; print("FAIL knockback")
+	if m.combo_i != 1: fails += 1; print("FAIL combo")
+	if m.shake <= 0: fails += 1; print("FAIL shake")
+	e.hp = 1
+	m.attack()
+	if not e.dead or not m.enemies.is_empty(): fails += 1; print("FAIL kill")
+	Engine.time_scale = 1.0
+	print("tests done, failures: ", fails)
+	quit(fails)
