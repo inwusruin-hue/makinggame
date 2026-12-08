@@ -325,6 +325,13 @@ var auto_btn: Button
 var sound_btn: Button
 var sound_on := true
 
+func _notification(what: int) -> void:
+	# mute while the window/tab is in the background, restore on return (respects the manual sound toggle)
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		AudioServer.set_bus_mute(0, true)
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN or what == NOTIFICATION_WM_WINDOW_FOCUS_IN:
+		AudioServer.set_bus_mute(0, not sound_on)
+
 func toggle_sound() -> void:
 	sound_on = not sound_on
 	AudioServer.set_bus_mute(0, not sound_on)
@@ -3873,7 +3880,7 @@ func weapon_glow() -> void:
 	draw_circle(player_pos + Vector2(0, 17), 24.0 + 10.0 * fx_power(), aura)
 	draw_arc(player_pos + Vector2(0, 17), 26.0 + 10.0 * fx_power(), 0, TAU, 24, Color(aura.r, aura.g, aura.b, 0.35), 2.0)
 	var sgn := 1.0 if face_x >= 0.0 else -1.0
-	var base := player_pos + Vector2(sgn * 15.0, -4.0)
+	var base := player_pos + Vector2(sgn * 26.0, 3.0)
 	var gp := base + Vector2(sgn * 4, -28)
 	match job:
 		"knight":
@@ -3895,11 +3902,29 @@ func weapon_glow() -> void:
 			var sp := gp + Vector2(cos(ta + si * 1.7), sin(ta * 1.3 + si * 1.7)) * (rad + 6.0)
 			draw_circle(sp, 2.0, Color(col.r, col.g, col.b, 0.9))
 
+func draw_sword(hilt: Vector2, tip: Vector2, blade: Color) -> void:
+	var dv := (tip - hilt).normalized()
+	var nv := dv.rotated(PI / 2.0)
+	var L := hilt.distance_to(tip)
+	var gd := hilt + dv * 8.0
+	var shoulder := gd + dv * 6.0
+	var tip2 := tip
+	var tp := PackedVector2Array([shoulder + nv * 7.0, shoulder + dv * (L * 0.72) + nv * 6.5, tip2, shoulder + dv * (L * 0.72) - nv * 6.5, shoulder - nv * 7.0])
+	draw_colored_polygon(tp, Color(0.06, 0.06, 0.1))
+	var ip := PackedVector2Array([shoulder + nv * 5.0, shoulder + dv * (L * 0.72) + nv * 4.6, tip2 - dv * 2.5, shoulder + dv * (L * 0.72) - nv * 4.6, shoulder - nv * 5.0])
+	draw_colored_polygon(ip, blade)
+	draw_colored_polygon(PackedVector2Array([shoulder + nv * 0.5, shoulder + dv * (L * 0.72) + nv * 4.6, tip2 - dv * 2.5, shoulder + dv * (L * 0.72)]), Color(blade.r * 0.6, blade.g * 0.65, blade.b * 0.75))
+	draw_line(shoulder + dv * 3.0, tip2 - dv * 6.0, Color(1, 1, 1, 0.9), 1.5)
+	draw_line(gd + nv * 11.0, gd - nv * 11.0, Color(0.06, 0.04, 0.02), 6)
+	draw_line(gd + nv * 10.0, gd - nv * 10.0, Color(0.95, 0.78, 0.28), 3.5)
+	draw_line(hilt, gd, Color(0.35, 0.2, 0.1), 5)
+	draw_circle(hilt, 4.0, Color(0.95, 0.78, 0.28))
+
 func draw_weapon(a: float) -> void:
 	var ec := Fx.elem_color(Fx.hero_elem)
 	var blade := Color(0.9, 0.95, 1.0).lerp(ec, 0.2 + 0.15 * weapon_lv)
 	var sgn := 1.0 if face_x >= 0.0 else -1.0
-	var base := player_pos + Vector2(sgn * 15.0, -4.0)
+	var base := player_pos + Vector2(sgn * 26.0, 3.0)
 	match job:
 		"knight":
 			if swing > 0.0:
@@ -3912,17 +3937,10 @@ func draw_weapon(a: float) -> void:
 				var tip := player_pos + dv * ((88.0 if rank >= 2 else 80.0) * reach_mult())
 				draw_arc(player_pos, 66 * reach_mult(), facing.angle() - sw, ang, 24, Color(1.0, 1.0, 1.0, 0.3), 7)
 				draw_arc(player_pos, 66 * reach_mult(), facing.angle() - sw, ang, 24, Color(0.8, 0.92, 1.0, 0.85), 2.5)
-				# slim, sharp blade: tapered polygon
-				var bs := hilt + dv * 8.0
-				draw_colored_polygon(PackedVector2Array([bs + nv * 3.0, tip, bs - nv * 3.0]), Color(0.05, 0.05, 0.08))
-				draw_colored_polygon(PackedVector2Array([bs + nv * 1.8, tip - dv * 1.5, bs - nv * 1.8]), blade)
-				draw_line(bs, tip - dv * 3.0, Color(1, 1, 1, 0.9), 1)
-				draw_line(hilt + nv * 6, hilt - nv * 6, Color(0.85, 0.7, 0.25), 3)
+				draw_sword(hilt, tip, blade)
 			else:
-				var bt := base + Vector2(sgn * 3, -32)
-				draw_colored_polygon(PackedVector2Array([base + Vector2(-3, 8), bt, base + Vector2(3, 8)]), Color(0.05, 0.05, 0.08))
-				draw_colored_polygon(PackedVector2Array([base + Vector2(-1.6, 8), bt + Vector2(0, 2), base + Vector2(1.6, 8)]), blade)
-				draw_line(base + Vector2(-5, 8), base + Vector2(5, 8), Color(0.85, 0.7, 0.25), 3)
+				var gp0 := base + Vector2(0, 10)
+				draw_sword(gp0, base + Vector2(sgn * 5, -46), blade)
 		"ranger":
 			var al := Color(0.85, 0.88, 1.0, a).lerp(ec, 0.2 + 0.15 * weapon_lv)
 			if stab_t > 0.0:

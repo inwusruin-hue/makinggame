@@ -57,7 +57,7 @@ static func hero_sprite(ci: CanvasItem, p: Vector2, fx: float, style: String, po
 		fi = 2 + int(tm * 10.0) % 4
 	else:
 		fi = int(tm * 2.5) % 2
-	var sc := 3.0 + 0.1 * hero_tier
+	var sc := 0.98 + 0.025 * hero_tier
 	var feet := p + Vector2(0, 26)
 	var flip := fx < 0.0
 	var col := Color(1, 1, 1, a) if not flash else Color(3, 3, 3, a)
@@ -76,19 +76,18 @@ static func hero_sprite(ci: CanvasItem, p: Vector2, fx: float, style: String, po
 		for k in 3 + 2 * hero_rank:
 			var an := tm * (1.2 + 0.2 * k) + k * TAU / float(3 + 2 * hero_rank)
 			ci.draw_circle(p + Vector2(cos(an) * (ar + 6.0), sin(an) * (ar * 0.5) + 8.0), 2.5 + hero_rank, Color(1.0, 0.95, 0.7, 0.8 * a))
-	shadow(ci, feet, 22.0 + 3.0 * hero_tier, a)
 	# cape sits behind the body
-	if gear_tier.has("cape"): spr(ci, "gear_%s_cape_%d" % [style, gear_tier["cape"]], fi, 32, 32, 29.0, feet, sc, flip, col)
-	spr(ci, "hero_" + style, fi, 32, 32, 29.0, feet, sc, flip, col)
+	if gear_tier.has("cape"): spr(ci, "gear_%s_cape_%d" % [style, gear_tier["cape"]], fi, 128, 128, 122.0, feet, sc, flip, col)
+	spr(ci, "hero_" + style, fi, 128, 128, 122.0, feet, sc, flip, col)
 	for sl in ["armor", "helm", "gloves", "boots"]:
-		if gear_tier.has(sl): spr(ci, "gear_%s_%s_%d" % [style, sl, gear_tier[sl]], fi, 32, 32, 29.0, feet, sc, flip, col)
+		if gear_tier.has(sl): spr(ci, "gear_%s_%s_%d" % [style, sl, gear_tier[sl]], fi, 128, 128, 122.0, feet, sc, flip, col)
 	# glow on rare/epic pieces
 	if rares + epics > 0:
 		for sl in gear_tier:
 			var tr: int = gear_tier[sl]
 			var gc := Color(0.6, 0.8, 1.0, 0.18 * pulse * a) if tr == 1 else Color(0.9, 0.6, 1.0, 0.32 * pulse * a)
 			gc = Color(gc.r * 2.0, gc.g * 2.0, gc.b * 2.0, gc.a)
-			spr(ci, "gear_%s_%s_%d" % [style, sl, tr], fi, 32, 32, 29.0, feet, sc, flip, gc)
+			spr(ci, "gear_%s_%s_%d" % [style, sl, tr], fi, 128, 128, 122.0, feet, sc, flip, gc)
 	# epic particles
 	for k in epics * 2:
 		var ph := fmod(tm * 0.8 + k * 0.37, 1.0)
