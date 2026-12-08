@@ -1136,8 +1136,9 @@ func refresh_power() -> void:
 	Fx.dmg_mult = 1.0 + 0.2 * weapon_tier() + [0.0, 0.25, 0.75][rank] + main_pow
 	Fx.crit_chance = minf(0.8, (0.30 if job == "ranger" else 0.05) + 0.005 * stats.dex)
 	Fx.dmg_mult += 0.01 * keep_tot
+	if job == "ranger": Fx.dmg_mult *= 1.3
 	Fx.int_mult = 1.0 + main_pow + 0.015 * stats.int + 0.01 * keep_tot
-	player_max = 100 + 30 * level + 8 * stats.con + 100 * rank
+	player_max = int((100 + 30 * level + 8 * stats.con + 100 * rank) * (1.5 if job == "ranger" else 1.0))
 
 func toggle_shop() -> void:
 	if not chosen or over: return
@@ -1924,7 +1925,7 @@ func _process(delta: float) -> void:
 			coin_fx.erase(cf)
 			if randf() < 0.3: sfx("hit", -16.0, 2.8)
 	calm_t += delta
-	player_max = 100 + 30 * level + 8 * stats.con + 100 * rank
+	player_max = int((100 + 30 * level + 8 * stats.con + 100 * rank) * (1.5 if job == "ranger" else 1.0))
 	if calm_t > 3.0 and player_hp < player_max and int(calm_t * 4.0) != int((calm_t - delta) * 4.0): player_hp = mini(player_max, player_hp + maxi(1, player_max / 40))
 	if bgm != null and (boss_ref != null) != bgm_boss:
 		bgm_boss = boss_ref != null
@@ -2545,12 +2546,13 @@ func attack_stab() -> void:
 		if absf(facing.x) > 0.1: face_x = signf(facing.x)
 		var dmg := (14 + atk_bonus) * 2
 		if stealth_t > 0.0: dmg = int(dmg * 1.5)
+		if tgt.kind == "boss": dmg *= 2
 		stab_t = 0.2
 		hit_enemy(tgt, dmg, facing, 260.0, Color(0.8, 0.5, 1.0))
 		for e2 in enemies.duplicate():
 			if e2.dead or e2 == tgt: continue
 			var d3: Vector2 = e2.position - player_pos
-			if d3.length() < 85.0: hit_enemy(e2, int(dmg * 0.6), d3.normalized(), 200.0, Color(0.8, 0.5, 1.0))
+			if d3.length() < 85.0 * reach_mult(): hit_enemy(e2, int(dmg * 0.6), d3.normalized(), 200.0, Color(0.8, 0.5, 1.0))
 		add_ring(player_pos, Color(0.7, 0.4, 1.0), 85.0, 0.25)
 		Fx.popup_text(self, tgt.position, "BACKSTAB!", Color(0.8, 0.5, 1.0))
 		sfx("hit", 1.0, 1.4)
