@@ -146,7 +146,7 @@ func draw_building(st: int, dim: float) -> void:
 	var cx := lantern_pos.x
 	var by := lantern_pos.y + 14.0
 	var tms := Time.get_ticks_msec() * 0.001
-	match st:
+	match mini(st, 5):
 		0:
 			draw_rect(Rect2(cx - 34, by - 34, 68, 34), c3(0.5, 0.36, 0.2))
 			for i in 4: draw_line(Vector2(cx - 34 + i * 17, by - 34), Vector2(cx - 34 + i * 17, by), c3(0.36, 0.25, 0.14), 2)
@@ -198,6 +198,41 @@ func draw_building(st: int, dim: float) -> void:
 			draw_circle(Vector2(cx, oy), 16, Color(0.6, 0.9, 1.0, 0.3))
 			draw_colored_polygon(PackedVector2Array([Vector2(cx, oy - 14), Vector2(cx + 10, oy), Vector2(cx, oy + 14), Vector2(cx - 10, oy)]), Color(0.7, 0.95, 1.0))
 			draw_arc(Vector2(cx, oy), 30, 0, TAU, 24, Color(1.0, 0.95, 0.6, 0.6), 3)
+
+func draw_keep_extras(cs: float, dim: float) -> void:
+	var tms2 := Time.get_ticks_msec() * 0.001
+	var tint := keep_tint()
+	var c := lantern_pos
+	# tier 6+ crowns
+	if keep_stage >= 6:
+		var n6 := keep_stage - 5
+		for k in n6 * 2:
+			var an := PI + (k + 0.5) * PI / (n6 * 2.0)
+			var p := c + Vector2.from_angle(an) * (210.0 * cs) + Vector2(0, -60)
+			draw_colored_polygon(PackedVector2Array([p + Vector2(-9, 20), p + Vector2(0, -26 - 6 * n6), p + Vector2(9, 20)]), Color(0.5 * dim, 0.85 * dim, 1.0 * dim, 0.85))
+	if keep_stage >= 8:
+		for k in 6:
+			var p2 := c + Vector2.from_angle(tms2 * 0.6 + k * TAU / 6.0) * (240.0 * cs) + Vector2(0, -40)
+			draw_circle(p2, 7.0, Color(1.0, 0.95, 0.5, 0.9))
+			draw_circle(p2, 14.0, Color(1.0, 0.9, 0.4, 0.2))
+	# aura grows with enhancement
+	if keep_tot > 0:
+		draw_circle(c, 120.0 + minf(keep_tot, 120.0), Color(tint.r, tint.g, tint.b, 0.03 + minf(keep_tot, 100.0) * 0.0006))
+	# one gem per enhancement level on the plaza ring (max 60)
+	var ng := mini(keep_tot, 60)
+	for k in ng:
+		var an2 := k * TAU / 60.0 - PI / 2.0
+		var gp := c + Vector2.from_angle(an2) * (172.0 * cs) * Vector2(1.0, 0.8)
+		var gc := Color.from_hsv(fposmod(0.55 + 0.016 * k, 1.0), 0.6, 1.0, 0.95)
+		draw_colored_polygon(PackedVector2Array([gp + Vector2(0, -7), gp + Vector2(5, 0), gp + Vector2(0, 7), gp + Vector2(-5, 0)]), gc)
+	# flags every 10 levels
+	for k in mini(keep_tot / 10, 6):
+		var fp := c + Vector2(-170.0 * cs + k * 0.0, 120.0 * cs - k * 40.0) if k % 2 == 0 else c + Vector2(170.0 * cs, 120.0 * cs - (k - 1) * 40.0)
+		draw_flag(fp.x, fp.y, 60.0)
+	# +N label
+	var font := ThemeDB.fallback_font
+	if keep_tot > 0:
+		draw_string(font, c + Vector2(-110, 175.0 * cs + 36.0), "%s  +%d" % [KEEP_NAMES[keep_stage], keep_enh], HORIZONTAL_ALIGNMENT_CENTER, 220, 24, Color(tint.r, tint.g, tint.b, 1.0))
 
 func draw_castle_stage() -> void:
 	var st := keep_stage
@@ -312,8 +347,54 @@ var boss_ref = null
 var gear := {}
 var keep_stage := 0
 var total_kills := 0
-const KEEP_NAMES := ["Hut", "Cottage", "Fort", "Castle", "Great Castle", "Grand Citadel"]
-const KEEP_COST := [3000, 12000, 40000, 100000, 250000]
+const KEEP_NAMES := ["Hut", "Cottage", "Fort", "Castle", "Great Castle", "Grand Citadel", "Dragon Keep", "Crystal Citadel", "Star Fortress", "Sky Palace"]
+const KEEP_COST := [3000, 12000, 40000, 100000, 250000, 500000, 1000000, 2000000, 4000000]
+const KEEP_WAVE := [6, 10, 15, 20, 28, 36, 46, 58, 72]
+const KEEP_ENH_REQ := [3, 5, 7, 9, 10, 12, 14, 16, 18]
+const KEEP_ENH_BASE := [150, 400, 900, 2000, 4500, 9000, 18000, 36000, 70000, 140000]
+const KEEP_MAX := 9
+var keep_enh := 0
+var keep_tot := 0
+var keep_report: Array = []
+var keep_report_t := 0.0
+var keep_mode := "tier"
+var keep_max_btn: Button
+
+func enh_cost() -> int:
+	return int(KEEP_ENH_BASE[keep_stage] * pow(1.15, keep_enh))
+
+func tier_ready() -> bool:
+	return keep_stage < KEEP_MAX and keep_enh >= KEEP_ENH_REQ[keep_stage] and wave >= KEEP_WAVE[keep_stage] and gold >= KEEP_COST[keep_stage]
+
+func keep_wants() -> String:
+	if tier_ready(): return "tier"
+	if gold >= enh_cost() * 3: return "enh"
+	return ""
+
+func keep_hp_mult() -> float:
+	return (1.0 + 0.6 * keep_stage) * (1.0 + 0.02 * keep_tot)
+
+func keep_tint() -> Color:
+	return Color.from_hsv(fposmod(0.55 + 0.012 * keep_tot, 1.0), clampf(0.28 + 0.004 * keep_tot, 0.28, 0.6), 1.0)
+
+func buy_enh() -> bool:
+	if gold < enh_cost(): return false
+	var o_hp := lantern_max
+	var o_br := barrier_cap()
+	var o_atk := Fx.dmg_mult
+	gold -= enh_cost()
+	keep_enh += 1
+	keep_tot += 1
+	lantern_max = castle_max(maxi(wave, 1))
+	lantern_hp += lantern_max - o_hp
+	refresh_power()
+	barrier_max = barrier_cap()
+	barrier_hp = mini(barrier_max, barrier_hp + (barrier_max - o_br))
+	keep_report = ["KEEP +%d" % keep_enh, "Castle HP  %d -> %d" % [o_hp, lantern_max], "Barrier  %d -> %d" % [o_br, barrier_max], "Attack  x%.2f -> x%.2f" % [o_atk, Fx.dmg_mult]]
+	keep_report_t = 3.5
+	add_ring(lantern_pos, keep_tint(), 150.0 + minf(keep_tot, 100), 0.5)
+	sfx("rise", 0.0, 1.0 + minf(keep_tot, 40) * 0.01)
+	return true
 var keep_box: Control
 var keep_lbl: Label
 var keep_open := false
@@ -324,21 +405,34 @@ var stick_id := -1
 var stick_o := Vector2.ZERO
 var stick_v := Vector2.ZERO
 var atk_touch_id := -1
-const ATK_BTN := Vector2(1130, 470)
+const ATK_BTN := Vector2(1130, 500)
+const AUTOATK_BTN := Vector2(1130, 385)
+var atk_auto := true
 var keep_pv: HBoxContainer
 
 func ask_keep() -> void:
 	keep_open = true
 	choosing = true
 	keep_box.visible = true
+	keep_mode = keep_wants()
+	if keep_mode == "":
+		keep_open = false
+		keep_box.visible = false
+		choosing = false
+		return
+	keep_max_btn.visible = keep_mode == "enh"
 	for ch in keep_pv.get_children(): ch.queue_free()
-	make_keep_preview(keep_stage, keep_pv)
+	make_keep_preview(keep_stage, keep_pv, keep_tot)
 	var arr := Label.new()
 	arr.text = "->"
 	arr.add_theme_font_size_override("font_size", 40)
 	arr.add_theme_color_override("font_color", Color(1.0, 0.85, 0.35))
 	keep_pv.add_child(arr)
-	make_keep_preview(keep_stage + 1, keep_pv)
+	if keep_mode == "tier": make_keep_preview(keep_stage + 1, keep_pv, 0)
+	else: make_keep_preview(keep_stage, keep_pv, keep_tot + 1)
+	if keep_mode == "enh":
+		keep_lbl.text = "Enhance your keep?\n%s  +%d  ->  +%d\nCastle HP, barrier and attack all grow a little.\nCost: %d gold   (you have %d)" % [KEEP_NAMES[keep_stage], keep_enh, keep_enh + 1, enh_cost(), gold]
+		return
 	keep_lbl.text = "Upgrade your keep?\n%s  ->  %s      Castle max HP x%.1f -> x%.1f\nCost: %d gold   (you have %d)" % [KEEP_NAMES[keep_stage], KEEP_NAMES[keep_stage + 1], 1.0 + 0.6 * keep_stage, 1.0 + 0.6 * (keep_stage + 1), KEEP_COST[keep_stage], gold]
 
 func keep_answer(yes: bool) -> void:
@@ -346,19 +440,36 @@ func keep_answer(yes: bool) -> void:
 	keep_box.visible = false
 	choosing = false
 	if yes:
-		buy_keep()
-		if keep_stage < 5 and gold >= KEEP_COST[keep_stage]: ask_keep()
+		if keep_mode == "tier": buy_keep()
+		else: buy_enh()
+		if keep_wants() != "": ask_keep()
 	else:
 		keep_decline_wave = wave
 
+func shop_enh() -> void:
+	buy_enh()
+	build_shop()
+
+func keep_max() -> void:
+	var n := 0
+	while buy_enh() and n < 500: n += 1
+	keep_open = false
+	keep_box.visible = false
+	choosing = false
+	build_shop()
+
 func buy_keep() -> void:
-	if keep_stage >= 5 or gold < KEEP_COST[keep_stage]: return
+	if not tier_ready(): return
 	gold -= KEEP_COST[keep_stage]
 	keep_stage += 1
+	keep_enh = 0
 	var old := lantern_max
 	lantern_max = castle_max(maxi(wave, 1))
 	lantern_hp += lantern_max - old
-	Fx.popup_text(self, lantern_pos + Vector2(0, -150), "YOUR KEEP GROWS: %s  (Castle HP x%.1f)" % [KEEP_NAMES[keep_stage], 1.0 + 0.6 * keep_stage], Color(1.0, 0.85, 0.35))
+	Fx.popup_text(self, lantern_pos + Vector2(0, -150), "YOUR KEEP GROWS: %s  (Castle HP x%.1f)" % [KEEP_NAMES[keep_stage], keep_hp_mult()], Color(1.0, 0.85, 0.35))
+	barrier_max = barrier_cap()
+	barrier_hp = barrier_max
+	refresh_power()
 	flash_t = 0.3
 	cam_punch = maxf(cam_punch, 0.05)
 	add_ring(lantern_pos, Color(1.0, 0.85, 0.4), 260.0, 0.8)
@@ -685,13 +796,19 @@ func _ready() -> void:
 	kv.add_child(kh)
 	var kyes := Button.new()
 	kyes.text = "Upgrade!"
-	kyes.custom_minimum_size = Vector2(300, 44)
+	kyes.custom_minimum_size = Vector2(200, 44)
 	kyes.focus_mode = Control.FOCUS_NONE
 	kyes.pressed.connect(keep_answer.bind(true))
 	kh.add_child(kyes)
+	keep_max_btn = Button.new()
+	keep_max_btn.text = "Enhance MAX"
+	keep_max_btn.custom_minimum_size = Vector2(180, 44)
+	keep_max_btn.focus_mode = Control.FOCUS_NONE
+	keep_max_btn.pressed.connect(keep_max)
+	kh.add_child(keep_max_btn)
 	var kno := Button.new()
 	kno.text = "Later"
-	kno.custom_minimum_size = Vector2(300, 44)
+	kno.custom_minimum_size = Vector2(200, 44)
 	kno.focus_mode = Control.FOCUS_NONE
 	kno.pressed.connect(keep_answer.bind(false))
 	kh.add_child(kno)
@@ -826,13 +943,13 @@ func click_skill(mp: Vector2) -> void:
 			use_item(si3)
 			return
 	for i in 4:
-		if Rect2(Vector2(1280 - 306 + i * 76 - 32, 720 - 56 - 32), Vector2(64, 64)).has_point(mp):
+		if Rect2(Vector2(868 + i * 72 - 32, 664 - 32), Vector2(64, 64)).has_point(mp):
 			use_skill(i)
 			return
-		if i < 2 and Rect2(Vector2(1280 - 306 + i * 76 - 32, 720 - 132 - 32), Vector2(64, 64)).has_point(mp):
+		if i < 2 and Rect2(Vector2(868 + (4 + i) * 72 - 32, 664 - 32), Vector2(64, 64)).has_point(mp):
 			use_adv(i)
 			return
-	if rank >= 1 and Rect2(Vector2(1280 - 306 - 80 - 32, 720 - 56 - 32), Vector2(64, 64)).has_point(mp):
+	if rank >= 1 and Rect2(Vector2(796 - 32, 664 - 32), Vector2(64, 64)).has_point(mp):
 		use_sub()
 
 func touch_input(event: InputEvent) -> void:
@@ -842,6 +959,8 @@ func touch_input(event: InputEvent) -> void:
 		if event.pressed:
 			if p.distance_to(ATK_BTN) < 70.0 and atk_touch_id < 0:
 				atk_touch_id = event.index
+			elif p.distance_to(AUTOATK_BTN) < 44.0:
+				atk_auto = not atk_auto
 			elif p.x < 520.0 and p.y > 300.0 and stick_id < 0:
 				stick_id = event.index
 				stick_o = p
@@ -891,6 +1010,11 @@ const CAM_ZOOM := 0.75
 var card_t := 0.0
 var card_title: Label
 
+func enemy_in_reach() -> bool:
+	for e in enemies:
+		if not e.dead and e.position.distance_to(player_pos) < ATTACK_RANGE + 40.0: return true
+	return false
+
 func nearest_enemy(zone := false):
 	var best = null
 	var bd := 1e9
@@ -916,7 +1040,8 @@ func refresh_power() -> void:
 	if job == "monk": main_pow += 0.03 * 0.8 * float(stats.str)
 	Fx.dmg_mult = 1.0 + 0.2 * weapon_tier() + [0.0, 0.25, 0.75][rank] + main_pow
 	Fx.crit_chance = minf(0.8, (0.30 if job == "ranger" else 0.05) + 0.005 * stats.dex)
-	Fx.int_mult = 1.0 + main_pow + 0.015 * stats.int
+	Fx.dmg_mult += 0.01 * keep_tot
+	Fx.int_mult = 1.0 + main_pow + 0.015 * stats.int + 0.01 * keep_tot
 	player_max = 100 + 30 * level + 8 * stats.con + 100 * rank
 
 func toggle_shop() -> void:
@@ -1340,11 +1465,12 @@ func build_shop() -> void:
 				if skill_lv[i] % 10 == 0 and skill_lv[i] < 30: nxt = "  EVOLVES -> %s" % EVO[job][i][skill_lv[i] / 10 - 1]
 				shop_card("skill" + keys[mini(i, 3)], "%s %s  Lv %d" % [keys[i], evo_name(i), skill_lv[i]], desc + nxt, "%dg" % skill_cost(i) if level >= req_lv else "Unlocks at Lv %d" % req_lv, gold >= skill_cost(i) and level >= req_lv and skill_lv[i] < 30, upgrade_skill.bind(i))
 		4:
-			if keep_stage < 5:
+			shop_card("keep", "Enhance %s +%d" % [KEEP_NAMES[keep_stage], keep_enh + 1], "Castle HP +2%, barrier up, attack +1%. Endless.", "%dg" % enh_cost(), gold >= enh_cost(), shop_enh)
+			if keep_stage < KEEP_MAX:
 				var kc: int = KEEP_COST[keep_stage]
-				shop_card("keep", "Upgrade: %s" % KEEP_NAMES[keep_stage + 1], "Castle max HP x%.1f. Bigger, brighter keep." % (1.0 + 0.6 * (keep_stage + 1)), "%dg" % kc, gold >= kc, buy_keep)
+				shop_card("keep", "Tier up: %s" % KEEP_NAMES[keep_stage + 1], "Needs +%d (have +%d) and wave %d. Castle HP x%.1f base, new look." % [KEEP_ENH_REQ[keep_stage], keep_enh, KEEP_WAVE[keep_stage], 1.0 + 0.6 * (keep_stage + 1)], "%dg" % kc, tier_ready(), buy_keep)
 			else:
-				shop_card("keep", "Grand Citadel", "Your keep is fully upgraded.", "MAX", false, func(): pass)
+				shop_card("keep", "Sky Palace", "Top tier. Keep enhancing forever.", "MAX", false, func(): pass)
 		3:
 			if rank == 0:
 				for jk in ["monk", "knight", "ranger", "cleric", "wizard"]:
@@ -1486,6 +1612,8 @@ func save_game(silent := false, snapshot_name := "") -> void:
 	c.set_value("s", "gear", gear)
 	c.set_value("s", "bag", bag)
 	c.set_value("s", "keep", keep_stage)
+	c.set_value("s", "keep_enh", keep_enh)
+	c.set_value("s", "keep_tot", keep_tot)
 	c.set_value("s", "kills", total_kills)
 	c.set_value("s", "prio", prio)
 	c.set_value("s", "card_mode", card_mode)
@@ -1552,6 +1680,8 @@ func load_game(path: String) -> void:
 	for gk in gear:
 		if not gear[gk].has("slot"): gear[gk]["slot"] = gk
 	keep_stage = int(c.get_value("s", "keep", 0))
+	keep_enh = int(c.get_value("s", "keep_enh", 0))
+	keep_tot = int(c.get_value("s", "keep_tot", 0))
 	total_kills = int(c.get_value("s", "kills", 0))
 	prio = Array(c.get_value("s", "prio", prio))
 	if not prio.has("wis"): prio.append("wis")
@@ -1664,7 +1794,7 @@ func _process(delta: float) -> void:
 	combo_reset -= delta
 	swing = maxf(0.0, swing - delta)
 	if combo_reset <= 0.0: combo_i = 0
-	if atk_cd <= 0.0 and (auto_near or atk_touch_id >= 0 or Input.is_key_pressed(KEY_SPACE) or Input.is_key_pressed(KEY_J)):
+	if atk_cd <= 0.0 and (auto_near or atk_touch_id >= 0 or (touch_seen and atk_auto and enemy_in_reach()) or Input.is_key_pressed(KEY_SPACE) or Input.is_key_pressed(KEY_J)):
 		attack()
 	for ci in cds.size(): cds[ci] = maxf(0.0, cds[ci] - delta)
 	Fx.skill_t = maxf(0.0, Fx.skill_t - delta)
@@ -1692,7 +1822,7 @@ func _process(delta: float) -> void:
 	if pending_cards > 0 and not choosing:
 		pending_cards -= 1
 		show_cards()
-	elif not choosing and keep_stage < 5 and gold >= KEEP_COST[keep_stage] and wave > keep_decline_wave and chosen and not over and not paused:
+	elif not choosing and keep_wants() != "" and wave > keep_decline_wave and chosen and not over and not paused:
 		ask_keep()
 	meteor_flash = maxf(0.0, meteor_flash - delta)
 	kick_t = maxf(0.0, kick_t - delta)
@@ -1915,7 +2045,7 @@ func sfx(kind: String, db := 0.0, pitch := 1.0) -> void:
 	p.finished.connect(p.queue_free)
 
 func castle_max(w: int) -> int:
-	return int(50.0 * pow(1.5, maxi(w - 1, 0)) * castle_mult * (1.0 + 0.6 * keep_stage))
+	return int(50.0 * pow(1.5, maxi(w - 1, 0)) * castle_mult * keep_hp_mult())
 
 func start_night() -> void:
 	phase = "night"
@@ -2152,7 +2282,7 @@ const BARRIER_R := 290.0
 
 func barrier_cap() -> int:
 	# hut: very weak shield, grows with the keep ("full defense" at the citadel)
-	return maxi(1, int(lantern_max * [0.12, 0.25, 0.45, 0.75, 1.2, 2.0][keep_stage]))
+	return maxi(1, int(lantern_max * [0.12, 0.25, 0.45, 0.75, 1.2, 2.0, 3.0, 4.2, 5.6, 7.5][keep_stage]))
 
 func update_barrier(delta: float) -> void:
 	barrier_max = barrier_cap()
@@ -3128,7 +3258,7 @@ func end_game(win: bool) -> void:
 	hud.text = ""
 
 func _draw_preview() -> void:
-	var cs: float = [0.55, 0.7, 0.85, 1.0, 1.2, 1.45][keep_stage]
+	var cs: float = [0.55, 0.7, 0.85, 1.0, 1.2, 1.45, 1.5, 1.55, 1.6, 1.7][keep_stage]
 	var oct := PackedVector2Array()
 	for oi in 8:
 		oct.append(Vector2.from_angle(oi * TAU / 8.0 + TAU / 16.0) * 118 * cs)
@@ -3139,8 +3269,9 @@ func _draw_preview() -> void:
 	draw_colored_polygon(oct2, Color(0.42, 0.42, 0.48))
 	draw_castle_stage()
 	draw_building(keep_stage, 1.0)
+	draw_keep_extras(cs, 1.0)
 
-func make_keep_preview(st: int, parent: Control) -> void:
+func make_keep_preview(st: int, parent: Control, tot := 0) -> void:
 	var svc := SubViewportContainer.new()
 	svc.custom_minimum_size = Vector2(250, 240)
 	svc.stretch = true
@@ -3151,6 +3282,8 @@ func make_keep_preview(st: int, parent: Control) -> void:
 	var n: Node2D = get_script().new()
 	n.preview = true
 	n.keep_stage = st
+	n.keep_tot = tot
+	n.keep_enh = tot
 	n.lantern_pos = Vector2.ZERO
 	n.position = Vector2(125, 150)
 	var sc := 0.42 if st >= 4 else (0.55 if st >= 2 else 0.8)
@@ -3217,10 +3350,11 @@ func _draw() -> void:
 	var bratio := clampf(float(barrier_hp) / float(maxi(barrier_max, 1)), 0.0, 1.0)
 	var tnow := Time.get_ticks_msec() * 0.001
 	if barrier_hp > 0:
-		var fa: float = [0.04, 0.06, 0.08, 0.10, 0.13, 0.17][bst] * (0.5 + 0.5 * bratio) + barrier_flash * 0.5
-		draw_circle(lantern_pos, BARRIER_R, Color(0.6, 0.85, 1.0, fa))
+		var fa: float = [0.04, 0.06, 0.08, 0.10, 0.13, 0.17, 0.19, 0.21, 0.23, 0.26][bst] * (0.5 + 0.5 * bratio) + barrier_flash * 0.5
+		var bt := keep_tint()
+		draw_circle(lantern_pos, BARRIER_R, Color(bt.r, bt.g, bt.b, fa))
 		draw_circle(lantern_pos, BARRIER_R * 0.7, Color(0.7, 0.9, 1.0, fa * 0.6))
-		var rw: float = [2.0, 2.5, 3.5, 4.5, 6.0, 8.0][bst]
+		var rw: float = [2.0, 2.5, 3.5, 4.5, 6.0, 8.0, 9.0, 10.0, 11.0, 12.0][bst]
 		draw_arc(lantern_pos, BARRIER_R, 0, TAU, 96, Color(0.7, 0.92, 1.0, 0.45 + 0.35 * bratio + barrier_flash), rw)
 		draw_arc(lantern_pos, BARRIER_R - rw * 1.5, 0, TAU, 96, Color(1, 1, 1, 0.15 + barrier_flash), 1.5)
 		if bst >= 2:
@@ -3272,7 +3406,7 @@ func _draw() -> void:
 	# castle: octagon platform, steps, banners, brazier
 	var fl2 := 0.8 + 0.2 * sin(Time.get_ticks_msec() * 0.015)
 	draw_circle(lantern_pos, 170 * fl2, Color(1, 0.8, 0.3, 0.07 + 0.08 * lantern_hp / lantern_max))
-	var cs: float = [0.55, 0.7, 0.85, 1.0, 1.2, 1.45][keep_stage]
+	var cs: float = [0.55, 0.7, 0.85, 1.0, 1.2, 1.45, 1.5, 1.55, 1.6, 1.7][keep_stage]
 	var oct := PackedVector2Array()
 	var oct2 := PackedVector2Array()
 	for oi in 8:
@@ -3281,6 +3415,7 @@ func _draw() -> void:
 	draw_colored_polygon(oct, Color(0.28 * dim, 0.28 * dim, 0.33 * dim))
 	draw_colored_polygon(oct2, Color(0.42 * dim, 0.42 * dim, 0.48 * dim))
 	draw_building(keep_stage, dim)
+	draw_keep_extras(cs, dim)
 	for oi in 8:
 		draw_line(oct2[oi], oct2[(oi + 1) % 8], Color(0.6 * dim, 0.6 * dim, 0.68 * dim), 3)
 	for bpos in ([Vector2(-92, -92), Vector2(92, -92), Vector2(-92, 92), Vector2(92, 92)] if keep_stage >= 3 else []):
@@ -3648,6 +3783,14 @@ func draw_weapon(a: float) -> void:
 
 func _draw_hud() -> void:
 	var font := ThemeDB.fallback_font
+	if keep_report_t > 0.0 and keep_report.size() > 0:
+		keep_report_t -= get_process_delta_time()
+		var ra := clampf(keep_report_t, 0.0, 1.0)
+		var rp := Vector2(500, 420)
+		hudc.draw_rect(Rect2(rp, Vector2(300, 130)), Color(0.08, 0.07, 0.04, 0.85 * ra))
+		hudc.draw_rect(Rect2(rp, Vector2(300, 130)), Color(1.0, 0.85, 0.35, ra), false, 2.0)
+		for ri in keep_report.size():
+			hudc.draw_string(font, rp + Vector2(14, 30 + ri * 30), str(keep_report[ri]), HORIZONTAL_ALIGNMENT_LEFT, 280, 22 if ri == 0 else 17, Color(1.0, 0.92 if ri == 0 else 0.8, 0.5, ra))
 	if touch_seen and chosen and not over:
 		var so := stick_o if stick_id >= 0 else Vector2(150, 560)
 		hudc.draw_circle(so, 90.0, Color(1, 1, 1, 0.08))
@@ -3655,6 +3798,10 @@ func _draw_hud() -> void:
 		hudc.draw_circle(so + stick_v * 90.0, 36.0, Color(1, 1, 1, 0.3))
 		hudc.draw_circle(ATK_BTN, 62.0, Color(1, 0.4, 0.3, 0.35 if atk_touch_id >= 0 else 0.18))
 		hudc.draw_arc(ATK_BTN, 62.0, 0, TAU, 40, Color(1, 0.6, 0.5, 0.6), 3)
+		hudc.draw_circle(AUTOATK_BTN, 38.0, Color(0.3, 1.0, 0.5, 0.3) if atk_auto else Color(0.5, 0.5, 0.5, 0.18))
+		hudc.draw_arc(AUTOATK_BTN, 38.0, 0, TAU, 32, Color(0.5, 1.0, 0.6, 0.6) if atk_auto else Color(0.7, 0.7, 0.7, 0.5), 3)
+		hudc.draw_string(font, AUTOATK_BTN + Vector2(-26, -2), "AUTO", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1, 1, 1, 0.85))
+		hudc.draw_string(font, AUTOATK_BTN + Vector2(-14, 16), "ON" if atk_auto else "OFF", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 1, 1, 0.85))
 		hudc.draw_string(font, ATK_BTN + Vector2(-26, 8), "ATTACK", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 1, 1, 0.8))
 	# castle HP bar
 	var ratio := clampf(float(lantern_hp) / float(lantern_max), 0.0, 1.0)
@@ -3681,7 +3828,7 @@ func _draw_hud() -> void:
 	for i in 4:
 		var sk: Array = jd.skills[i]
 		var col: Color = jd.col
-		var c := Vector2(1280 - 306 + i * 76, 720 - 56)
+		var c := Vector2(868 + i * 72, 664)
 		var cdv: float = cds[i]
 		var ready: bool = cdv <= 0.0
 		var locked: bool = level < SKILL_LEVELS[i]
@@ -3728,9 +3875,9 @@ func _draw_hud() -> void:
 			hudc.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 			hudc.draw_string(font, sp + Vector2(2, 9), str(si + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(1, 1, 1, 0.9))
 	for i in 6:
-		hudc.draw_string(font, Vector2(1280 - 306 + (i % 4 if i < 4 else i - 4) * 76 - 30, 720 - 94 - (0 if i < 4 else 76)), "Lv%d" % skill_lv[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1.0, 0.9, 0.5))
+		hudc.draw_string(font, Vector2(868 + i * 72 + 2, 626), "Lv%d" % skill_lv[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1.0, 0.9, 0.5))
 	if rank >= 1:
-		var tc := Vector2(1280 - 306 - 80, 720 - 56)
+		var tc := Vector2(796, 664)
 		var tcd: float = cds[4]
 		hudc.draw_rect(Rect2(tc - Vector2(32, 32), Vector2(64, 64)), Color(0.08, 0.08, 0.12, 0.9))
 		hudc.draw_string(font, tc + Vector2(-30, -12), "T", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
@@ -3747,7 +3894,7 @@ func _draw_hud() -> void:
 	var tip: Array = []
 	var tpos := mp
 	for ti in 4:
-		var tc := Vector2(1280 - 306 + ti * 76, 720 - 56)
+		var tc := Vector2(868 + ti * 72, 664)
 		if Rect2(tc - Vector2(32, 32), Vector2(64, 64)).has_point(mp):
 			var tk: Array = JOBS[job].skills[ti]
 			tip = ["%s   (Lv %d, tier %d)" % [evo_name(ti), skill_lv[ti], skill_tier(ti) + 1], SKILL_DESC[job][ti], "Cooldown %.0fs   Unlocks at Lv %d" % [float(tk[1]) * cdm(), SKILL_LEVELS[ti]]]
@@ -3755,7 +3902,7 @@ func _draw_hud() -> void:
 	for si2 in inv.size():
 		if Rect2(20 + si2 * 34, 108, 30, 30).has_point(mp): tip = [str(inv[si2]).capitalize(), ITEM_DESC[inv[si2]]]
 	if rank >= 1:
-		var ttc := Vector2(1280 - 306 - 80, 720 - 56)
+		var ttc := Vector2(796, 664)
 		if Rect2(ttc - Vector2(32, 32), Vector2(64, 64)).has_point(mp): tip = ["T: " + str(JOBS[sub_job].skills[0][0]), SKILL_DESC[sub_job][0]]
 	if tip.size() > 0:
 		var tw := 330.0
@@ -3767,7 +3914,7 @@ func _draw_hud() -> void:
 			hudc.draw_string(font, Vector2(tx + 8, ty + 22 + li * 22), str(tip[li]), HORIZONTAL_ALIGNMENT_LEFT, int(tw) - 14, 14, Color(1.0, 0.9, 0.5) if li == 0 else Color(0.9, 0.9, 0.95))
 	# advanced skills row
 	for ae in 2:
-		var ac := Vector2(1280 - 306 + ae * 76, 720 - 132)
+		var ac := Vector2(868 + (4 + ae) * 72, 664)
 		var an: String = evo_name(4 + ae)
 		var ajc: Color = JOBS[job].col
 		var alocked: bool = level < ADV_LEVELS[ae]
