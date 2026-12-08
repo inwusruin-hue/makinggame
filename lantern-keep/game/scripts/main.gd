@@ -350,6 +350,7 @@ func _ready() -> void:
 	cvb.add_theme_constant_override("separation", 24)
 	ccc.add_child(cvb)
 	var ct := Label.new()
+	card_title = ct
 	ct.text = "Level up! Pick a reward"
 	ct.add_theme_font_size_override("font_size", 38)
 	ct.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -380,11 +381,16 @@ func toggle_auto() -> void:
 	auto_on = not auto_on
 	if auto_btn != null: auto_btn.text = "Auto: %s (V)" % ("ON" if auto_on else "OFF")
 
-func nearest_enemy():
+const AUTO_R := 290.0
+var card_t := 0.0
+var card_title: Label
+
+func nearest_enemy(zone := false):
 	var best = null
 	var bd := 1e9
 	for e in enemies:
 		if e.dead: continue
+		if zone and e.position.distance_to(lantern_pos) > AUTO_R + 40.0: continue
 		var d: float = e.position.distance_to(player_pos)
 		if d < bd:
 			bd = d
@@ -668,6 +674,10 @@ func _process(delta: float) -> void:
 	Fx.halt = paused or not chosen or choosing or over
 	Fx.player_pos = player_pos
 	Fx.player_visible = chosen and stealth_t <= 0.0 and not over
+	if card_box.visible:
+		card_t -= delta / maxf(Engine.time_scale, 0.01)
+		if card_title != null: card_title.text = "Level up! Pick a reward  (Q/W/E, random in %d)" % maxi(0, ceili(card_t))
+		if card_t <= 0.0 and cur_cards.size() > 0: pick_card(randi() % cur_cards.size())
 	if paused or not chosen or choosing:
 		queue_redraw()
 		hudc.queue_redraw()
@@ -676,16 +686,19 @@ func _process(delta: float) -> void:
 	var v := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 	var auto_near := false
 	if auto_on:
-		var ne = nearest_enemy()
+		var ne = nearest_enemy(true)
 		if ne != null:
 			var dv: Vector2 = ne.position - player_pos
 			if dv.length() < 150.0:
 				auto_near = true
 				facing = dv.normalized()
 				if absf(dv.x) > 5.0: face_x = signf(dv.x)
-			if v == Vector2.ZERO and dv.length() > 55.0: v = dv.normalized()
+			if v == Vector2.ZERO and dv.length() > 55.0:
+				if (player_pos + dv.normalized() * 24.0).distance_to(lantern_pos) < AUTO_R: v = dv.normalized()
 		elif v == Vector2.ZERO and player_pos.distance_to(lantern_pos + Vector2(0, 90)) > 80.0:
 			v = (lantern_pos + Vector2(0, 90) - player_pos).normalized()
+	if auto_on and v == Vector2.ZERO and player_pos.distance_to(lantern_pos) > AUTO_R:
+		v = (lantern_pos - player_pos).normalized()
 	if v != Vector2.ZERO:
 		facing = v.normalized()
 		if absf(v.x) > 0.1: face_x = signf(v.x)
@@ -741,7 +754,7 @@ func _process(delta: float) -> void:
 	if Input.is_key_pressed(KEY_C): use_adv(2)
 	if Input.is_key_pressed(KEY_G): use_adv(3)
 	if auto_on:
-		var an = nearest_enemy()
+		var an = nearest_enemy(true)
 		if an != null and an.position.distance_to(player_pos) < 280.0:
 			for ai in 4:
 				if level >= SKILL_LEVELS[ai] and cds[ai] <= 0.0:
@@ -1596,6 +1609,7 @@ func show_cards() -> void:
 		b.add_theme_font_size_override("font_size", 22)
 		b.pressed.connect(pick_card.bind(i))
 		card_row.add_child(b)
+	card_t = 5.0
 	card_box.visible = true
 
 func pick_card(i: int) -> void:
