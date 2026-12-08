@@ -42,23 +42,47 @@ def cut(im, THR=34):
     out = im.convert('RGBA'); out.putalpha(am)
     return out
 
+K = 1.02
+def sc_(pts): return [(x * K, y * K) for x, y in pts]
+# name -> (polygon of the held weapon in source px, pivot where the hand grips it); the part is saved as ai_<name>_part.png
+SPLITS = {
+    'knight': ([(640, 800), (1400, 925), (1530, 995), (1400, 1040), (640, 935)], (650, 870)),
+    'wizard': (sc_([(820, 100), (1120, 100), (1120, 930), (830, 930)]), (915 * K, 960 * K)),
+    'cleric': ([sc_([(0, 60), (385, 60), (385, 420), (340, 640), (340, 672), (270, 672), (270, 620), (0, 620)]), sc_([(270, 735), (360, 735), (540, 1250), (540, 1360), (390, 1360), (350, 1000)])], (315 * K, 672 * K)),
+}
+
+def finish(im, bb, mir, th, cxf):
+    im = im.crop(bb)
+    if mir: im = im.transpose(Image.FLIP_LEFT_RIGHT)
+    s = th / im.height
+    im = im.resize((max(1, round(im.width * s)), th), Image.LANCZOS)
+    if cxf:  # keep the body on the sprite's centre line even when a weapon sticks out sideways
+        cx = int(im.width * cxf)
+        half = max(cx, im.width - cx) + 4
+        c = Image.new('RGBA', (half * 2, th + 4), (0, 0, 0, 0))
+        c.alpha_composite(im, (half - cx, 0))
+        return c, s, half - cx
+    c = Image.new('RGBA', (im.width + 8, th + 4), (0, 0, 0, 0))
+    c.alpha_composite(im, (4, 0))
+    return c, s, 4
+
 def main():
     for name, (f, th, mir) in JOBS.items():
         im = cut(Image.open(os.path.join(SRC, f)), 62 if f.endswith(".png") else 34)
         bb = im.getchannel('A').point(lambda v: 255 if v > 40 else 0).getbbox()
-        im = im.crop(bb)
-        if mir: im = im.transpose(Image.FLIP_LEFT_RIGHT)
-        s = th / im.height
-        im = im.resize((max(1, round(im.width * s)), th), Image.LANCZOS)
         cxf = CENTER.get(name)
-        if cxf:  # keep the body on the sprite's centre line even when a weapon sticks out sideways
-            cx = int(im.width * cxf)
-            half = max(cx, im.width - cx) + 4
-            c = Image.new('RGBA', (half * 2, th + 4), (0, 0, 0, 0))
-            c.alpha_composite(im, (half - cx, 0))
-        else:
-            c = Image.new('RGBA', (im.width + 8, th + 4), (0, 0, 0, 0))
-            c.alpha_composite(im, (4, 0))
+        if name in SPLITS:  # split the held weapon off so it can swing on its own
+            poly, pv = SPLITS[name]
+            m = Image.new('L', im.size, 0)
+            for pg in (poly if isinstance(poly[0], list) else [poly]): ImageDraw.Draw(m).polygon(pg, fill=255)
+            al = np.array(im.getchannel('A')); mk = np.array(m) > 0
+            body = im.copy(); body.putalpha(Image.fromarray(np.where(mk, 0, al).astype(np.uint8)))
+            part = im.copy(); part.putalpha(Image.fromarray(np.where(mk, al, 0).astype(np.uint8)))
+            c, sc, ox = finish(body, bb, mir, th, cxf); c.save(os.path.join(OUT, 'ai_%s.png' % name))
+            cb, _, _ = finish(part, bb, mir, th, cxf); cb.save(os.path.join(OUT, 'ai_%s_part.png' % name))
+            print(name, 'PIVOT', round((pv[0] - bb[0]) * sc + ox, 1), round((pv[1] - bb[1]) * sc, 1), 'size', c.size)
+            continue
+        c, _, _ = finish(im, bb, mir, th, cxf)
         c.save(os.path.join(OUT, 'ai_%s.png' % name))
         print(name, c.size)
 

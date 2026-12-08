@@ -1208,7 +1208,7 @@ func toggle_equip() -> void:
 var bag: Array = []
 var equip_sel := "Weapon"
 const BAG_CAP := 24
-const SLOT_POS := {"Helm": Vector2(150, 10), "Necklace": Vector2(40, 100), "Cape": Vector2(260, 100), "Armor": Vector2(150, 110), "Weapon": Vector2(20, 200), "Gloves": Vector2(280, 200), "Belt": Vector2(150, 200), "Ring": Vector2(20, 290), "Earring": Vector2(280, 290), "Boots": Vector2(150, 300)}
+const SLOT_POS := {"Helm": Vector2(20, 10), "Necklace": Vector2(20, 105), "Armor": Vector2(20, 200), "Weapon": Vector2(20, 295), "Ring": Vector2(20, 390), "Cape": Vector2(280, 10), "Gloves": Vector2(280, 105), "Belt": Vector2(280, 200), "Earring": Vector2(280, 295), "Boots": Vector2(280, 390)}
 const SLOT_ICON := {"Helm": "HEL", "Necklace": "NEC", "Cape": "CAP", "Armor": "ARM", "Weapon": "WPN", "Gloves": "GLV", "Belt": "BLT", "Ring": "RNG", "Earring": "EAR", "Boots": "BTS"}
 
 func sell_price(g: Dictionary) -> int:
@@ -1266,6 +1266,13 @@ func draw_hero_figure(c: Control) -> void:
 	var jc: Color = JOBS[job].robe
 	var mid := Vector2(190, 215)
 	c.draw_circle(mid + Vector2(0, 40), 150.0, Color(0.14, 0.16, 0.24, 0.6))
+	var ft = Fx.tex("ai_" + job + "_front")
+	if ft != null:
+		var fs := 2.3
+		var fw: float = ft.get_width() * fs
+		var fh: float = ft.get_height() * fs
+		c.draw_texture_rect(ft, Rect2(190.0 - fw / 2.0, 450.0 - fh, fw, fh), false)
+		return
 	c.draw_rect(Rect2(mid + Vector2(-34, -40), Vector2(68, 110)), jc.darkened(0.2))
 	c.draw_rect(Rect2(mid + Vector2(-62, -34), Vector2(24, 90)), jc.darkened(0.35))
 	c.draw_rect(Rect2(mid + Vector2(38, -34), Vector2(24, 90)), jc.darkened(0.35))
@@ -1285,7 +1292,7 @@ func build_equip() -> void:
 	row.add_theme_constant_override("separation", 24)
 	equip_list.add_child(row)
 	var fig := Control.new()
-	fig.custom_minimum_size = Vector2(380, 420)
+	fig.custom_minimum_size = Vector2(380, 480)
 	fig.draw.connect(draw_hero_figure.bind(fig))
 	row.add_child(fig)
 	for sl in SLOT_POS:
@@ -1902,10 +1909,12 @@ func _process(delta: float) -> void:
 	for gsl in gear:
 		gt[str(gsl).to_lower()] = 2 if gear[gsl].epic else 1
 	Fx.gear_tier = gt
-	if atk_cd > last_atk_cd + 0.01: atk_anim = 0.2
+	if atk_cd > last_atk_cd + 0.01:
+		atk_anim = 0.3
+		Fx.atk_side = 1 - Fx.atk_side
 	last_atk_cd = atk_cd
 	atk_anim = maxf(0.0, atk_anim - delta)
-	Fx.punch_prog = 1.0 - atk_anim / 0.2 if atk_anim > 0.0 else 1.0
+	Fx.punch_prog = 1.0 - atk_anim / 0.3 if atk_anim > 0.0 else 1.0
 	var auto_near := false
 	if auto_on:
 		var ne = nearest_enemy(true)

@@ -94,13 +94,6 @@ static func ai_hero(ci: CanvasItem, p: Vector2, fx: float, style: String, pose: 
 		var br := sin(tm * 2.6)
 		sy = 1.0 + 0.025 * br
 		sx = 1.0 - 0.012 * br
-	if punch_prog < 1.0:
-		var k := sin(punch_prog * PI)
-		off = Vector2(sgn * 14.0 * k, 0)
-		tilt += (0.42 if style == "knight" else 0.18) * k
-		if style == "knight": off.x *= 1.5
-		sx += 0.10 * k
-		sy -= 0.07 * k
 	var sc := (0.75 + 0.02 * hero_tier)
 	var name := "ai_" + style
 	if face_vy < -0.45 and tex(name + "_back") != null: name += "_back"
@@ -111,9 +104,106 @@ static func ai_hero(ci: CanvasItem, p: Vector2, fx: float, style: String, pose: 
 		for d in [Vector2(2, 0), Vector2(-2, 0), Vector2(0, 2), Vector2(0, -2)]:
 			ai_draw(ci, name, feet, flip, gcol, sc * 1.03, bob, tilt, sx, sy, off + d)
 	ai_draw(ci, name, feet, flip, col, sc, bob, tilt, sx, sy, off)
+	if name == "ai_" + style: ai_parts(ci, style, feet, flip, col, sc, bob, tilt, sx, sy, a)
 	for k in epics * 2:
 		var ph2 := fmod(tm * 0.8 + k * 0.37, 1.0)
 		ci.draw_circle(p + Vector2(sin(k * 2.3 + tm) * 14.0, 22.0 - ph2 * 56.0), 2.0 * (1.0 - ph2) + 0.6, Color(0.85, 0.6, 1.0, (1.0 - ph2) * a))
+
+static var atk_side := 0
+const PART_PIVOT := {"knight": Vector2(110.1, 70.5), "wizard": Vector2(65.9, 61.7)}
+
+# the body stays put; only the held weapon / hands move during an attack
+static func ai_parts(ci: CanvasItem, style: String, feet: Vector2, flip: bool, col: Color, sc: float, bob: float, tilt: float, sx: float, sy: float, a: float) -> void:
+	var sgn := -1.0 if flip else 1.0
+	var base := Transform2D(tilt * sgn, Vector2(sx * sgn, sy), 0.0, feet + Vector2(0, bob))
+	var t = tex("ai_" + style)
+	if t == null: return
+	var tw: float = t.get_width()
+	var th: float = t.get_height()
+	var pr: float = punch_prog
+	var act := pr < 1.0
+	var k := sin(pr * PI)
+	var LP := func(px: float, py: float) -> Vector2: return Vector2((px - tw / 2.0) * sc, (py - th) * sc)
+	match style:
+		"knight", "wizard":
+			var pt = tex("ai_" + style + "_part")
+			if pt == null: return
+			var piv: Vector2 = PART_PIVOT[style]
+			var rot := 0.0
+			if act:
+				if style == "knight":
+					if pr < 0.14: rot = lerpf(0.0, -1.35, pr / 0.14)
+					elif pr < 0.62: rot = lerpf(-1.35, 0.95, pow((pr - 0.14) / 0.48, 0.6))
+					else: rot = lerpf(0.95, 0.0, (pr - 0.62) / 0.38)
+				else:
+					rot = 0.6 * k - 0.25 * sin(pr * PI * 2.0)
+			var P: Vector2 = LP.call(piv.x, piv.y)
+			ci.draw_set_transform_matrix(base * Transform2D(rot, Vector2.ONE, 0.0, P))
+			ci.draw_texture_rect(pt, Rect2(-tw / 2.0 * sc - P.x, -th * sc - P.y, tw * sc, th * sc), false, col)
+			if style == "knight" and act and pr > 0.14 and pr < 0.7:  # blade trail
+				var tip: Vector2 = Vector2((176.0 - piv.x) * sc, (79.0 - piv.y) * sc)
+				for i in 5:
+					var r2 := -0.18 * float(i + 1)
+					ci.draw_line(Vector2(14, 0).rotated(r2) * sc, tip.rotated(r2), Color(0.85, 0.95, 1.0, 0.35 - i * 0.06), 4.0)
+			ci.draw_set_transform_matrix(Transform2D.IDENTITY)
+		"monk":
+			if not act: return
+			ci.draw_set_transform_matrix(base)
+			var front := atk_side == 0
+			var from: Vector2 = LP.call(79.0, 58.0) if front else LP.call(28.0, 56.0)
+			var sh: Vector2 = LP.call(62.0, 45.0) if front else LP.call(40.0, 45.0)
+			var reach := (30.0 if front else 62.0) * sc
+			var f := from + Vector2(reach * ease(minf(pr / 0.4, 1.0), 0.4) * (1.0 if pr < 0.6 else 1.0 - (pr - 0.6) / 0.4), -3.0 * k)
+			ci.draw_line(sh, f, Color(0.93, 0.78, 0.62, a), 9.0 * sc)
+			ci.draw_circle(f, 9.5 * sc, Color(0.08, 0.06, 0.05, a))
+			ci.draw_circle(f, 8.0 * sc, Color(0.92, 0.9, 0.84, a))
+			ci.draw_arc(f, 8.0 * sc, 0.5, 2.6, 8, Color(0.6, 0.55, 0.5, a), 2.0)
+			if pr > 0.2 and pr < 0.7:
+				for i in 3:
+					ci.draw_line(f + Vector2(-20 - i * 8, (i - 1) * 6) * sc, f + Vector2(-6, (i - 1) * 3) * sc, Color(1, 1, 1, 0.5 - i * 0.12), 3.0)
+			ci.draw_set_transform_matrix(Transform2D.IDENTITY)
+		"cleric":
+			ci.draw_set_transform_matrix(base)
+			var kk := clampf(k * 1.6, 0.0, 1.0) if act else 0.0
+			var hand: Vector2 = LP.call(24.0, 40.0)
+			var lips: Vector2 = LP.call(47.0, 19.0)
+			var a0 := hand + Vector2(-9, 16) * sc
+			var a1 := hand + Vector2(8, -20) * sc
+			var b0 := lips + Vector2(-2, 2) * sc
+			var b1 := lips + Vector2(24, 9) * sc
+			var p0 := a0.lerp(b0, kk)
+			var p1 := a1.lerp(b1, kk)
+			ci.draw_line(p0, p1, Color(0.2, 0.14, 0.05, a), 5.0 * sc)
+			ci.draw_line(p0, p1, Color(0.95, 0.85, 0.5, a), 3.4 * sc)
+			ci.draw_line(p0.lerp(p1, 0.12), p0.lerp(p1, 0.3), Color(1, 0.95, 0.75, a), 3.6 * sc)
+			for i in 3:
+				ci.draw_circle(p0.lerp(p1, 0.5 + i * 0.14), 0.9 * sc, Color(0.25, 0.15, 0.05, a))
+			ci.draw_circle(p0.lerp(p1, 0.38), 3.4 * sc, Color(0.93, 0.78, 0.65, a))
+			if act:
+				for i in 3:
+					var nph := fmod(pr * 1.2 + i * 0.33, 1.0)
+					var np := p1 + Vector2(6 + nph * 24.0, -6 - nph * 22.0 + sin(nph * 9.0 + i) * 4.0) * sc
+					var nc := Color(1.0, 0.95, 0.5, (1.0 - nph) * a)
+					ci.draw_circle(np, 2.6 * sc, nc)
+					ci.draw_line(np + Vector2(2.4, 0) * sc, np + Vector2(2.4, -9) * sc, nc, 1.6)
+			ci.draw_set_transform_matrix(Transform2D.IDENTITY)
+		"ranger":
+			if not act: return
+			ci.draw_set_transform_matrix(base)
+			var c0: Vector2 = LP.call(44.0, 55.0)
+			var R := 25.0 * sc
+			var pull := (sin(minf(pr / 0.55, 1.0) * PI * 0.5) if pr < 0.55 else 0.0) * 14.0 * sc
+			var tipa := c0 + Vector2(cos(-1.1), sin(-1.1)) * R
+			var tipb := c0 + Vector2(cos(1.1), sin(1.1)) * R
+			var nock := Vector2(c0.x + R * 0.45 - pull, c0.y)
+			ci.draw_arc(c0, R, -1.1, 1.1, 20, Color(0.1, 0.06, 0.03, a), 5.0)
+			ci.draw_arc(c0, R, -1.1, 1.1, 20, Color(0.55, 0.38, 0.2, a), 3.0)
+			ci.draw_line(tipa, nock, Color(1, 1, 1, 0.9 * a), 1.2)
+			ci.draw_line(nock, tipb, Color(1, 1, 1, 0.9 * a), 1.2)
+			if pr < 0.55:
+				ci.draw_line(nock, nock + Vector2(34, 0) * sc, Color(0.85, 0.8, 0.6, a), 2.0)
+				ci.draw_colored_polygon(PackedVector2Array([nock + Vector2(34, 0) * sc, nock + Vector2(28, -3) * sc, nock + Vector2(28, 3) * sc]), Color(0.9, 0.9, 1.0, a))
+			ci.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 static func hero_sprite(ci: CanvasItem, p: Vector2, fx: float, style: String, pose: String, flash: bool, a: float) -> void:
 	var fi := 0
