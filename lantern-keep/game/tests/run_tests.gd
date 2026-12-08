@@ -23,16 +23,17 @@ func _init() -> void:
 	m.skill_single()
 	if m.enemies.size() != 1: fails += 1; print("FAIL single kill ", m.enemies.size())
 	m.enemies[0].curse_t = 5.0
+	m.cds = [0.0, 0.0, 0.0]
 	m.skill_meteor()
 	for i in 40: m.update_meteors(0.02)
 	if not m.enemies.is_empty(): fails += 1; print("FAIL meteor cursed one-hit")
 	m.spawn_enemy()
 	var un = m.enemies[0]
-	m.e_cd = 0.0
+	m.cds[0] = 0.0
 	m.skill_meteor()
 	for i in 40: m.update_meteors(0.02)
 	if un.dead or un.hp <= 0: fails += 1; print("FAIL meteor uncursed should survive one")
-	m.e_cd = 0.0
+	m.cds[0] = 0.0
 	m.skill_meteor()
 	for i in 40: m.update_meteors(0.02)
 	if not un.dead: fails += 1; print("FAIL meteor uncursed should die in two")
@@ -40,13 +41,15 @@ func _init() -> void:
 	var te = m.enemies[0]
 	te.position = m.player_pos + Vector2(190, 0)
 	m.facing = Vector2.RIGHT
+	m.cds = [0.0, 0.0, 0.0]
 	m.skill_thunder()
 	for i in 50: m.update_thunder(0.02)
 	if te.hp >= te.max_hp: fails += 1; print("FAIL thunder")
 	m.spawn_enemy()
 	var ce = m.enemies[0]
+	m.cds = [0.0, 0.0, 0.0]
 	m.skill_curse()
-	if ce.curse_t <= 0 or m.r_cd <= 0: fails += 1; print("FAIL curse")
+	if ce.curse_t <= 0 or m.cds[1] <= 0: fails += 1; print("FAIL curse")
 	var before: int = ce.hp
 	ce.take_hit(10, Vector2.RIGHT, 0.0)
 	if before - ce.hp != 10 - (ce.ac - 10): fails += 1; print("FAIL curse dmg ", before - ce.hp)
@@ -71,7 +74,7 @@ func _init() -> void:
 	m.cleric_cd = 0.0
 	m.update_cleric(0.01)
 	if m.notes.is_empty(): fails += 1; print("FAIL cleric")
-	m.q_cd = 0.0
+	m.cds[0] = 0.0
 	for i in 3:
 		m.spawn_enemy()
 	var cs: Array = m.enemies.duplicate()
@@ -91,6 +94,48 @@ func _init() -> void:
 	var hp0: int = m.lantern_hp
 	m.update_cleric(0.01)
 	if m.lantern_hp <= hp0 or absf(m.music_pen - 0.02) > 0.0001: fails += 1; print("FAIL cleric heal ", m.lantern_hp, " ", m.music_pen)
+	# --- all jobs smoke test ---
+	m.start_job("monk")
+	for jb in ["monk", "knight", "ranger", "cleric", "wizard"]:
+		m.job = jb
+		for e0 in m.enemies.duplicate():
+			e0.queue_free()
+		m.enemies.clear()
+		for i in 4:
+			m.spawn_enemy()
+			m.enemies[i].position = m.player_pos + Vector2(80 + i * 30, (i - 1.5) * 25)
+			m.enemies[i].speed = 0.0
+		m.facing = Vector2.RIGHT
+		var hp_before := 0
+		for e1 in m.enemies: hp_before += e1.hp
+		m.atk_cd = 0.0
+		m.attack()
+		for i in 3:
+			m.cds = [0.0, 0.0, 0.0]
+			m.use_skill(i)
+			for k in 60:
+				m.update_bolts(0.02); m.update_fx(0.02); m.update_prayer(0.02); m.update_thunder(0.02); m.update_q(0.02); m.update_meteors(0.02)
+		var hp_after := 0
+		for e1 in m.enemies:
+			if not e1.dead: hp_after += e1.hp
+		if hp_after >= hp_before: fails += 1; print("FAIL job dealt no damage ", jb)
+	# --- stun / boss / cards / pause ---
+	var bs := Enemy.new()
+	bs.setup("boss", 5)
+	var bhp: int = bs.hp
+	bs.take_hit(999, Vector2.RIGHT, 0.0)
+	if bs.dead or bs.hp != bhp - int(bhp * 0.15): fails += 1; print("FAIL boss instakill resist ", bs.hp)
+	bs.free()
+	m.apply_card("atk")
+	if m.atk_bonus < 3: fails += 1; print("FAIL card")
+	m.chosen = true
+	m.toggle_pause()
+	if not m.paused: fails += 1; print("FAIL pause")
+	m.toggle_pause()
+	if m.paused: fails += 1; print("FAIL unpause")
+	m.wave = 4
+	m.start_night()
+	if m.boss_ref == null or m.wave != 5: fails += 1; print("FAIL boss spawn")
 	Engine.time_scale = 1.0
 	print("tests done, failures: ", fails)
 	quit(fails)

@@ -14,6 +14,8 @@ var flash := 0.0
 var dead := false
 var curse_t := 0.0
 var curse_fx := 0.0
+var stun_t := 0.0
+var frozen := false
 var atk_cd := 0.0
 var atk_dmg := 5
 var reach := 50.0
@@ -28,6 +30,7 @@ func setup(k: String, wave: int) -> void:
 		"bat": hp_m = 0.6; sp_m = 1.7
 		"spider": hp_m = 0.9; sp_m = 1.25
 		"ogre": hp_m = 3.5; sp_m = 0.55; ac += 2; atk_dmg = 12; reach = 62.0
+		"boss": hp_m = 14.0; sp_m = 0.4; ac += 3; atk_dmg = 30; reach = 90.0
 	max_hp = int(30.0 * pow(1.3, wave - 1) * hp_m)
 	hp = max_hp
 	ac += int(wave * 0.5)
@@ -38,6 +41,11 @@ func _process(delta: float) -> void:
 	if dead: return
 	flash = maxf(0.0, flash - delta)
 	curse_fx = maxf(0.0, curse_fx - delta)
+	if stun_t > 0.0:
+		stun_t -= delta
+		if stun_t <= 0.0: frozen = false
+		queue_redraw()
+		return
 	if curse_t > 0.0: curse_t -= delta
 	var to := target - position
 	if knock.length() > 5.0:
@@ -57,10 +65,11 @@ func cur_ac() -> int:
 
 func take_hit(dmg: int, dir: Vector2, force: float) -> void:
 	if dead: return
-	dmg = maxi(1, dmg - cur_ac())
+	if kind == "boss" and dmg >= 900: dmg = int(max_hp * 0.15)
+	else: dmg = maxi(1, dmg - cur_ac())
 	hp -= dmg
 	flash = 0.12
-	knock = dir * force * (0.3 if kind == "ogre" else 1.0)
+	knock = dir * force * (0.3 if kind == "ogre" else (0.08 if kind == "boss" else 1.0))
 	scale = Vector2(1.3, 0.7)
 	create_tween().tween_property(self, "scale", Vector2.ONE, 0.15)
 	if hp <= 0:
@@ -73,6 +82,7 @@ func take_hit(dmg: int, dir: Vector2, force: float) -> void:
 func _col(normal: Color) -> Color:
 	if flash > 0.0: return Color.WHITE
 	if curse_t > 0.0: return Color(0.85, 0.12, 0.12)
+	if frozen and stun_t > 0.0: return Color(0.6, 0.85, 1.0)
 	return normal
 
 func _draw() -> void:
@@ -112,9 +122,11 @@ func _draw() -> void:
 			draw_circle(Vector2(-3, -10), 2, Color(1, 0.15, 0.15))
 			draw_circle(Vector2(3, -10), 2, Color(1, 0.15, 0.15))
 			bar_y = -30.0
-		"ogre":
+		"ogre", "boss":
+			var sc := 1.0 if kind == "ogre" else 1.8
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2(sc, sc))
 			draw_rect(Rect2(-24, 26, 48, 6), Color(0, 0, 0, 0.35))
-			var c := _col(Color(0.45, 0.5, 0.3))
+			var c := _col(Color(0.45, 0.5, 0.3) if kind == "ogre" else Color(0.55, 0.22, 0.28))
 			draw_rect(Rect2(-18, 16, 12, 14), c.darkened(0.3))
 			draw_rect(Rect2(6, 16, 12, 14), c.darkened(0.3))
 			draw_rect(Rect2(-24, -16, 48, 36), c)
@@ -127,7 +139,10 @@ func _draw() -> void:
 			draw_rect(Rect2(4, -30, 5, 5), Color(1, 0.8, 0.1))
 			draw_rect(Rect2(-8, -20, 4, 6), Color.WHITE)
 			draw_rect(Rect2(4, -20, 4, 6), Color.WHITE)
-			bar_y = -52.0
+			if kind == "boss":
+				draw_colored_polygon(PackedVector2Array([Vector2(-13, -36), Vector2(-13, -50), Vector2(-6, -42), Vector2(0, -54), Vector2(6, -42), Vector2(13, -50), Vector2(13, -36)]), Color(1.0, 0.85, 0.2))
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			bar_y = -52.0 * sc - (12.0 if kind == "boss" else 0.0)
 	if curse_fx > 0.0:
 		var k := 1.0 - curse_fx / 0.8
 		var cc := Vector2(0, bar_y - 20 - 18 * k)
@@ -136,9 +151,13 @@ func _draw() -> void:
 		draw_line(cc + Vector2(-9, -9), cc + Vector2(9, 9), rc, 3)
 		draw_line(cc + Vector2(9, -9), cc + Vector2(-9, 9), rc, 3)
 		draw_circle(cc, 5, Color(0.6, 0.0, 0.0, 1.0 - k))
-	var w := 40.0 if kind != "ogre" else 56.0
+	var w := 40.0 if (kind != "ogre" and kind != "boss") else (56.0 if kind == "ogre" else 110.0)
 	var ratio := clampf(float(hp) / max_hp, 0.0, 1.0)
 	draw_rect(Rect2(-w / 2 - 1, bar_y - 1, w + 2, 8), Color.BLACK)
 	draw_rect(Rect2(-w / 2, bar_y, w * ratio, 6), Color(0.9, 0.15, 0.15))
+	if stun_t > 0.0:
+		var sa := Time.get_ticks_msec() * 0.008
+		for si in 3:
+			draw_circle(Vector2(cos(sa + si * 2.1) * 14.0, bar_y - 12 + sin(sa + si * 2.1) * 4.0), 3, Color(1.0, 0.95, 0.3))
 	var acc := Color(1.0, 0.4, 0.4) if curse_t > 0.0 else Color(0.8, 0.85, 0.9)
 	draw_string(ThemeDB.fallback_font, Vector2(-14, bar_y - 4), "AC %d" % cur_ac(), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, acc)
