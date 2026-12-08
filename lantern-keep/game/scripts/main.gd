@@ -130,7 +130,7 @@ var cam: Camera2D
 
 func _ready() -> void:
 	if cam != null: return
-	for k in ["boom", "whistle", "hit", "whoosh", "thump", "curse", "note"]: sounds[k] = Fx.synth(k)
+	for k in ["boom", "whistle", "hit", "whoosh", "thump", "curse", "note", "punch", "slash", "stab", "fireball", "harp", "crack", "rise", "crasher", "assassin", "warcry", "vanish"]: sounds[k] = Fx.synth(k)
 	cam = Camera2D.new()
 	cam.position = player_pos
 	cam.limit_left = 0
@@ -520,6 +520,7 @@ func _process(delta: float) -> void:
 	if over:
 		if Input.is_action_just_pressed("ui_accept"): retry_wave()
 		return
+	Fx.halt = paused or not chosen or choosing or over
 	if paused or not chosen or choosing:
 		queue_redraw()
 		hudc.queue_redraw()
@@ -702,6 +703,7 @@ func pick_kind() -> String:
 	return kinds[randi() % kinds.size()]
 
 func retry_wave() -> void:
+	Fx.halt = false
 	for e in enemies: if is_instance_valid(e): e.queue_free()
 	enemies.clear()
 	notes.clear()
@@ -818,14 +820,13 @@ func shoot(kind: String) -> void:
 		for i in 3:
 			var ang := f.angle() + (i - 1) * 0.28
 			bolts.append({"pos": player_pos + Vector2.from_angle(ang) * 24.0, "dir": Vector2.from_angle(ang), "dmg": 7 + mag_bonus, "kind": "note", "life": 1.0, "ph": randf() * 6.0})
-		sfx("note", -4.0, randf_range(0.9, 1.4))
-		sfx("note", -8.0, randf_range(1.4, 1.9))
+		sfx("harp", -4.0, randf_range(0.8, 1.6))
+		sfx("harp", -9.0, randf_range(1.6, 2.2))
 	elif kind == "fire":
 		var sgn := 1.0 if face_x >= 0.0 else -1.0
 		var src := player_pos + Vector2(sgn * 19.0, -34.0)
 		bolts.append({"pos": src, "dir": (f * 700.0 + player_pos - src).normalized() if best == null else (best.position - src).normalized(), "dmg": 12 + mag_bonus, "kind": "fire", "life": 1.1, "ph": 0.0})
-		sfx("whoosh", -2.0, 0.7)
-		sfx("rise", -10.0, 1.4)
+		sfx("fireball", -2.0, randf_range(0.9, 1.2))
 	else:
 		bolts.append({"pos": player_pos + f * 20.0, "dir": f, "dmg": 9 + atk_bonus, "kind": "arrow", "life": 0.9, "ph": 0.0})
 		sfx("whoosh", -6.0, 1.3)
@@ -855,7 +856,7 @@ func attack_stab() -> void:
 		hit_enemy(tgt, dmg, facing, 260.0, Color(0.8, 0.5, 1.0))
 		Fx.popup_text(self, tgt.position, "BACKSTAB!", Color(0.8, 0.5, 1.0))
 		sfx("hit", 1.0, 1.4)
-		sfx("whoosh", -2.0, 1.8)
+		sfx("stab", 0.0, randf_range(0.9, 1.2))
 		shake = maxf(shake, 7.0)
 		if is_inside_tree(): Fx.hitstop(get_tree(), 0.05)
 		stealth_t = 1.2
@@ -906,7 +907,7 @@ func attack_melee(mult: float, reach_add: float) -> void:
 	swing_len = 0.2 if job == "knight" else 0.12
 	swing = swing_len
 	punch_t = 0.16 if job == "monk" else 0.0
-	sfx("whoosh", -6.0, randf_range(0.9, 1.2))
+	sfx("slash" if job == "knight" else "punch", -3.0, randf_range(0.9, 1.2))
 	combo_reset = 0.7
 	var hit_any := false
 	var finisher := combo_i == 2
@@ -1101,8 +1102,10 @@ func knight_q() -> void:
 			hit = true
 			hit_enemy(e, 120 + atk_bonus * 3, d.normalized(), 900.0, Color(1.0, 0.5, 0.3))
 	shake = maxf(shake, 18.0)
-	sfx("crack", 5.0, 0.8)
-	sfx("thump", 4.0)
+	sfx("crasher", 5.0)
+	add_ring(player_pos + f * 90.0, Color(1.0, 0.5, 0.3), 120.0, 0.45)
+	add_ring(player_pos + f * 160.0, Color(1.0, 0.3, 0.2), 90.0, 0.55)
+	Fx.popup_text(self, player_pos, "CRASHER!", Color(1.0, 0.5, 0.3))
 	player_pos += f * 20.0
 	if hit and is_inside_tree(): Fx.hitstop(get_tree(), 0.12)
 
@@ -1116,7 +1119,7 @@ func knight_e() -> void:
 			e.knock = d.normalized() * 550.0
 	add_ring(player_pos, Color(1.0, 0.6, 0.2), 290.0, 0.5)
 	shake = maxf(shake, 14.0)
-	sfx("boom", 0.0, 0.8)
+	sfx("warcry", 3.0)
 	Fx.popup_text(self, player_pos, "WAR CRY!", Color(1.0, 0.6, 0.2))
 
 func knight_r() -> void:
@@ -1136,8 +1139,9 @@ func ranger_q() -> void:
 	cds[0] = 6.0 * cd_mult
 	beams.append({"a": player_pos, "b": tgt.position, "t": 0.0, "life": 0.4})
 	hit_enemy(tgt, 150 + atk_bonus * 3, (tgt.position - player_pos).normalized(), 500.0, Color(1.0, 1.0, 1.0))
-	sfx("crack", 6.0, 1.4)
-	sfx("whistle", -2.0, 1.6)
+	sfx("assassin", 5.0)
+	for gi in 5: ghosts.append({"pos": player_pos.lerp(tgt.position, gi / 5.0), "t": 0.0, "life": 0.4})
+	Fx.popup_text(self, tgt.position, "ASSASSINATE!", Color(0.8, 0.4, 1.0))
 	shake = maxf(shake, 12.0)
 	if is_inside_tree(): Fx.hitstop(get_tree(), 0.1)
 
@@ -1147,8 +1151,8 @@ func ranger_e() -> void:
 	for i in 9:
 		var ang := facing.angle() + (i - 4) * 0.12
 		bolts.append({"pos": player_pos + Vector2.from_angle(ang) * 20.0, "dir": Vector2.from_angle(ang), "dmg": 12 + atk_bonus, "kind": "arrow", "life": 0.8})
-	sfx("whoosh", 0.0, 1.4)
-	sfx("whoosh", -2.0, 1.1)
+	sfx("stab", 0.0, 1.3)
+	sfx("stab", -2.0, 1.0)
 
 func ranger_r() -> void:
 	if cds[2] > 0.0: return
@@ -1160,7 +1164,7 @@ func ranger_r() -> void:
 		ghosts.append({"pos": start.lerp(player_pos, i / 5.0), "t": 0.0, "life": 0.35})
 	move_buff_t = 2.0
 	stealth_t = 3.0
-	sfx("whoosh", 2.0, 1.8)
+	sfx("vanish", 2.0)
 
 func cleric_q() -> void:
 	if cds[0] > 0.0: return
@@ -1396,6 +1400,7 @@ func meteor_land(m: Dictionary) -> void:
 	if is_inside_tree() and meteors.is_empty(): Fx.hitstop(get_tree(), 0.12)
 
 func end_game(win: bool) -> void:
+	Fx.halt = true
 	over = true
 	over_box.visible = true
 	over_label.text = "The lantern went out at wave %d" % wave

@@ -8,6 +8,7 @@ static var last_mult := 1.0
 static var hero_elem := "earth"
 static var necklace := false
 static var force_elem := ""
+static var halt := false
 const ELEMS := ["fire", "water", "wind", "earth"]
 const BEATS := {"fire": "wind", "wind": "earth", "earth": "water", "water": "fire"}
 
@@ -142,6 +143,15 @@ static func synth(kind: String) -> AudioStreamWAV:
 		"note": dur = 0.3
 		"crack": dur = 0.25
 		"rise": dur = 0.4
+		"punch": dur = 0.18
+		"slash": dur = 0.2
+		"crasher": dur = 0.7
+		"assassin": dur = 0.5
+		"warcry": dur = 0.6
+		"vanish": dur = 0.35
+		"stab": dur = 0.14
+		"fireball": dur = 0.5
+		"harp": dur = 0.5
 	var n := int(rate * dur)
 	var data := PackedByteArray()
 	data.resize(n * 2)
@@ -180,6 +190,41 @@ static func synth(kind: String) -> AudioStreamWAV:
 				ph += TAU * (110.0 + 18.0 * sin(t * 40.0)) / rate
 				y = y * 0.95 + randf_range(-1, 1) * 0.05
 				v = (sin(ph) * 0.6 + y) * sin(PI * k) * 0.9
+			"punch":
+				ph += TAU * (120.0 - 80.0 * k) / rate
+				v = sin(ph) * exp(-t * 20.0) * 1.1 + randf_range(-0.4, 0.4) * exp(-t * 90.0)
+			"slash":
+				ph += TAU * (4200.0 - 2400.0 * k) / rate
+				y = y * 0.15 + randf_range(-1, 1) * 0.85
+				var seg := fmod(k * 2.0, 1.0)
+				v = (y * 0.55 + sin(ph) * 0.35) * sin(PI * seg) * exp(-k * 2.0)
+			"crasher":
+				ph += TAU * (70.0 - 40.0 * k) / rate
+				y = y * 0.5 + randf_range(-1, 1) * 0.5
+				v = sin(ph) * exp(-t * 6.0) * 1.1 + y * exp(-t * 30.0) * 1.0 + sin(TAU * 1400.0 * t) * exp(-t * 9.0) * 0.3
+			"assassin":
+				ph += TAU * (2600.0 - 2200.0 * k) / rate
+				y = y * 0.4 + randf_range(-1, 1) * 0.6
+				var gate := 1.0 if k < 0.35 else 0.0
+				v = (sin(ph) * 0.3 + y * 0.3) * gate * exp(-t * 5.0) + sin(TAU * 55.0 * t) * exp(-maxf(t - 0.17, 0.0) * 12.0) * (0.0 if k < 0.34 else 1.1)
+			"warcry":
+				ph += TAU * (95.0 + 25.0 * sin(t * 30.0)) / rate
+				y = y * 0.7 + randf_range(-1, 1) * 0.3
+				v = (sin(ph) * 0.6 + sin(ph * 2.0) * 0.3 + y * 0.4) * sin(PI * minf(k * 1.2, 1.0)) * (1.0 - k * 0.4)
+			"vanish":
+				ph += TAU * (1800.0 - 1500.0 * k) / rate
+				y = y * 0.9 + randf_range(-1, 1) * 0.1
+				v = (y * 2.0 + sin(ph) * 0.2) * sin(PI * k)
+			"stab":
+				ph += TAU * (3200.0 - 2400.0 * k) / rate
+				v = sin(ph) * 0.35 * exp(-t * 18.0) + randf_range(-0.2, 0.2) * exp(-t * 40.0)
+			"fireball":
+				ph += TAU * (140.0 + 500.0 * k) / rate
+				y = y * 0.85 + randf_range(-1, 1) * 0.15
+				v = (y * 2.2 + sin(ph) * 0.4) * sin(PI * k) * (1.0 + 0.5 * sin(t * 90.0))
+			"harp":
+				ph += TAU * 523.0 / rate
+				v = (sin(ph) * 0.5 + sin(ph * 2.0) * 0.25 + sin(ph * 3.0) * 0.1) * exp(-t * 6.0)
 			"thump":
 				ph += TAU * (160.0 - 100.0 * k) / rate
 				v = sin(ph) * exp(-t * 14.0) + randf_range(-0.3, 0.3) * exp(-t * 50.0)

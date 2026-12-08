@@ -40,7 +40,7 @@ func setup(k: String, wave: int) -> void:
 	atk_dmg = int(atk_dmg * pow(1.15, wave - 1))
 
 func _process(delta: float) -> void:
-	if dead: return
+	if dead or Fx.halt: return
 	flash = maxf(0.0, flash - delta)
 	curse_fx = maxf(0.0, curse_fx - delta)
 	if stun_t > 0.0:
