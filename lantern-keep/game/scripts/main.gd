@@ -333,7 +333,7 @@ func _ready() -> void:
 	cam.limit_right = int(WORLD.x)
 	cam.limit_bottom = int(WORLD.y)
 	cam.position_smoothing_enabled = true
-	cam.position_smoothing_speed = 8.0
+	cam.position_smoothing_speed = 5.0
 	add_child(cam)
 	var cl := CanvasLayer.new()
 	hud = Label.new()
@@ -614,6 +614,7 @@ func toggle_auto() -> void:
 	if auto_btn != null: auto_btn.text = "Auto: %s (V)" % ("ON" if auto_on else "OFF")
 
 const AUTO_R := 290.0
+const CAM_ZOOM := 0.75
 var card_t := 0.0
 var card_title: Label
 
@@ -1181,9 +1182,9 @@ func _process(delta: float) -> void:
 	if lantern_hp <= 0: end_game(false)
 	# shake
 	shake = move_toward(shake, 0.0, 40.0 * delta)
-	cam.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake * 0.4
+	cam.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake * 0.28
 	cam_punch = move_toward(cam_punch, 0.0, 0.5 * delta)
-	cam.zoom = Vector2.ONE * (1.0 + cam_punch)
+	cam.zoom = Vector2.ONE * (CAM_ZOOM + cam_punch * 0.5)
 	flash_t = maxf(0.0, flash_t - delta)
 	kill_t -= delta
 	if kill_t <= 0.0: kill_streak = 0
@@ -2331,7 +2332,7 @@ func _draw() -> void:
 	var night := phase == "night"
 	var dim := 0.5 if night else 1.0
 	var cc := cam.get_screen_center_position() if cam != null else Vector2(640, 360)
-	var vr := Rect2(cc - Vector2(680, 400), Vector2(1360, 800))
+	var vr := Rect2(cc - Vector2(920, 530), Vector2(1840, 1060))
 	var gx0 := maxi(int(vr.position.x / 64.0), 0)
 	var gx1 := mini(int(vr.end.x / 64.0) + 1, int(WORLD.x / 64.0))
 	var gy0 := maxi(int(vr.position.y / 64.0), 0)
@@ -2652,7 +2653,7 @@ func _draw() -> void:
 		# rising pillar of light
 		draw_rect(Rect2(b.pos.x - 14 * (1.0 - k), b.pos.y - 160 * k, 28 * (1.0 - k), 160 * k), Color(0.6, 0.85, 1.0, 0.5 * (1.0 - k)))
 	if meteor_flash > 0.0:
-		draw_rect(Rect2(cam.get_screen_center_position() - Vector2(640, 360), Vector2(1280, 720)), Color(0.5, 0.8, 1.0, meteor_flash * 1.0))
+		draw_rect(Rect2(cam.get_screen_center_position() - Vector2(900, 520), Vector2(1800, 1040)), Color(0.5, 0.8, 1.0, meteor_flash * 1.0))
 
 func weapon_glow() -> void:
 	var aura := Fx.elem_color(Fx.hero_elem)
@@ -2896,6 +2897,6 @@ func _draw_hud() -> void:
 		else:
 			hudc.draw_circle(mp3, 1.6 if me.kind != "ogre" else 2.6, Color(1.0, 0.35, 0.35))
 	hudc.draw_circle(mm.position + player_pos * ms, 3.0, Color(0.4, 1.0, 0.5))
-	var vsz := Vector2(1280, 720) * ms
+	var vsz := Vector2(1280, 720) / CAM_ZOOM * ms
 	hudc.draw_rect(Rect2(mm.position + player_pos * ms - vsz / 2.0, vsz), Color(1, 1, 1, 0.5), false, 1.0)
 	hudc.draw_rect(mm.grow(3), Color(0.85, 0.7, 0.3), false, 2.0)
