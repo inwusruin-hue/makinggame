@@ -4,11 +4,11 @@ extends Node2D
 const DAY_TIME := 6.0
 const WORLD := Vector2(2560, 1440)
 const JOBS := {
-	"monk": {"name": "Monk", "desc": "Punch combo\nChain kick, Dragon\nFocus, Whirl", "robe": Color(0.9, 0.55, 0.2), "hair": Color(0.1, 0.1, 0.1), "col": Color(1.0, 0.7, 0.2), "skills": [["Chain Kick", 4.0], ["Dragon", 6.0], ["Focus", 12.0], ["Whirl", 9.0]]},
-	"knight": {"name": "Knight", "desc": "Sword swings\nSlayer, War cry\nIron wall, Charge", "robe": Color(0.55, 0.62, 0.75), "hair": Color(0.35, 0.25, 0.15), "col": Color(0.7, 0.8, 1.0), "skills": [["Slayer", 5.0], ["War Cry", 10.0], ["Iron Wall", 15.0], ["Charge", 9.0]]},
-	"ranger": {"name": "Rogue", "desc": "Stealth backstab\nExecute, Knives\nVanish, Smoke", "robe": Color(0.25, 0.5, 0.3), "hair": Color(0.45, 0.3, 0.1), "col": Color(0.4, 0.9, 0.5), "skills": [["Execute", 6.0], ["Knives", 8.0], ["Vanish", 5.0], ["Smoke", 10.0]]},
-	"cleric": {"name": "Cleric", "desc": "Music attack\nPrayer, Holy light\nJudgment, Sanctum", "robe": Color(0.95, 0.95, 0.9), "hair": Color(0.9, 0.75, 0.2), "col": Color(1.0, 0.9, 0.5), "skills": [["Prayer", 12.0], ["Holy", 10.0], ["Judge", 12.0], ["Sanctum", 14.0]]},
-	"wizard": {"name": "Wizard", "desc": "Staff fireball\nMeteor, CURSE\nFrost, Lightning", "robe": Color(0.4, 0.3, 0.7), "hair": Color(0.8, 0.8, 0.9), "col": Color(0.5, 0.7, 1.0), "skills": [["Meteor", 15.0], ["Curse", 3.0], ["Frost", 9.0], ["Chain", 6.0]]},
+	"monk": {"name": "Ironfist", "desc": "Punch combo\nChain kick, Dragon\nFocus, Whirl", "robe": Color(0.9, 0.55, 0.2), "hair": Color(0.1, 0.1, 0.1), "col": Color(1.0, 0.7, 0.2), "skills": [["Chain Kick", 4.0], ["Dragon", 6.0], ["Focus", 12.0], ["Whirl", 9.0]]},
+	"knight": {"name": "Bladeguard", "desc": "Sword swings\nSlayer, War cry\nIron wall, Charge", "robe": Color(0.55, 0.62, 0.75), "hair": Color(0.35, 0.25, 0.15), "col": Color(0.7, 0.8, 1.0), "skills": [["Slayer", 5.0], ["War Cry", 10.0], ["Iron Wall", 15.0], ["Charge", 9.0]]},
+	"ranger": {"name": "Nightstalker", "desc": "Stealth backstab\nExecute, Knives\nVanish, Smoke", "robe": Color(0.25, 0.5, 0.3), "hair": Color(0.45, 0.3, 0.1), "col": Color(0.4, 0.9, 0.5), "skills": [["Execute", 6.0], ["Knives", 8.0], ["Vanish", 5.0], ["Smoke", 10.0]]},
+	"cleric": {"name": "Hymnweaver", "desc": "Music attack\nPrayer, Holy light\nJudgment, Sanctum", "robe": Color(0.95, 0.95, 0.9), "hair": Color(0.9, 0.75, 0.2), "col": Color(1.0, 0.9, 0.5), "skills": [["Prayer", 12.0], ["Holy", 10.0], ["Judge", 12.0], ["Sanctum", 14.0]]},
+	"wizard": {"name": "Starcaller", "desc": "Staff fireball\nMeteor, CURSE\nFrost, Lightning", "robe": Color(0.4, 0.3, 0.7), "hair": Color(0.8, 0.8, 0.9), "col": Color(0.5, 0.7, 1.0), "skills": [["Meteor", 15.0], ["Curse", 3.0], ["Frost", 9.0], ["Chain", 6.0]]},
 }
 const CARDS := [
 	{"id": "atk", "name": "Power", "desc": "ATK +%d", "lo": 2, "hi": 6},
