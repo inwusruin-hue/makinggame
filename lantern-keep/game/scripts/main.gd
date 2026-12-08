@@ -112,6 +112,33 @@ func theme_decor(tp: Vector2, hsh: int, th_i: int, dim: float) -> void:
 
 var _dm := 1.0
 
+func draw_logo(c: Control) -> void:
+	var font := ThemeDB.fallback_font
+	var e := Vector2(80, 76)
+	for k in 4:
+		c.draw_circle(e, 78.0 - k * 10.0, Color(1.0, 0.7, 0.2, 0.05 + k * 0.02))
+	c.draw_circle(e, 58.0, Color(0.9, 0.7, 0.25))
+	c.draw_circle(e, 52.0, Color(0.07, 0.09, 0.16))
+	c.draw_arc(e, 45.0, 0.0, TAU, 48, Color(0.5, 0.75, 1.0, 0.7), 2.0)
+	# castle silhouette
+	var st := Color(0.78, 0.8, 0.9)
+	c.draw_rect(Rect2(e + Vector2(-26, -2), Vector2(52, 36)), st)
+	c.draw_rect(Rect2(e + Vector2(-34, -16), Vector2(16, 50)), st.darkened(0.12))
+	c.draw_rect(Rect2(e + Vector2(18, -16), Vector2(16, 50)), st.darkened(0.12))
+	for bx in [-34.0, -26.0, -18.0, 18.0, 26.0, 34.0]:
+		c.draw_rect(Rect2(e + Vector2(bx - 3.0, -22), Vector2(6, 8)), st.darkened(0.12))
+	c.draw_rect(Rect2(e + Vector2(-8, 14), Vector2(16, 20)), Color(0.07, 0.09, 0.16))
+	c.draw_rect(Rect2(e + Vector2(-3, -34), Vector2(6, 34)), st.darkened(0.2))
+	# lantern flame
+	c.draw_circle(e + Vector2(0, -42), 14.0, Color(1.0, 0.8, 0.3, 0.25))
+	c.draw_colored_polygon(PackedVector2Array([e + Vector2(0, -60), e + Vector2(7, -42), e + Vector2(0, -34), e + Vector2(-7, -42)]), Color(1.0, 0.75, 0.2))
+	c.draw_colored_polygon(PackedVector2Array([e + Vector2(0, -52), e + Vector2(3, -42), e + Vector2(0, -38), e + Vector2(-3, -42)]), Color(1.0, 0.95, 0.7))
+	# name
+	c.draw_string(font, Vector2(158, 84), "SIEGE", HORIZONTAL_ALIGNMENT_LEFT, -1, 72, Color(0.25, 0.1, 0.03))
+	c.draw_string(font, Vector2(154, 80), "SIEGE", HORIZONTAL_ALIGNMENT_LEFT, -1, 72, Color(1.0, 0.85, 0.35))
+	c.draw_string(font, Vector2(158, 116), L("Endless Waves"), HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color(0.75, 0.88, 1.0))
+	c.draw_line(Vector2(158, 94), Vector2(430, 94), Color(1.0, 0.8, 0.3, 0.6), 2.0)
+
 func switch_lang() -> void:
 	if chosen and wave > 0: save_game(true)
 	Fx.lang = "en" if Fx.lang == "ko" else "ko"
@@ -687,9 +714,13 @@ func _ready() -> void:
 	pcc.set_anchors_preset(Control.PRESET_FULL_RECT)
 	pause_box.add_child(pcc)
 	var pvb := VBoxContainer.new()
-	pvb.custom_minimum_size = Vector2(320, 0)
+	pvb.custom_minimum_size = Vector2(440, 0)
 	pvb.add_theme_constant_override("separation", 14)
 	pcc.add_child(pvb)
+	var logo := Control.new()
+	logo.custom_minimum_size = Vector2(440, 150)
+	logo.draw.connect(draw_logo.bind(logo))
+	pvb.add_child(logo)
 	var pl := Label.new()
 	pl.text = L("Paused")
 	pl.add_theme_font_size_override("font_size", 40)
@@ -701,7 +732,7 @@ func _ready() -> void:
 	pr.pressed.connect(toggle_pause)
 	pvb.add_child(pr)
 	save_edit = LineEdit.new()
-	save_edit.placeholder_text = "Save name (optional)"
+	save_edit.placeholder_text = L("Save name (optional)")
 	save_edit.custom_minimum_size = Vector2(320, 36)
 	pvb.add_child(save_edit)
 	var psv := Button.new()
@@ -914,6 +945,14 @@ func _ready() -> void:
 	svb.add_theme_constant_override("separation", 24)
 	scc.add_child(svb)
 	var st := Label.new()
+	var ttl := Label.new()
+	ttl.text = L("SIEGE: Endless Waves")
+	ttl.add_theme_font_size_override("font_size", 64)
+	ttl.add_theme_color_override("font_color", Color(1.0, 0.85, 0.35))
+	ttl.add_theme_color_override("font_outline_color", Color(0.3, 0.1, 0.05))
+	ttl.add_theme_constant_override("outline_size", 10)
+	ttl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	svb.add_child(ttl)
 	st.text = L("Choose your hero")
 	var slang := Button.new()
 	slang.text = "Language: 한국어 / English"

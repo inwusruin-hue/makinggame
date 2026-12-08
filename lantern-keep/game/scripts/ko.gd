@@ -407,4 +407,6 @@ const D := {
 	"day": "낮",
 	"night": "밤",
 	"needs": "필요",
+	"SIEGE: Endless Waves": "SIEGE: 무한 웨이브",
+	"Endless Waves": "무한 웨이브",
 }
