@@ -106,7 +106,7 @@ func _process(delta: float) -> void:
 	# shake
 	shake = move_toward(shake, 0.0, 40.0 * delta)
 	cam.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake
-	hud.text = "Wave %d  [%s %d]   Lantern HP: %d   WASD/Arrows move, Space/J attack   Q kick-kill / E meteor / R curse all" % [wave, phase, int(maxf(timer, 0)), lantern_hp]
+	hud.text = "Wave %d  [%s %d]   Lantern HP: %d   WASD/Arrows move, Space/J attack   Q punch-kill / E meteor / R curse all" % [wave, phase, int(maxf(timer, 0)), lantern_hp]
 	queue_redraw()
 	hudc.queue_redraw()
 

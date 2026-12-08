@@ -53,7 +53,7 @@ static func draw_person(ci: CanvasItem, p: Vector2, fx: float, robe: Color, skin
 	r.a = a; s.a = a; h.a = a; dark.a = a
 	ci.draw_rect(Rect2(p.x - 12, p.y + 14, 24, 5), Color(0, 0, 0, 0.35 * a))  # shadow
 	ci.draw_rect(Rect2(p.x - 8, p.y + 4, 6, 13), dark)
-	if not kick: ci.draw_rect(Rect2(p.x + 2, p.y + 4, 6, 13), dark)
+	ci.draw_rect(Rect2(p.x + 2, p.y + 4, 6, 13), dark)
 	ci.draw_rect(Rect2(p.x - 10, p.y - 12, 20, 18), r)
 	ci.draw_rect(Rect2(p.x - 10, p.y + 2, 20, 3), dark)
 	ci.draw_rect(Rect2(p.x - 14, p.y - 10, 5, 14), r)
@@ -63,8 +63,10 @@ static func draw_person(ci: CanvasItem, p: Vector2, fx: float, robe: Color, skin
 	ci.draw_rect(Rect2(p.x + fx * 2 - 4, p.y - 20, 2, 2), Color(0, 0, 0, a))
 	ci.draw_rect(Rect2(p.x + fx * 2 + 2, p.y - 20, 2, 2), Color(0, 0, 0, a))
 	if kick:
-		ci.draw_line(p + Vector2(0, 8), p + Vector2(fx * 38, -2), dark, 9)
-		ci.draw_circle(p + Vector2(fx * 40, -3), 7, s)
+		# straight punch: extended arm + fist
+		ci.draw_line(p + Vector2(fx * 6, -8), p + Vector2(fx * 40, -8), r, 8)
+		ci.draw_circle(p + Vector2(fx * 44, -8), 8, s)
+		ci.draw_line(p + Vector2(fx * 52, -8), p + Vector2(fx * 70, -8), Color(1, 1, 1, 0.8 * a), 3)
 
 # ---- procedural sounds (no audio files needed) ----
 static func synth(kind: String) -> AudioStreamWAV:
