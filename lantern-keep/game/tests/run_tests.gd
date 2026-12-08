@@ -1,6 +1,7 @@
 extends SceneTree
 
 func _init() -> void:
+	Fx.force_elem = "fire"
 	var m = load("res://scripts/main.gd").new()
 	root.add_child(m)
 	m._ready()
@@ -23,7 +24,7 @@ func _init() -> void:
 	m.skill_single()
 	if m.enemies.size() != 1: fails += 1; print("FAIL single kill ", m.enemies.size())
 	m.enemies[0].curse_t = 5.0
-	m.cds = [0.0, 0.0, 0.0, 0.0]
+	m.cds = [0.0, 0.0, 0.0, 0.0, 0.0]
 	m.skill_meteor()
 	for i in 40: m.update_meteors(0.02)
 	if not m.enemies.is_empty(): fails += 1; print("FAIL meteor cursed one-hit")
@@ -41,13 +42,13 @@ func _init() -> void:
 	var te = m.enemies[0]
 	te.position = m.player_pos + Vector2(190, 0)
 	m.facing = Vector2.RIGHT
-	m.cds = [0.0, 0.0, 0.0, 0.0]
+	m.cds = [0.0, 0.0, 0.0, 0.0, 0.0]
 	m.skill_thunder()
 	for i in 50: m.update_thunder(0.02)
 	if te.hp >= te.max_hp: fails += 1; print("FAIL thunder")
 	m.spawn_enemy()
 	var ce = m.enemies[0]
-	m.cds = [0.0, 0.0, 0.0, 0.0]
+	m.cds = [0.0, 0.0, 0.0, 0.0, 0.0]
 	m.skill_curse()
 	if ce.curse_t <= 0 or m.cds[1] <= 0: fails += 1; print("FAIL curse")
 	var before: int = ce.hp
@@ -112,7 +113,7 @@ func _init() -> void:
 		m.atk_cd = 0.0
 		m.attack()
 		for i in 4:
-			m.cds = [0.0, 0.0, 0.0, 0.0]
+			m.cds = [0.0, 0.0, 0.0, 0.0, 0.0]
 			m.use_skill(i)
 			for k in 60:
 				m.update_bolts(0.02); m.update_fx(0.02); m.update_prayer(0.02); m.update_thunder(0.02); m.update_q(0.02); m.update_meteors(0.02)
@@ -142,12 +143,34 @@ func _init() -> void:
 	m.gain_xp(m.xp_need())
 	if m.level != 2 or m.pending_cards < 1: fails += 1; print("FAIL level up")
 	var locked_cd: float = m.cds[1]
-	m.cds = [0.0, 0.0, 0.0, 0.0]
+	m.cds = [0.0, 0.0, 0.0, 0.0, 0.0]
 	m.use_skill(1)
 	if m.cds[1] != 1.0: fails += 1; print("FAIL skill lock")
 	m.set_speed(2.0)
 	if Engine.time_scale != 2.0: fails += 1; print("FAIL speed")
 	m.set_speed(1.0)
 	Engine.time_scale = 1.0
+	# --- shop / coins / class change / save ---
+	m.paused = false
+	m.gold = 2000
+	m.level = 30
+	m.buy_item("potion"); m.buy_item("bomb")
+	if m.inv.size() != 2: fails += 1; print("FAIL inv cap 2")
+	m.buy_item("haste")
+	if m.inv.size() != 2: fails += 1; print("FAIL inv cap enforced")
+	m.upgrade_skill(0)
+	if m.skill_lv[0] != 2: fails += 1; print("FAIL skill upgrade")
+	m.class_change("knight")
+	if m.rank != 1 or m.inv_cap() != 3: fails += 1; print("FAIL class change")
+	m.promote()
+	if m.rank != 2 or m.inv_cap() != 5: fails += 1; print("FAIL promote")
+	m.buy_necklace()
+	if not Fx.necklace: fails += 1; print("FAIL necklace")
+	m.items.append({"pos": m.player_pos, "kind": "coin", "val": 7, "t": 0.0})
+	var g0: int = m.gold
+	m.update_items(0.05)
+	if m.gold < g0 + 7: fails += 1; print("FAIL coin pickup")
+	m.use_sub()
+	m.save_game()
 	print("tests done, failures: ", fails)
 	quit(fails)

@@ -19,11 +19,13 @@ var frozen := false
 var atk_cd := 0.0
 var atk_dmg := 5
 var reach := 50.0
+var element := "fire"
 signal died(e)
 signal hit_lantern(dmg)
 
 func setup(k: String, wave: int) -> void:
 	kind = k
+	element = Fx.force_elem if Fx.force_elem != "" else Fx.ELEMS[randi() % 4]
 	var hp_m := 1.0
 	var sp_m := 1.0
 	match k:
@@ -66,7 +68,10 @@ func cur_ac() -> int:
 func take_hit(dmg: int, dir: Vector2, force: float) -> void:
 	if dead: return
 	if kind == "boss" and dmg >= 900: dmg = int(max_hp * 0.15)
-	else: dmg = maxi(1, dmg - cur_ac())
+	else:
+		var m := Fx.dmg_mult * Fx.elem_mult(element) * (Fx.skill_boost if Fx.skill_t > 0.0 else 1.0)
+		Fx.last_mult = m
+		dmg = maxi(1, int(dmg * m) - cur_ac())
 	hp -= dmg
 	flash = 0.12
 	knock = dir * force * (0.3 if kind == "ogre" else (0.08 if kind == "boss" else 1.0))
@@ -159,5 +164,8 @@ func _draw() -> void:
 		var sa := Time.get_ticks_msec() * 0.008
 		for si in 3:
 			draw_circle(Vector2(cos(sa + si * 2.1) * 14.0, bar_y - 12 + sin(sa + si * 2.1) * 4.0), 3, Color(1.0, 0.95, 0.3))
+	var ec := Fx.elem_color(element)
+	draw_circle(Vector2(w / 2 + 7, bar_y + 3), 5, ec)
+	draw_arc(Vector2(w / 2 + 7, bar_y + 3), 5, 0, TAU, 12, Color.BLACK, 1.0)
 	var acc := Color(1.0, 0.4, 0.4) if curse_t > 0.0 else Color(0.8, 0.85, 0.9)
 	draw_string(ThemeDB.fallback_font, Vector2(-14, bar_y - 4), "AC %d" % cur_ac(), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, acc)

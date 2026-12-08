@@ -1,6 +1,62 @@
 class_name Fx
 extends RefCounted
 static var base_speed := 1.0
+static var dmg_mult := 1.0
+static var skill_boost := 1.0
+static var skill_t := 0.0
+static var last_mult := 1.0
+static var hero_elem := "earth"
+static var necklace := false
+static var force_elem := ""
+const ELEMS := ["fire", "water", "wind", "earth"]
+const BEATS := {"fire": "wind", "wind": "earth", "earth": "water", "water": "fire"}
+
+static func elem_mult(el: String) -> float:
+	if necklace: return 1.5
+	if BEATS.get(hero_elem, "") == el: return 1.5
+	if BEATS.get(el, "") == hero_elem: return 0.7
+	return 1.0
+
+static func elem_color(el: String) -> Color:
+	match el:
+		"fire": return Color(1.0, 0.4, 0.15)
+		"water": return Color(0.3, 0.6, 1.0)
+		"wind": return Color(0.6, 1.0, 0.7)
+	return Color(0.75, 0.6, 0.35)
+
+static func synth_music(boss: bool) -> AudioStreamWAV:
+	var rate := 11025
+	var bpm := 150.0 if boss else 96.0
+	var beat := 60.0 / bpm
+	var chords: Array = [[40, 47, 52], [41, 48, 53], [38, 45, 50], [39, 46, 51]] if boss else [[45, 52, 57], [41, 48, 53], [48, 55, 60], [43, 50, 55]]
+	var n := int(rate * beat * 16.0)
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	for i in n:
+		var t := float(i) / rate
+		var b := t / beat
+		var ch: Array = chords[int(b / 4.0) % 4]
+		var tb := fmod(b, 4.0)
+		var env := clampf(tb * 10.0, 0.0, 1.0) * (1.0 - 0.3 * tb / 4.0)
+		var v := sin(TAU * 440.0 * pow(2.0, (ch[0] - 12 - 69) / 12.0) * t) * 0.28 * env
+		for m in ch:
+			v += sin(TAU * 440.0 * pow(2.0, (m + 12 - 69) / 12.0) * t) * 0.05 * env
+		var step := int(fmod(b * 2.0, 8.0))
+		var sp := fmod(b * 2.0, 1.0)
+		var note: int = ch[step % 3] + 12 * (1 + int(step / 3) % 2)
+		v += sin(TAU * 440.0 * pow(2.0, (note + 12 - 69) / 12.0) * t) * 0.13 * exp(-sp * 5.0)
+		if boss:
+			var tbt := fmod(b, 1.0) * beat
+			v += sin(TAU * 55.0 * tbt) * exp(-tbt * 18.0) * 0.4
+		data.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * 30000.0))
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = rate
+	w.data = data
+	w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	w.loop_begin = 0
+	w.loop_end = n
+	return w
 ## Hit-feel helpers: hitstop, screen shake, damage numbers, sparks.
 
 static func hitstop(tree: SceneTree, seconds: float) -> void:
@@ -12,6 +68,7 @@ static func hitstop(tree: SceneTree, seconds: float) -> void:
 
 static func damage_number(parent: Node, pos: Vector2, amount: int, crit := false) -> void:
 	var l := Label.new()
+	amount = int(amount * last_mult)
 	l.text = str(amount)
 	l.position = pos + Vector2(-10, -30)
 	l.z_index = 100
