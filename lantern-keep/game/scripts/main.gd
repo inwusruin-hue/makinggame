@@ -3807,11 +3807,18 @@ func _draw_hud() -> void:
 	var ratio := clampf(float(lantern_hp) / float(lantern_max), 0.0, 1.0)
 	hudc.draw_rect(Rect2(438, 46, 404, 24), Color.BLACK)
 	hudc.draw_rect(Rect2(440, 48, 400 * ratio, 20), Color(1.0 - ratio, 0.8 * ratio + 0.15, 0.2))
-	hudc.draw_string(font, Vector2(560, 64), "CASTLE HP %d/%d" % [maxi(lantern_hp, 0), lantern_max], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
+	var cap_r := clampf(float(barrier_hp) / float(maxi(barrier_max, 1)), 0.0, 1.0)
+	if barrier_hp > 0:
+		hudc.draw_rect(Rect2(440, 48, 400 * cap_r, 20), Color(0.35, 0.65, 1.0))
+		hudc.draw_rect(Rect2(440, 48, 400 * cap_r, 6), Color(0.7, 0.9, 1.0, 0.5))
+		hudc.draw_string(font, Vector2(520, 64), "BARRIER %d/%d" % [barrier_hp, barrier_max], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
+	else:
+		hudc.draw_string(font, Vector2(560, 64), "CASTLE HP %d/%d" % [maxi(lantern_hp, 0), lantern_max], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
 	hudc.draw_string(font, Vector2(480, 114), "Cleric heal in %ds   Music -%d%%" % [ceili(heal_cd), int(music_pen * 100)], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.6, 1.0, 0.7))
-	hudc.draw_rect(Rect2(438, 72, 404, 8), Color.BLACK)
-	hudc.draw_rect(Rect2(439, 73, 402.0 * clampf(float(barrier_hp) / float(maxi(barrier_max, 1)), 0.0, 1.0), 6), Color(0.65, 0.88, 1.0))
-	hudc.draw_string(font, Vector2(850, 80), "BARRIER %d/%d" % [barrier_hp, barrier_max], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.7, 0.9, 1.0))
+	hudc.draw_string(font, Vector2(850, 64), "Castle %d/%d" % [maxi(lantern_hp, 0), lantern_max], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.6, 1.0, 0.7))
+	var nb := (wave / 10 + 1) * 10
+	var btxt := "BOSS WAVE!" if (wave % 10 == 0 and wave > 0) else "Boss in %d wave%s" % [nb - wave, "" if nb - wave == 1 else "s"]
+	hudc.draw_string(font, Vector2(850, 82), btxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1.0, 0.55, 0.4))
 	hudc.draw_string(font, Vector2(520, 92), "ATK +%d    MAG +%d" % [atk_bonus, mag_bonus], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 0.9, 0.6))
 	if boss_ref != null and is_instance_valid(boss_ref) and not boss_ref.dead:
 		var br := clampf(float(boss_ref.hp) / boss_ref.max_hp, 0.0, 1.0)
