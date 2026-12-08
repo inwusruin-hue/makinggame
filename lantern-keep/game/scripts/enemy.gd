@@ -3,6 +3,7 @@ extends Node2D
 ## Shadow crawler: walks to the lantern, can be hit/knocked back.
 
 var hp := 30
+var max_hp := 30
 var speed := 70.0
 var target := Vector2.ZERO
 var knock := Vector2.ZERO
@@ -45,5 +46,10 @@ func take_hit(dmg: int, dir: Vector2, force: float) -> void:
 func _draw() -> void:
 	var c := Color.WHITE if flash > 0.0 else Color(0.35, 0.2, 0.5)
 	draw_circle(Vector2.ZERO, 16, c)
+	# HP bar
+	var w := 40.0
+	var ratio := clampf(float(hp) / max_hp, 0.0, 1.0)
+	draw_rect(Rect2(-w / 2 - 1, -33, w + 2, 8), Color.BLACK)
+	draw_rect(Rect2(-w / 2, -32, w * ratio, 6), Color(0.9, 0.15, 0.15))
 	draw_circle(Vector2(-5, -4), 3, Color.RED if flash <= 0.0 else Color.BLACK)
 	draw_circle(Vector2(5, -4), 3, Color.RED if flash <= 0.0 else Color.BLACK)

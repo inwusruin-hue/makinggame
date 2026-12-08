@@ -22,7 +22,8 @@ func _init() -> void:
 	m.spawn_enemy(); m.spawn_enemy()
 	m.skill_single()
 	if m.enemies.size() != 1: fails += 1; print("FAIL single kill ", m.enemies.size())
-	m.meteor_hit()
+	m.skill_meteor()
+	for i in 40: m.update_meteors(0.02)
 	if not m.enemies.is_empty(): fails += 1; print("FAIL meteor")
 	Engine.time_scale = 1.0
 	print("tests done, failures: ", fails)

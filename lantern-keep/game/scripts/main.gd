@@ -28,7 +28,8 @@ var shake := 0.0
 var over := false
 var q_cd := 0.0
 var e_cd := 0.0
-var meteor := 0.0
+var meteors: Array = []
+var booms: Array = []
 var meteor_flash := 0.0
 var hud: Label
 var cam: Camera2D
@@ -66,9 +67,7 @@ func _process(delta: float) -> void:
 	meteor_flash = maxf(0.0, meteor_flash - delta)
 	if Input.is_key_pressed(KEY_Q): skill_single()
 	if Input.is_key_pressed(KEY_E): skill_meteor()
-	if meteor > 0.0:
-		meteor -= delta
-		if meteor <= 0.0: meteor_hit()
+	update_meteors(delta)
 	# phases
 	timer -= delta
 	if phase == "day":
@@ -147,19 +146,35 @@ func skill_single() -> void:
 	if is_inside_tree(): Fx.hitstop(get_tree(), 0.15)
 
 func skill_meteor() -> void:
-	if e_cd > 0.0 or meteor > 0.0: return
+	if e_cd > 0.0 or not meteors.is_empty(): return
 	e_cd = 15.0
-	meteor = 0.5
-
-func meteor_hit() -> void:
-	meteor_flash = 0.3
-	shake = 28.0
-	for e in enemies.duplicate():
+	var i := 0
+	for e in enemies:
 		if e.dead: continue
-		e.take_hit(999, (e.position - lantern_pos).normalized(), 500.0)
-		Fx.damage_number(self, e.position, 999, true)
-		Fx.sparks(self, e.position, Vector2.UP, true)
-	if is_inside_tree(): Fx.hitstop(get_tree(), 0.2)
+		meteors.append({"e": e, "t": -0.04 * i, "pos": e.position})
+		i += 1
+
+func update_meteors(delta: float) -> void:
+	for m in meteors.duplicate():
+		m.t += delta
+		if is_instance_valid(m.e) and not m.e.dead: m.pos = m.e.position
+		if m.t >= 0.45:
+			meteors.erase(m)
+			meteor_land(m)
+	for b in booms.duplicate():
+		b.t += delta
+		if b.t > 0.6: booms.erase(b)
+
+func meteor_land(m: Dictionary) -> void:
+	booms.append({"pos": m.pos, "t": 0.0})
+	var e = m.e
+	if is_instance_valid(e) and not e.dead:
+		e.take_hit(999, (e.position - m.pos + Vector2(0.1, 0)).normalized(), 450.0)
+	Fx.damage_number(self, m.pos + Vector2(randf_range(-20, 20), randf_range(-10, 10)), randi_range(105000, 109999), true)
+	Fx.sparks(self, m.pos, Vector2.UP, true)
+	shake = maxf(shake, 22.0)
+	meteor_flash = 0.15
+	if is_inside_tree() and meteors.is_empty(): Fx.hitstop(get_tree(), 0.12)
 
 func end_game(win: bool) -> void:
 	over = true
@@ -171,12 +186,20 @@ func _draw() -> void:
 	draw_circle(lantern_pos, 18, Color(1, 0.85, 0.4))
 	draw_circle(player_pos, 18, Color(0.9, 0.6, 0.3))
 	draw_line(player_pos, player_pos + facing * 24, Color.WHITE, 4)
-	if meteor > 0.0:
-		var f := 1.0 - meteor / 0.5
-		for e in enemies:
-			if not e.dead: draw_line(e.position + Vector2(0, -700 * (1.0 - f)), e.position, Color(0.4, 0.7, 1.0, 0.8), 10)
-		draw_circle(Vector2(640, 360 - 600 * (1.0 - f)), 40, Color(0.4, 0.75, 1.0))
+	for m in meteors:
+		if m.t < 0.0: continue
+		var f: float = m.t / 0.45
+		var head: Vector2 = m.pos + Vector2(-260, -620) * (1.0 - f)
+		draw_line(head + Vector2(-90, -220), head, Color(0.3, 0.6, 1.0, 0.45), 26)
+		draw_line(head + Vector2(-60, -150), head, Color(0.6, 0.85, 1.0, 0.8), 14)
+		draw_circle(head, 28, Color(0.35, 0.65, 1.0))
+		draw_circle(head, 14, Color(0.9, 0.97, 1.0))
+	for b in booms:
+		var k: float = b.t / 0.6
+		draw_circle(b.pos, 30 + 70 * k, Color(0.25, 0.5, 1.0, 0.6 * (1.0 - k)))
+		draw_circle(b.pos, 18 + 40 * k, Color(0.7, 0.9, 1.0, 0.9 * (1.0 - k)))
+		draw_arc(b.pos, 40 + 90 * k, 0, TAU, 24, Color(0.5, 0.8, 1.0, 1.0 - k), 5)
 	if meteor_flash > 0.0:
-		draw_rect(Rect2(0, 0, 1280, 720), Color(0.5, 0.8, 1.0, meteor_flash * 2.0))
+		draw_rect(Rect2(0, 0, 1280, 720), Color(0.5, 0.8, 1.0, meteor_flash * 1.0))
 	if swing > 0.0:
 		draw_arc(player_pos, 60, facing.angle() - 0.9, facing.angle() + 0.9, 12, Color(1, 1, 1, 0.8), 6)
