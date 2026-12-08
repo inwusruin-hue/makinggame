@@ -11,6 +11,8 @@ OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'game', 'ar
 JOBS = {
     'monk': ('monk_cute.png', 124, False), 'knight': ('geomho_cute.png', 124, False),
     'ranger': ('ranger_cute.jpg', 124, False), 'cleric': ('cleric_cute.jpg', 124, False), 'wizard': ('wizard_cute.jpg', 130, False),
+    'monk_back': ('monk_back.jpg', 124, False), 'knight_back': ('knight_back.jpg', 124, False),
+    'ranger_back': ('ranger_back.jpg', 124, False), 'cleric_back': ('cleric_back.jpg', 124, False), 'wizard_back': ('wizard_back.jpg', 130, False),
     'slime': ('m_slime.jpg', 110, True), 'bat': ('m_bat.jpg', 120, True), 'spider': ('m_spider.jpg', 104, True),
     'archer': ('m_archer.jpg', 150, True), 'ogre': ('m_ogre.jpg', 210, True), 'boss': ('m_boss.jpg', 400, True),
 }

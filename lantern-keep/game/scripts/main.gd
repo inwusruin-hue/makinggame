@@ -3886,7 +3886,7 @@ func weapon_glow() -> void:
 	draw_circle(player_pos + Vector2(0, 17), 24.0 + 10.0 * fx_power(), aura)
 	draw_arc(player_pos + Vector2(0, 17), 26.0 + 10.0 * fx_power(), 0, TAU, 24, Color(aura.r, aura.g, aura.b, 0.35), 2.0)
 	var sgn := 1.0 if face_x >= 0.0 else -1.0
-	var base := player_pos + Vector2(sgn * 28.0, 8.0)
+	var base := player_pos + Vector2(sgn * 21.0, 6.0)
 	var gp := base + Vector2(sgn * 4, -28)
 	match job:
 		"knight":
@@ -3930,7 +3930,7 @@ func draw_weapon(a: float) -> void:
 	var ec := Fx.elem_color(Fx.hero_elem)
 	var blade := Color(0.9, 0.95, 1.0).lerp(ec, 0.2 + 0.15 * weapon_lv)
 	var sgn := 1.0 if face_x >= 0.0 else -1.0
-	var base := player_pos + Vector2(sgn * 28.0, 8.0)
+	var base := player_pos + Vector2(sgn * 21.0, 6.0)
 	match job:
 		"knight":
 			if swing > 0.0:
@@ -3948,15 +3948,7 @@ func draw_weapon(a: float) -> void:
 				var gp0 := base + Vector2(0, 10)
 				draw_sword(gp0, base + Vector2(sgn * 5, -46), blade)
 		"ranger":
-			var al := Color(0.85, 0.88, 1.0, a).lerp(ec, 0.2 + 0.15 * weapon_lv)
-			if stab_t > 0.0:
-				var tipd := player_pos + facing * (28.0 + 40.0 * (1.0 - stab_t / 0.2))
-				draw_line(player_pos + facing * 12.0, tipd, Color(0.1, 0.1, 0.15, a), 8)
-				draw_line(player_pos + facing * 12.0, tipd, al, 4)
-				draw_circle(tipd, 5, Color(1, 1, 1, a))
-			else:
-				draw_line(base + Vector2(0, 8), base + Vector2(sgn * 5, -8), Color(0.1, 0.1, 0.15, a), 6)
-				draw_line(base + Vector2(0, 8), base + Vector2(sgn * 5, -8), al, 3)
+			pass
 		"cleric":
 			var lb := base + Vector2(sgn * 4, 6)
 			draw_circle(lb, 11, Color(0.1, 0.07, 0.04))
