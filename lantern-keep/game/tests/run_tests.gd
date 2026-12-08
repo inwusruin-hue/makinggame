@@ -19,6 +19,11 @@ func _init() -> void:
 	e.hp = 1
 	m.attack()
 	if not e.dead or not m.enemies.is_empty(): fails += 1; print("FAIL kill")
+	m.spawn_enemy(); m.spawn_enemy()
+	m.skill_single()
+	if m.enemies.size() != 1: fails += 1; print("FAIL single kill ", m.enemies.size())
+	m.meteor_hit()
+	if not m.enemies.is_empty(): fails += 1; print("FAIL meteor")
 	Engine.time_scale = 1.0
 	print("tests done, failures: ", fails)
 	quit(fails)

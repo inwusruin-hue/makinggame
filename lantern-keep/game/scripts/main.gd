@@ -26,6 +26,10 @@ var atk_cd := 0.0
 var swing := 0.0
 var shake := 0.0
 var over := false
+var q_cd := 0.0
+var e_cd := 0.0
+var meteor := 0.0
+var meteor_flash := 0.0
 var hud: Label
 var cam: Camera2D
 
@@ -57,6 +61,14 @@ func _process(delta: float) -> void:
 	if combo_reset <= 0.0: combo_i = 0
 	if atk_cd <= 0.0 and (Input.is_key_pressed(KEY_SPACE) or Input.is_key_pressed(KEY_J)):
 		attack()
+	q_cd = maxf(0.0, q_cd - delta)
+	e_cd = maxf(0.0, e_cd - delta)
+	meteor_flash = maxf(0.0, meteor_flash - delta)
+	if Input.is_key_pressed(KEY_Q): skill_single()
+	if Input.is_key_pressed(KEY_E): skill_meteor()
+	if meteor > 0.0:
+		meteor -= delta
+		if meteor <= 0.0: meteor_hit()
 	# phases
 	timer -= delta
 	if phase == "day":
@@ -75,7 +87,7 @@ func _process(delta: float) -> void:
 	# shake
 	shake = move_toward(shake, 0.0, 40.0 * delta)
 	cam.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake
-	hud.text = "Wave %d/%d  [%s %d]   Lantern HP: %d   WASD/Arrows move, Space/J attack" % [wave, WAVES, phase, int(maxf(timer, 0)), lantern_hp]
+	hud.text = "Wave %d/%d  [%s %d]   Lantern HP: %d   WASD/Arrows move, Space/J attack, Q one-hit kill(%.0fs), E blue meteor(%.0fs)" % [wave, WAVES, phase, int(maxf(timer, 0)), lantern_hp, q_cd, e_cd]
 	queue_redraw()
 
 func start_night() -> void:
@@ -117,6 +129,38 @@ func attack() -> void:
 	player_pos += facing * (14.0 if finisher else 6.0)  # lunge
 	combo_i = (combo_i + 1) % 3
 
+func skill_single() -> void:
+	if q_cd > 0.0 or enemies.is_empty(): return
+	var best = null
+	for e in enemies:
+		if e.dead: continue
+		if best == null or e.position.distance_to(player_pos) < best.position.distance_to(player_pos): best = e
+	if best == null: return
+	q_cd = 4.0
+	var dir: Vector2 = (best.position - player_pos).normalized()
+	player_pos = best.position - dir * 30.0
+	facing = dir
+	best.take_hit(999, dir, 700.0)
+	Fx.damage_number(self, best.position, 999, true)
+	Fx.sparks(self, best.position, dir, true)
+	shake = maxf(shake, 16.0)
+	if is_inside_tree(): Fx.hitstop(get_tree(), 0.15)
+
+func skill_meteor() -> void:
+	if e_cd > 0.0 or meteor > 0.0: return
+	e_cd = 15.0
+	meteor = 0.5
+
+func meteor_hit() -> void:
+	meteor_flash = 0.3
+	shake = 28.0
+	for e in enemies.duplicate():
+		if e.dead: continue
+		e.take_hit(999, (e.position - lantern_pos).normalized(), 500.0)
+		Fx.damage_number(self, e.position, 999, true)
+		Fx.sparks(self, e.position, Vector2.UP, true)
+	if is_inside_tree(): Fx.hitstop(get_tree(), 0.2)
+
 func end_game(win: bool) -> void:
 	over = true
 	hud.text = ("VICTORY! " if win else "The lantern went out... ") + "Press Enter to retry"
@@ -127,5 +171,12 @@ func _draw() -> void:
 	draw_circle(lantern_pos, 18, Color(1, 0.85, 0.4))
 	draw_circle(player_pos, 18, Color(0.9, 0.6, 0.3))
 	draw_line(player_pos, player_pos + facing * 24, Color.WHITE, 4)
+	if meteor > 0.0:
+		var f := 1.0 - meteor / 0.5
+		for e in enemies:
+			if not e.dead: draw_line(e.position + Vector2(0, -700 * (1.0 - f)), e.position, Color(0.4, 0.7, 1.0, 0.8), 10)
+		draw_circle(Vector2(640, 360 - 600 * (1.0 - f)), 40, Color(0.4, 0.75, 1.0))
+	if meteor_flash > 0.0:
+		draw_rect(Rect2(0, 0, 1280, 720), Color(0.5, 0.8, 1.0, meteor_flash * 2.0))
 	if swing > 0.0:
 		draw_arc(player_pos, 60, facing.angle() - 0.9, facing.angle() + 0.9, 12, Color(1, 1, 1, 0.8), 6)
