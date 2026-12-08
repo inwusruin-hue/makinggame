@@ -43,6 +43,9 @@ var level := 1
 var xp := 0
 var pending_cards := 0
 const SKILL_LEVELS := [1, 3, 5, 8]
+const WIZARD_LEVELS := [8, 1, 3, 5]  # Curse first, Meteor last
+func skill_unlock(i: int) -> int:
+	return WIZARD_LEVELS[i] if job == "wizard" else SKILL_LEVELS[i]
 var speed_label: Label
 var speed_btns: Array = []
 var chosen := false
@@ -1587,7 +1590,7 @@ func build_shop() -> void:
 		2:
 			var keys := ["Q", "E", "R", "F", "Z", "X"]
 			for i in 6:
-				var req_lv: int = SKILL_LEVELS[i] if i < 4 else ADV_LEVELS[i - 4]
+				var req_lv: int = skill_unlock(i) if i < 4 else ADV_LEVELS[i - 4]
 				var desc: String = L(SKILL_DESC[job][i]) if i < 4 else L(ADV_DESC[job][i - 4])
 				var nxt := ""
 				if skill_lv[i] % 10 == 0 and skill_lv[i] < 30: nxt = L("  EVOLVES -> %s") % EVO[job][i][skill_lv[i] / 10 - 1]
@@ -1998,7 +2001,7 @@ func _process(delta: float) -> void:
 		var an = nearest_enemy(true)
 		if an != null:
 			for ai in 4:
-				if level >= SKILL_LEVELS[ai] and cds[ai] <= 0.0 and req_ok(ai):
+				if level >= skill_unlock(ai) and cds[ai] <= 0.0 and req_ok(ai):
 					use_skill(ai)
 					break
 			for aj in 2:
@@ -2066,7 +2069,7 @@ func gain_xp(n: int) -> void:
 		sfx("note", 2.0, 1.2)
 		var msg := L("LEVEL UP! Lv %d") % level
 		for si in 4:
-			if SKILL_LEVELS[si] == level: msg += L("  New skill: %s") % JOBS[job].skills[si][0]
+			if skill_unlock(si) == level: msg += L("  New skill: %s") % JOBS[job].skills[si][0]
 		Fx.popup_text(self, player_pos + Vector2(0, -20), msg, Color(1.0, 0.95, 0.4))
 		add_ring(player_pos, Color(1.0, 0.95, 0.4), 140.0, 0.6)
 
@@ -2694,9 +2697,9 @@ func req_ok(i: int) -> bool:
 	return cast_log.has(r) and Time.get_ticks_msec() / 1000.0 - float(cast_log[r]) < 10.0
 
 func use_skill(i: int) -> void:
-	if level < SKILL_LEVELS[i]:
+	if level < skill_unlock(i):
 		if cds[i] <= 0.0:
-			Fx.popup_text(self, player_pos, L("Unlocks at Lv %d") % SKILL_LEVELS[i], Color(0.8, 0.8, 0.9))
+			Fx.popup_text(self, player_pos, L("Unlocks at Lv %d") % skill_unlock(i), Color(0.8, 0.8, 0.9))
 			cds[i] = 1.0
 		return
 	if not req_ok(i):
@@ -4033,14 +4036,14 @@ func _draw_hud() -> void:
 		var c := Vector2(868 + i * 72, 664)
 		var cdv: float = cds[i]
 		var ready: bool = cdv <= 0.0
-		var locked: bool = level < SKILL_LEVELS[i]
+		var locked: bool = level < skill_unlock(i)
 		hudc.draw_rect(Rect2(c - Vector2(32, 32), Vector2(64, 64)), Color(0.08, 0.08, 0.12, 0.9))
 		hudc.draw_circle(c + Vector2(0, -4), 18, col.darkened(0.2))
 		Fx.skill_glyph(hudc, str(sk[0]), c + Vector2(0, -4), col)
 		hds(font, c + Vector2(-30, 28), evo_name(i), HORIZONTAL_ALIGNMENT_LEFT, 60, 11, Color(0.85, 0.85, 0.9))
 		if locked:
 			hudc.draw_rect(Rect2(c - Vector2(32, 32), Vector2(64, 64)), Color(0, 0, 0, 0.75))
-			hds(font, c + Vector2(-17, 6), L("Lv %d") % SKILL_LEVELS[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.8, 0.8, 0.9))
+			hds(font, c + Vector2(-17, 6), L("Lv %d") % skill_unlock(i), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.8, 0.8, 0.9))
 		elif not req_ok(i):
 			hudc.draw_rect(Rect2(c - Vector2(32, 32), Vector2(64, 64)), Color(0.15, 0, 0, 0.6))
 			hds(font, c + Vector2(-30, 2), "needs", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.6, 0.5))
@@ -4099,7 +4102,7 @@ func _draw_hud() -> void:
 		var tc := Vector2(868 + ti * 72, 664)
 		if Rect2(tc - Vector2(32, 32), Vector2(64, 64)).has_point(mp):
 			var tk: Array = JOBS[job].skills[ti]
-			tip = [L("%s   (Lv %d, tier %d)") % [evo_name(ti), skill_lv[ti], skill_tier(ti) + 1], L(SKILL_DESC[job][ti]), L("Cooldown %.0fs   Unlocks at Lv %d") % [float(tk[1]) * cdm(), SKILL_LEVELS[ti]]]
+			tip = [L("%s   (Lv %d, tier %d)") % [evo_name(ti), skill_lv[ti], skill_tier(ti) + 1], L(SKILL_DESC[job][ti]), L("Cooldown %.0fs   Unlocks at Lv %d") % [float(tk[1]) * cdm(), skill_unlock(ti)]]
 			if req_name(ti) != "": tip.append(L("Needs %s cast within 10s (combo x1.5)") % L(req_name(ti)))
 	for si2 in inv.size():
 		if Rect2(20 + si2 * 34, 108, 30, 30).has_point(mp): tip = [str(inv[si2]).capitalize(), L(ITEM_DESC[inv[si2]])]

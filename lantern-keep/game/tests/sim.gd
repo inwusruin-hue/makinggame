@@ -27,7 +27,7 @@ func _process(delta: float) -> bool:
 	if m.gold >= 300 and m.phase == "day":
 		for i in 6:
 			if m.skill_lv[i] < 30 and m.gold >= m.skill_cost(i):
-				var rl: int = m.SKILL_LEVELS[i] if i < 4 else m.ADV_LEVELS[i - 4]
+				var rl: int = m.skill_unlock(i) if i < 4 else m.ADV_LEVELS[i - 4]
 				if m.level >= rl: m.upgrade_skill(i)
 		if m.has_method("buy_enh") and m.gold >= m.enh_cost(): m.buy_enh()
 		if m.keep_stage < 9 and m.gold >= m.KEEP_COST[m.keep_stage] and m.tier_ready(): m.buy_keep()

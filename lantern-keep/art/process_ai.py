@@ -92,4 +92,27 @@ def main():
         c.save(os.path.join(OUT, 'ai_%s.png' % name))
         print(name, c.size)
 
+# monk / ranger: the real arms (forearm + fist or dagger, drawn in the art) are cut out so they can punch / slash; polygons are in sprite px
+ARMS = {
+    'monk': {
+        '': {'A': [(66, 48), (88, 46), (92, 56), (86, 66), (68, 66), (64, 58)], 'B': [(14, 44), (34, 44), (42, 56), (38, 68), (16, 66), (12, 52)]},
+        '_front': {'A': [(50, 48), (62, 48), (62, 68), (50, 68)], 'B': [(14, 48), (28, 48), (30, 68), (14, 68)]},
+        '_back': {'A': [(40, 48), (54, 48), (54, 84), (40, 84)], 'B': [(0, 48), (14, 48), (14, 84), (0, 84)]},
+    },
+}
+def split_arms():
+    for style, views in ARMS.items():
+        for v, d in views.items():
+            p = os.path.join(OUT, 'ai_%s%s.png' % (style, v))
+            im = Image.open(p).convert('RGBA'); al = np.array(im.getchannel('A'))
+            body = al.copy()
+            for k, poly in d.items():
+                m = Image.new('L', im.size, 0); ImageDraw.Draw(m).polygon(poly, fill=255)
+                mk = np.array(m) > 0
+                part = im.copy(); part.putalpha(Image.fromarray(np.where(mk, al, 0).astype(np.uint8)))
+                part.save(os.path.join(OUT, 'ai_%s%s_arm%s.png' % (style, v, k)))
+                body = np.where(mk, 0, body)
+            im.putalpha(Image.fromarray(body.astype(np.uint8))); im.save(p)
+
 main()
+split_arms()

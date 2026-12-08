@@ -146,8 +146,9 @@ func _init() -> void:
 	if m.level != 2 or m.pending_cards < 1: fails += 1; print("FAIL level up")
 	var locked_cd: float = m.cds[1]
 	m.cds = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
-	m.use_skill(1)
-	if m.cds[1] != 1.0: fails += 1; print("FAIL skill lock")
+	var lk := 3
+	m.use_skill(lk)
+	if m.cds[lk] != 1.0: fails += 1; print("FAIL skill lock")
 	m.set_speed(2.0)
 	if Engine.time_scale != 2.0: fails += 1; print("FAIL speed")
 	m.set_speed(1.0)
