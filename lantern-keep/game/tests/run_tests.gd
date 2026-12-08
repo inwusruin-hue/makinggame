@@ -23,7 +23,7 @@ func _init() -> void:
 	m.skill_single()
 	if m.enemies.size() != 1: fails += 1; print("FAIL single kill ", m.enemies.size())
 	m.enemies[0].curse_t = 5.0
-	m.cds = [0.0, 0.0, 0.0]
+	m.cds = [0.0, 0.0, 0.0, 0.0]
 	m.skill_meteor()
 	for i in 40: m.update_meteors(0.02)
 	if not m.enemies.is_empty(): fails += 1; print("FAIL meteor cursed one-hit")
@@ -41,13 +41,13 @@ func _init() -> void:
 	var te = m.enemies[0]
 	te.position = m.player_pos + Vector2(190, 0)
 	m.facing = Vector2.RIGHT
-	m.cds = [0.0, 0.0, 0.0]
+	m.cds = [0.0, 0.0, 0.0, 0.0]
 	m.skill_thunder()
 	for i in 50: m.update_thunder(0.02)
 	if te.hp >= te.max_hp: fails += 1; print("FAIL thunder")
 	m.spawn_enemy()
 	var ce = m.enemies[0]
-	m.cds = [0.0, 0.0, 0.0]
+	m.cds = [0.0, 0.0, 0.0, 0.0]
 	m.skill_curse()
 	if ce.curse_t <= 0 or m.cds[1] <= 0: fails += 1; print("FAIL curse")
 	var before: int = ce.hp
@@ -96,6 +96,7 @@ func _init() -> void:
 	if m.lantern_hp <= hp0 or absf(m.music_pen - 0.02) > 0.0001: fails += 1; print("FAIL cleric heal ", m.lantern_hp, " ", m.music_pen)
 	# --- all jobs smoke test ---
 	m.start_job("monk")
+	m.level = 10
 	for jb in ["monk", "knight", "ranger", "cleric", "wizard"]:
 		m.job = jb
 		for e0 in m.enemies.duplicate():
@@ -110,8 +111,8 @@ func _init() -> void:
 		for e1 in m.enemies: hp_before += e1.hp
 		m.atk_cd = 0.0
 		m.attack()
-		for i in 3:
-			m.cds = [0.0, 0.0, 0.0]
+		for i in 4:
+			m.cds = [0.0, 0.0, 0.0, 0.0]
 			m.use_skill(i)
 			for k in 60:
 				m.update_bolts(0.02); m.update_fx(0.02); m.update_prayer(0.02); m.update_thunder(0.02); m.update_q(0.02); m.update_meteors(0.02)
@@ -136,6 +137,17 @@ func _init() -> void:
 	m.wave = 4
 	m.start_night()
 	if m.boss_ref == null or m.wave != 5: fails += 1; print("FAIL boss spawn")
+	m.level = 1
+	m.xp = 0
+	m.gain_xp(m.xp_need())
+	if m.level != 2 or m.pending_cards < 1: fails += 1; print("FAIL level up")
+	var locked_cd: float = m.cds[1]
+	m.cds = [0.0, 0.0, 0.0, 0.0]
+	m.use_skill(1)
+	if m.cds[1] != 1.0: fails += 1; print("FAIL skill lock")
+	m.set_speed(2.0)
+	if Engine.time_scale != 2.0: fails += 1; print("FAIL speed")
+	m.set_speed(1.0)
 	Engine.time_scale = 1.0
 	print("tests done, failures: ", fails)
 	quit(fails)

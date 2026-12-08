@@ -2,12 +2,13 @@ extends Node2D
 ## Lantern Keep prototype: day (prep) -> night (waves), Monk with 3-hit combo.
 
 const DAY_TIME := 6.0
+const WORLD := Vector2(2560, 1440)
 const JOBS := {
-	"monk": {"name": "Monk", "desc": "Punch combo\nChain kick x3\nDragon strike", "robe": Color(0.9, 0.55, 0.2), "hair": Color(0.1, 0.1, 0.1), "col": Color(1.0, 0.7, 0.2), "skills": [["Chain Kick", 4.0], ["Dragon", 6.0], ["Focus", 12.0]]},
-	"knight": {"name": "Knight", "desc": "Sword combo\nSlayer strike\nWar cry, Iron wall", "robe": Color(0.55, 0.62, 0.75), "hair": Color(0.35, 0.25, 0.15), "col": Color(0.7, 0.8, 1.0), "skills": [["Slayer", 5.0], ["War Cry", 10.0], ["Iron Wall", 15.0]]},
-	"ranger": {"name": "Ranger", "desc": "Arrow shots\nShadow snipe\nVolley, Shadow step", "robe": Color(0.25, 0.5, 0.3), "hair": Color(0.45, 0.3, 0.1), "col": Color(0.4, 0.9, 0.5), "skills": [["Snipe", 6.0], ["Volley", 8.0], ["Step", 5.0]]},
-	"cleric": {"name": "Cleric", "desc": "Mace strikes\nLantern prayer\nCurse all, Holy light", "robe": Color(0.95, 0.95, 0.9), "hair": Color(0.9, 0.75, 0.2), "col": Color(1.0, 0.9, 0.5), "skills": [["Prayer", 12.0], ["Curse", 3.0], ["Holy", 10.0]]},
-	"wizard": {"name": "Wizard", "desc": "Magic bolts\nBlue meteor\nFrost nova, Lightning", "robe": Color(0.4, 0.3, 0.7), "hair": Color(0.8, 0.8, 0.9), "col": Color(0.5, 0.7, 1.0), "skills": [["Meteor", 15.0], ["Frost", 9.0], ["Chain", 6.0]]},
+	"monk": {"name": "Monk", "desc": "Punch combo\nChain kick, Dragon\nFocus, Whirl", "robe": Color(0.9, 0.55, 0.2), "hair": Color(0.1, 0.1, 0.1), "col": Color(1.0, 0.7, 0.2), "skills": [["Chain Kick", 4.0], ["Dragon", 6.0], ["Focus", 12.0], ["Whirl", 9.0]]},
+	"knight": {"name": "Knight", "desc": "Sword swings\nSlayer, War cry\nIron wall, Charge", "robe": Color(0.55, 0.62, 0.75), "hair": Color(0.35, 0.25, 0.15), "col": Color(0.7, 0.8, 1.0), "skills": [["Slayer", 5.0], ["War Cry", 10.0], ["Iron Wall", 15.0], ["Charge", 9.0]]},
+	"ranger": {"name": "Rogue", "desc": "Stealth backstab\nExecute, Knives\nVanish, Smoke", "robe": Color(0.25, 0.5, 0.3), "hair": Color(0.45, 0.3, 0.1), "col": Color(0.4, 0.9, 0.5), "skills": [["Execute", 6.0], ["Knives", 8.0], ["Vanish", 5.0], ["Smoke", 10.0]]},
+	"cleric": {"name": "Cleric", "desc": "Music attack\nPrayer, Holy light\nJudgment, Sanctum", "robe": Color(0.95, 0.95, 0.9), "hair": Color(0.9, 0.75, 0.2), "col": Color(1.0, 0.9, 0.5), "skills": [["Prayer", 12.0], ["Holy", 10.0], ["Judge", 12.0], ["Sanctum", 14.0]]},
+	"wizard": {"name": "Wizard", "desc": "Staff fireball\nMeteor, CURSE\nFrost, Lightning", "robe": Color(0.4, 0.3, 0.7), "hair": Color(0.8, 0.8, 0.9), "col": Color(0.5, 0.7, 1.0), "skills": [["Meteor", 15.0], ["Curse", 3.0], ["Frost", 9.0], ["Chain", 6.0]]},
 }
 const CARDS := [
 	{"id": "atk", "name": "Power", "desc": "ATK +3"},
@@ -26,10 +27,15 @@ const COMBO := [
 ]
 
 var job := "monk"
+var level := 1
+var xp := 0
+var pending_cards := 0
+const SKILL_LEVELS := [1, 3, 5, 8]
+var speed_label: Label
 var chosen := false
 var paused := false
 var choosing := false
-var cds := [0.0, 0.0, 0.0]
+var cds := [0.0, 0.0, 0.0, 0.0]
 var cd_mult := 1.0
 var speed_mult := 1.0
 var drop_rate := 0.4
@@ -50,9 +56,12 @@ var select_box: Control
 var pause_box: Control
 var card_box: Control
 var card_row: HBoxContainer
-var player_pos := Vector2(560, 360)
+var player_pos := Vector2(1180, 720)
+var swing_len := 0.12
+var stab_t := 0.0
+var stealth_t := 0.0
 var facing := Vector2.RIGHT
-var lantern_pos := Vector2(640, 360)
+var lantern_pos := Vector2(1280, 720)
 var lantern_hp := 100
 var lantern_max := 100
 var phase := "day"
@@ -102,7 +111,13 @@ func _ready() -> void:
 	if cam != null: return
 	for k in ["boom", "whistle", "hit", "whoosh", "thump", "curse", "note"]: sounds[k] = Fx.synth(k)
 	cam = Camera2D.new()
-	cam.position = Vector2(640, 360)
+	cam.position = player_pos
+	cam.limit_left = 0
+	cam.limit_top = 0
+	cam.limit_right = int(WORLD.x)
+	cam.limit_bottom = int(WORLD.y)
+	cam.position_smoothing_enabled = true
+	cam.position_smoothing_speed = 8.0
 	add_child(cam)
 	var cl := CanvasLayer.new()
 	hud = Label.new()
@@ -151,6 +166,22 @@ func _ready() -> void:
 	pb.focus_mode = Control.FOCUS_NONE
 	pb.pressed.connect(toggle_pause)
 	cl.add_child(pb)
+	speed_label = Label.new()
+	speed_label.text = "Speed x1.0"
+	speed_label.position = Vector2(890, 12)
+	speed_label.add_theme_font_size_override("font_size", 16)
+	cl.add_child(speed_label)
+	var sl := HSlider.new()
+	sl.min_value = 1.0
+	sl.max_value = 3.0
+	sl.step = 0.5
+	sl.value = 1.0
+	sl.position = Vector2(985, 16)
+	sl.custom_minimum_size = Vector2(150, 20)
+	sl.size = Vector2(150, 20)
+	sl.focus_mode = Control.FOCUS_NONE
+	sl.value_changed.connect(set_speed)
+	cl.add_child(sl)
 	pause_box = Control.new()
 	pause_box.set_anchors_preset(Control.PRESET_FULL_RECT)
 	var pbg := ColorRect.new()
@@ -224,7 +255,7 @@ func _ready() -> void:
 	cvb.add_theme_constant_override("separation", 24)
 	ccc.add_child(cvb)
 	var ct := Label.new()
-	ct.text = "Wave cleared! Pick a reward"
+	ct.text = "Level up! Pick a reward"
 	ct.add_theme_font_size_override("font_size", 38)
 	ct.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cvb.add_child(ct)
@@ -238,6 +269,11 @@ func _ready() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and (event.keycode == KEY_P or event.keycode == KEY_ESCAPE):
 		toggle_pause()
+
+func set_speed(v: float) -> void:
+	Fx.base_speed = v
+	Engine.time_scale = v
+	if speed_label != null: speed_label.text = "Speed x%.1f" % v
 
 func toggle_pause() -> void:
 	if not chosen or over or choosing: return
@@ -265,7 +301,7 @@ func _process(delta: float) -> void:
 		facing = v.normalized()
 		if absf(v.x) > 0.1: face_x = signf(v.x)
 		player_pos += v * 230.0 * speed_mult * (1.5 if move_buff_t > 0.0 else 1.0) * delta
-	player_pos = player_pos.clamp(Vector2(30, 30), Vector2(1250, 690))
+	player_pos = player_pos.clamp(Vector2(80, 90), WORLD - Vector2(80, 80))
 	# attack
 	atk_cd -= delta
 	combo_reset -= delta
@@ -273,10 +309,15 @@ func _process(delta: float) -> void:
 	if combo_reset <= 0.0: combo_i = 0
 	if atk_cd <= 0.0 and (Input.is_key_pressed(KEY_SPACE) or Input.is_key_pressed(KEY_J)):
 		attack()
-	for ci in 3: cds[ci] = maxf(0.0, cds[ci] - delta)
+	for ci in 4: cds[ci] = maxf(0.0, cds[ci] - delta)
+	if pending_cards > 0 and not choosing:
+		pending_cards -= 1
+		show_cards()
 	meteor_flash = maxf(0.0, meteor_flash - delta)
 	kick_t = maxf(0.0, kick_t - delta)
 	punch_t = maxf(0.0, punch_t - delta)
+	stab_t = maxf(0.0, stab_t - delta)
+	stealth_t = maxf(0.0, stealth_t - delta)
 	shield_t = maxf(0.0, shield_t - delta)
 	buff_t = maxf(0.0, buff_t - delta)
 	move_buff_t = maxf(0.0, move_buff_t - delta)
@@ -290,6 +331,7 @@ func _process(delta: float) -> void:
 	if Input.is_key_pressed(KEY_Q): use_skill(0)
 	if Input.is_key_pressed(KEY_E): use_skill(1)
 	if Input.is_key_pressed(KEY_R): use_skill(2)
+	if Input.is_key_pressed(KEY_F): use_skill(3)
 	update_meteors(delta)
 	update_cleric(delta)
 	update_items(delta)
@@ -306,17 +348,41 @@ func _process(delta: float) -> void:
 		if to_spawn == 0 and enemies.is_empty():
 			phase = "day"; timer = DAY_TIME
 			lantern_hp = mini(lantern_max, lantern_hp + int(lantern_max * 0.1))
-			if wave >= 1: show_cards()
 	if lantern_hp <= 0: end_game(false)
 	# shake
 	shake = move_toward(shake, 0.0, 40.0 * delta)
-	cam.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake
-	hud.text = "%s   Wave %d  [%s %d]   WASD move  Space attack  Q/E/R skills  P pause" % [JOBS[job].name, wave, phase, int(maxf(timer, 0))]
+	cam.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake * 0.4
+	cam.position = player_pos
+	hud.text = "%s   Wave %d  [%s %d]   WASD move  Space attack  Q/E/R/F skills  P pause" % [JOBS[job].name, wave, phase, int(maxf(timer, 0))]
 	queue_redraw()
 	hudc.queue_redraw()
 
+func xp_need() -> int:
+	return int(10.0 * pow(1.3, level - 1))
+
+func gain_xp(n: int) -> void:
+	xp += n
+	while xp >= xp_need():
+		xp -= xp_need()
+		level += 1
+		atk_bonus += 1
+		mag_bonus += 1
+		pending_cards += 1
+		sfx("note", 2.0, 1.2)
+		var msg := "LEVEL UP! Lv %d" % level
+		for si in 4:
+			if SKILL_LEVELS[si] == level: msg += "  New skill: %s" % JOBS[job].skills[si][0]
+		Fx.popup_text(self, player_pos + Vector2(0, -20), msg, Color(1.0, 0.95, 0.4))
+		add_ring(player_pos, Color(1.0, 0.95, 0.4), 140.0, 0.6)
+
 func on_enemy_died(e) -> void:
 	enemies.erase(e)
+	match e.kind:
+		"slime": gain_xp(1)
+		"bat": gain_xp(2)
+		"spider": gain_xp(3)
+		"ogre": gain_xp(8)
+		"boss": gain_xp(60)
 	if e.kind == "boss":
 		boss_ref = null
 		shake = 30.0
@@ -325,11 +391,11 @@ func on_enemy_died(e) -> void:
 		Fx.popup_text(self, e.position, "BOSS DOWN!", Color(1.0, 0.85, 0.3))
 		var kinds2 := ["heal", "atk", "mag"]
 		for bi in 3:
-			items.append({"pos": (e.position + Vector2(randf_range(-60, 60), randf_range(-40, 40))).clamp(Vector2(30, 60), Vector2(1250, 690)), "kind": kinds2[bi], "t": 0.0})
+			items.append({"pos": (e.position + Vector2(randf_range(-60, 60), randf_range(-40, 40))).clamp(Vector2(80, 90), WORLD - Vector2(80, 80)), "kind": kinds2[bi], "t": 0.0})
 		return
 	if randf() < drop_rate and items.size() < 40:
 		var kinds := ["heal", "atk", "mag"]
-		items.append({"pos": e.position.clamp(Vector2(30, 60), Vector2(1250, 690)), "kind": kinds[randi() % 3], "t": 0.0})
+		items.append({"pos": e.position.clamp(Vector2(80, 90), WORLD - Vector2(80, 80)), "kind": kinds[randi() % 3], "t": 0.0})
 
 func update_items(delta: float) -> void:
 	for it in items.duplicate():
@@ -390,7 +456,7 @@ func retry_wave() -> void:
 	bolts.clear()
 	beams.clear()
 	boss_ref = null
-	cds = [0.0, 0.0, 0.0]
+	cds = [0.0, 0.0, 0.0, 0.0]
 	shield_t = 0.0
 	prayer_t = 0.0
 	choosing = false
@@ -406,10 +472,10 @@ func retry_wave() -> void:
 	phase = "day"
 	timer = 3.0
 	to_spawn = 0
-	player_pos = Vector2(560, 360)
+	player_pos = Vector2(1180, 720)
 
 func cleric_pos() -> Vector2:
-	return lantern_pos + Vector2(56, 52)
+	return lantern_pos + Vector2(96, 76)
 
 func update_cleric(delta: float) -> void:
 	if job == "cleric": return
@@ -450,7 +516,7 @@ func on_lantern_hit(d: int) -> void:
 
 func spawn_boss() -> void:
 	var e := Enemy.new()
-	e.position = Vector2(640, 90)
+	e.position = Vector2(1280, 160)
 	e.target = lantern_pos
 	e.setup("boss", wave)
 	e.died.connect(on_enemy_died)
@@ -458,14 +524,14 @@ func spawn_boss() -> void:
 	add_child(e)
 	enemies.append(e)
 	boss_ref = e
-	Fx.popup_text(self, Vector2(640, 200), "BOSS APPEARS!", Color(1.0, 0.3, 0.3))
+	Fx.popup_text(self, Vector2(1280, 260), "BOSS APPEARS!", Color(1.0, 0.3, 0.3))
 	sfx("boom", 4.0, 0.6)
 
 func spawn_enemy() -> void:
 	var e := Enemy.new()
 	var ang := randf() * TAU
-	e.position = lantern_pos + Vector2.from_angle(ang) * 560.0
-	e.position = e.position.clamp(Vector2(10, 10), Vector2(1270, 710))
+	e.position = lantern_pos + Vector2.from_angle(ang) * 1050.0
+	e.position = e.position.clamp(Vector2(90, 100), WORLD - Vector2(90, 90))
 	e.target = lantern_pos
 	e.setup(pick_kind(), wave)
 	e.died.connect(on_enemy_died)
@@ -476,40 +542,105 @@ func spawn_enemy() -> void:
 func attack() -> void:
 	match job:
 		"knight": attack_melee(1.3, 25.0)
-		"cleric": attack_melee(0.9, 10.0)
-		"ranger": shoot("arrow")
-		"wizard": shoot("bolt")
+		"cleric": shoot("note")
+		"ranger": attack_stab()
+		"wizard": shoot("fire")
 		_: attack_melee(1.0, 0.0)
 
 func shoot(kind: String) -> void:
-	atk_cd = 0.28 if kind == "arrow" else 0.4
-	swing = 0.08
+	swing_len = 0.25
+	swing = 0.25
+	atk_cd = 0.5 if kind == "note" else (0.55 if kind == "fire" else 0.3)
 	var f := facing.normalized()
 	var best = null
 	var best_d := 700.0
 	for e in enemies:
 		if e.dead: continue
 		var d: Vector2 = e.position - player_pos
-		if d.length() < best_d and d.normalized().dot(f) > 0.93:
+		if d.length() < best_d and d.normalized().dot(f) > 0.9:
 			best = e
 			best_d = d.length()
 	if best != null: f = (best.position - player_pos).normalized()
-	var dmg := (9 + atk_bonus) if kind == "arrow" else (8 + mag_bonus)
-	bolts.append({"pos": player_pos + f * 20.0, "dir": f, "dmg": dmg, "kind": kind, "life": 0.9})
-	sfx("whoosh" if kind == "arrow" else "note", -6.0, randf_range(1.2, 1.5) if kind == "arrow" else randf_range(1.4, 1.8))
+	if kind == "note":
+		for i in 3:
+			var ang := f.angle() + (i - 1) * 0.28
+			bolts.append({"pos": player_pos + Vector2.from_angle(ang) * 24.0, "dir": Vector2.from_angle(ang), "dmg": 7 + mag_bonus, "kind": "note", "life": 1.0, "ph": randf() * 6.0})
+		sfx("note", -4.0, randf_range(0.9, 1.4))
+		sfx("note", -8.0, randf_range(1.4, 1.9))
+	elif kind == "fire":
+		var sgn := 1.0 if face_x >= 0.0 else -1.0
+		var src := player_pos + Vector2(sgn * 19.0, -34.0)
+		bolts.append({"pos": src, "dir": (f * 700.0 + player_pos - src).normalized() if best == null else (best.position - src).normalized(), "dmg": 12 + mag_bonus, "kind": "fire", "life": 1.1, "ph": 0.0})
+		sfx("whoosh", -2.0, 0.7)
+		sfx("rise", -10.0, 1.4)
+	else:
+		bolts.append({"pos": player_pos + f * 20.0, "dir": f, "dmg": 9 + atk_bonus, "kind": "arrow", "life": 0.9, "ph": 0.0})
+		sfx("whoosh", -6.0, 1.3)
+
+func attack_stab() -> void:
+	atk_cd = 0.32
+	swing_len = 0.2
+	var tgt = null
+	var bd := 230.0
+	for e in enemies:
+		if e.dead: continue
+		var dd: float = e.position.distance_to(player_pos)
+		if dd < bd:
+			bd = dd
+			tgt = e
+	if tgt != null:
+		var to_castle: Vector2 = (lantern_pos - tgt.position).normalized()
+		var behind: Vector2 = tgt.position - to_castle * 30.0
+		for i in 4:
+			ghosts.append({"pos": player_pos.lerp(behind, i / 4.0), "t": 0.0, "life": 0.3})
+		player_pos = behind.clamp(Vector2(80, 90), WORLD - Vector2(80, 80))
+		facing = (tgt.position - player_pos).normalized()
+		if absf(facing.x) > 0.1: face_x = signf(facing.x)
+		var dmg := (14 + atk_bonus) * 2
+		if stealth_t > 0.0: dmg = int(dmg * 1.5)
+		stab_t = 0.2
+		hit_enemy(tgt, dmg, facing, 260.0, Color(0.8, 0.5, 1.0))
+		Fx.popup_text(self, tgt.position, "BACKSTAB!", Color(0.8, 0.5, 1.0))
+		sfx("hit", 1.0, 1.4)
+		sfx("whoosh", -2.0, 1.8)
+		shake = maxf(shake, 7.0)
+		if is_inside_tree(): Fx.hitstop(get_tree(), 0.05)
+		stealth_t = 1.2
+	else:
+		stab_t = 0.15
+		swing = 0.15
+		for e in enemies:
+			if e.dead: continue
+			var d2: Vector2 = e.position - player_pos
+			if d2.length() < 65.0 and d2.normalized().dot(facing) > 0.2: hit_enemy(e, 10 + atk_bonus, d2.normalized(), 160.0)
 
 func update_bolts(delta: float) -> void:
 	for b in bolts.duplicate():
-		b.pos += b.dir * 850.0 * delta
+		var perp := Vector2(-b.dir.y, b.dir.x)
+		var speed := 850.0 if b.kind == "arrow" else (620.0 if b.kind == "fire" else 480.0)
+		b.pos += b.dir * speed * delta
+		if b.kind == "note": b.pos += perp * cos(b.life * 14.0 + b.ph) * 120.0 * delta
 		b.life -= delta
 		var done: bool = b.life <= 0.0
 		if not done:
 			for e in enemies:
 				if e.dead: continue
-				if e.position.distance_to(b.pos) < 24.0:
+				if e.position.distance_to(b.pos) < (28.0 if b.kind == "fire" else 24.0):
+					var col := Color(1.0, 0.9, 0.6)
+					if b.kind == "note": col = Color(1.0, 0.95, 0.5)
+					if b.kind == "fire": col = Color(1.0, 0.5, 0.15)
 					e.take_hit(b.dmg, b.dir, 160.0)
 					Fx.damage_number(self, e.position, b.dmg)
-					Fx.sparks(self, e.position, b.dir, false, Color(0.6, 0.9, 1.0) if b.kind == "bolt" else Color(1.0, 0.9, 0.6))
+					Fx.sparks(self, e.position, b.dir, b.kind == "fire", col)
+					if b.kind == "fire":
+						add_ring(b.pos, Color(1.0, 0.5, 0.15), 70.0, 0.3)
+						sfx("boom", -6.0, 1.5)
+						shake = maxf(shake, 4.0)
+						for e2 in enemies:
+							if e2 != e and not e2.dead and e2.position.distance_to(b.pos) < 70.0:
+								var sd := int(b.dmg * 0.6)
+								e2.take_hit(sd, (e2.position - b.pos).normalized(), 140.0)
+								Fx.damage_number(self, e2.position, sd)
 					sfx("hit", -4.0, randf_range(1.0, 1.3))
 					done = true
 					break
@@ -519,7 +650,8 @@ func attack_melee(mult: float, reach_add: float) -> void:
 	var c: Dictionary = COMBO[combo_i]
 	atk_cd = (0.18 if combo_i < 2 else 0.4) * (0.5 if buff_t > 0.0 else 1.0)
 	if buff_t > 0.0: mult *= 1.5
-	swing = 0.12
+	swing_len = 0.2 if job == "knight" else 0.12
+	swing = swing_len
 	punch_t = 0.16 if job == "monk" else 0.0
 	sfx("whoosh", -6.0, randf_range(0.9, 1.2))
 	combo_reset = 0.7
@@ -544,32 +676,42 @@ func attack_melee(mult: float, reach_add: float) -> void:
 	combo_i = (combo_i + 1) % 3
 
 func use_skill(i: int) -> void:
+	if level < SKILL_LEVELS[i]:
+		if cds[i] <= 0.0:
+			Fx.popup_text(self, player_pos, "Unlocks at Lv %d" % SKILL_LEVELS[i], Color(0.8, 0.8, 0.9))
+			cds[i] = 1.0
+		return
 	match job:
 		"monk":
 			match i:
 				0: skill_single()
 				1: skill_thunder()
 				2: monk_focus()
+				3: monk_whirl()
 		"knight":
 			match i:
 				0: knight_q()
 				1: knight_e()
 				2: knight_r()
+				3: knight_f()
 		"ranger":
 			match i:
 				0: ranger_q()
 				1: ranger_e()
 				2: ranger_r()
+				3: ranger_f()
 		"cleric":
 			match i:
 				0: cleric_q()
-				1: skill_curse()
-				2: cleric_r()
+				1: cleric_r()
+				2: cleric_judgment()
+				3: cleric_sanctum()
 		"wizard":
 			match i:
 				0: skill_meteor()
-				1: wizard_e()
-				2: wizard_r()
+				1: skill_curse()
+				2: wizard_e()
+				3: wizard_r()
 
 func add_ring(pos: Vector2, col: Color, max_r: float, life: float) -> void:
 	rings.append({"pos": pos, "col": col, "r": max_r, "t": 0.0, "life": life})
@@ -598,6 +740,78 @@ func monk_focus() -> void:
 	sfx("rise", -2.0, 1.2)
 	add_ring(player_pos, Color(1.0, 0.6, 0.2), 130.0, 0.5)
 	Fx.popup_text(self, player_pos, "FOCUS!", Color(1.0, 0.7, 0.3))
+
+func monk_whirl() -> void:
+	if cds[3] > 0.0: return
+	cds[3] = 9.0 * cd_mult
+	for e in living():
+		var d: Vector2 = e.position - player_pos
+		if d.length() <= 170.0:
+			e.stun_t = 0.8
+			hit_enemy(e, 40 + atk_bonus * 2, d.normalized(), 700.0, Color(1.0, 0.7, 0.3))
+	for si in 3:
+		slashes.append({"pos": player_pos, "dir": Vector2.from_angle(si * 2.1), "t": 0.0, "life": 0.35})
+	add_ring(player_pos, Color(1.0, 0.7, 0.3), 170.0, 0.4)
+	sfx("whoosh", 2.0, 0.9)
+	sfx("crack", 3.0, 1.2)
+	shake = maxf(shake, 12.0)
+
+func knight_f() -> void:
+	if cds[3] > 0.0: return
+	cds[3] = 9.0 * cd_mult
+	var f := facing.normalized()
+	var start := player_pos
+	player_pos = (player_pos + f * 280.0).clamp(Vector2(80, 90), WORLD - Vector2(80, 80))
+	for i in 5:
+		ghosts.append({"pos": start.lerp(player_pos, i / 5.0), "t": 0.0, "life": 0.35})
+	for e in living():
+		var pt := Geometry2D.get_closest_point_to_segment(e.position, start, player_pos)
+		if e.position.distance_to(pt) < 60.0:
+			hit_enemy(e, 70 + atk_bonus * 3, f, 900.0, Color(0.8, 0.9, 1.0))
+	slashes.append({"pos": player_pos, "dir": f, "t": 0.0, "life": 0.35})
+	sfx("whoosh", 3.0, 0.7)
+	sfx("thump", 4.0)
+	shake = maxf(shake, 14.0)
+
+func ranger_f() -> void:
+	if cds[3] > 0.0: return
+	cds[3] = 10.0 * cd_mult
+	for e in living():
+		if e.position.distance_to(player_pos) <= 210.0:
+			e.stun_t = 1.8
+	stealth_t = 3.0
+	add_ring(player_pos, Color(0.5, 0.25, 0.65), 210.0, 0.6)
+	sfx("rise", 0.0, 0.7)
+	Fx.popup_text(self, player_pos, "SMOKE", Color(0.7, 0.5, 0.9))
+
+func cleric_judgment() -> void:
+	if cds[2] > 0.0: return
+	var pool := living()
+	if pool.is_empty(): return
+	cds[2] = 12.0 * cd_mult
+	pool.shuffle()
+	for i in mini(6, pool.size()):
+		var e = pool[i]
+		beams.append({"a": e.position + Vector2(0, -500), "b": e.position, "t": 0.0, "life": 0.45})
+		add_ring(e.position, Color(1.0, 0.95, 0.6), 70.0, 0.4)
+		hit_enemy(e, 80 + mag_bonus * 3, Vector2.DOWN, 150.0, Color(1.0, 0.95, 0.6))
+	sfx("crack", 4.0, 0.9)
+	sfx("boom", 0.0, 1.1)
+	shake = maxf(shake, 12.0)
+
+func cleric_sanctum() -> void:
+	if cds[3] > 0.0: return
+	cds[3] = 14.0 * cd_mult
+	shield_t = 4.0
+	for e in living():
+		var d: Vector2 = e.position - lantern_pos
+		if d.length() <= 290.0:
+			e.stun_t = 1.5
+			e.knock = d.normalized() * 500.0
+	lantern_hp = mini(lantern_max, lantern_hp + int(lantern_max * 0.05))
+	add_ring(lantern_pos, Color(1.0, 0.9, 0.5), 290.0, 0.6)
+	sfx("note", 2.0, 1.2)
+	sfx("rise", -2.0, 1.0)
 
 func knight_q() -> void:
 	if cds[0] > 0.0: return
@@ -665,10 +879,11 @@ func ranger_r() -> void:
 	cds[2] = 5.0 * cd_mult
 	var f := facing.normalized()
 	var start := player_pos
-	player_pos = (player_pos + f * 230.0).clamp(Vector2(30, 60), Vector2(1250, 690))
+	player_pos = (player_pos + f * 230.0).clamp(Vector2(80, 90), WORLD - Vector2(80, 80))
 	for i in 5:
 		ghosts.append({"pos": start.lerp(player_pos, i / 5.0), "t": 0.0, "life": 0.35})
 	move_buff_t = 2.0
+	stealth_t = 3.0
 	sfx("whoosh", 2.0, 1.8)
 
 func cleric_q() -> void:
@@ -692,8 +907,8 @@ func update_prayer(delta: float) -> void:
 		sfx("note", -8.0, randf_range(1.4, 1.8))
 
 func cleric_r() -> void:
-	if cds[2] > 0.0: return
-	cds[2] = 10.0 * cd_mult
+	if cds[1] > 0.0: return
+	cds[1] = 10.0 * cd_mult
 	for e in living():
 		var d: Vector2 = e.position - player_pos
 		if d.length() <= 175.0:
@@ -705,8 +920,8 @@ func cleric_r() -> void:
 	shake = maxf(shake, 10.0)
 
 func wizard_e() -> void:
-	if cds[1] > 0.0: return
-	cds[1] = 9.0 * cd_mult
+	if cds[2] > 0.0: return
+	cds[2] = 9.0 * cd_mult
 	for e in living():
 		var d: Vector2 = e.position - player_pos
 		if d.length() <= 265.0:
@@ -719,12 +934,12 @@ func wizard_e() -> void:
 	shake = maxf(shake, 10.0)
 
 func wizard_r() -> void:
-	if cds[2] > 0.0: return
+	if cds[3] > 0.0: return
 	var cur = null
 	for e in living():
 		if cur == null or e.position.distance_to(player_pos) < cur.position.distance_to(player_pos): cur = e
 	if cur == null: return
-	cds[2] = 6.0 * cd_mult
+	cds[3] = 6.0 * cd_mult
 	var visited: Array = []
 	var pts: Array = [player_pos + Vector2(0, -20)]
 	for hop in 6:
@@ -911,33 +1126,108 @@ func end_game(win: bool) -> void:
 
 func _draw() -> void:
 	var night := phase == "night"
-	# stone dungeon floor
-	for gx in 20:
-		for gy in 12:
-			var hsh := ((gx * 73856093) ^ (gy * 19349663)) % 7
-			var base := 0.20 + hsh * 0.012
-			var col := Color(base, base * 0.95, base * 0.9)
-			if night: col = col.darkened(0.55)
-			draw_rect(Rect2(gx * 64, gy * 64, 64, 64), col)
-			draw_rect(Rect2(gx * 64, gy * 64, 64, 2), col.darkened(0.4))
-			draw_rect(Rect2(gx * 64, gy * 64, 2, 64), col.darkened(0.4))
-	# brick wall + torches
-	draw_rect(Rect2(0, 0, 1280, 36), Color(0.28, 0.18, 0.14) if not night else Color(0.12, 0.08, 0.07))
-	for i in 5:
-		var tx := 130.0 + i * 255.0
-		var fl := 0.7 + 0.3 * sin(Time.get_ticks_msec() * 0.012 + i)
-		draw_circle(Vector2(tx, 40), 70 * fl, Color(1, 0.6, 0.2, 0.10 if night else 0.05))
-		draw_rect(Rect2(tx - 3, 12, 6, 14), Color(0.3, 0.2, 0.1))
-		draw_circle(Vector2(tx, 10), 7 * fl, Color(1, 0.7, 0.2))
-	# lantern: stone brazier
+	var dim := 0.5 if night else 1.0
+	var cc := cam.get_screen_center_position() if cam != null else Vector2(640, 360)
+	var vr := Rect2(cc - Vector2(680, 400), Vector2(1360, 800))
+	var gx0 := maxi(int(vr.position.x / 64.0), 0)
+	var gx1 := mini(int(vr.end.x / 64.0) + 1, int(WORLD.x / 64.0))
+	var gy0 := maxi(int(vr.position.y / 64.0), 0)
+	var gy1 := mini(int(vr.end.y / 64.0) + 1, int(WORLD.y / 64.0))
+	# stone floor
+	for gx in range(gx0, gx1):
+		for gy in range(gy0, gy1):
+			var hsh := absi((gx * 73856093) ^ (gy * 19349663))
+			var tp := Vector2(gx * 64, gy * 64)
+			var plaza := (tp + Vector2(32, 32)).distance_to(lantern_pos) < 330.0
+			var base := 0.19 + (hsh % 7) * 0.012
+			var col := Color(base, base * 0.96, base * 0.92)
+			if plaza: col = Color(0.27 + (hsh % 5) * 0.01, 0.28 + (hsh % 5) * 0.01, 0.33 + (hsh % 5) * 0.01)
+			col = Color(col.r * dim, col.g * dim, col.b * dim)
+			draw_rect(Rect2(tp, Vector2(64, 64)), col)
+			draw_rect(Rect2(tp, Vector2(64, 3)), col.lightened(0.12))
+			draw_rect(Rect2(tp, Vector2(3, 64)), col.lightened(0.06))
+			draw_rect(Rect2(tp + Vector2(0, 61), Vector2(64, 3)), col.darkened(0.35))
+			draw_rect(Rect2(tp + Vector2(61, 0), Vector2(3, 64)), col.darkened(0.25))
+			if hsh % 11 == 0:
+				draw_line(tp + Vector2(10, 14), tp + Vector2(30, 30), col.darkened(0.45), 2)
+				draw_line(tp + Vector2(30, 30), tp + Vector2(26, 52), col.darkened(0.45), 2)
+			if hsh % 13 == 0 and not plaza:
+				draw_circle(tp + Vector2(20 + hsh % 30, 20 + hsh % 23), 11, Color(0.2 * dim, 0.45 * dim, 0.2 * dim, 0.35))
+			if hsh % 17 == 0:
+				draw_circle(tp + Vector2(40, 18), 3, col.lightened(0.15))
+				draw_circle(tp + Vector2(18, 44), 2, col.darkened(0.3))
+	# red carpets leading to the castle
+	var carp := Color(0.5 * dim, 0.1 * dim, 0.12 * dim)
+	var gold := Color(0.85 * dim, 0.65 * dim, 0.2 * dim)
+	for hz in [true, false]:
+		var length := WORLD.x if hz else WORLD.y
+		var cx := vr.position.x if hz else lantern_pos.x - 40.0
+		if hz:
+			draw_rect(Rect2(64, lantern_pos.y - 40, length - 128, 80), carp)
+			draw_rect(Rect2(64, lantern_pos.y - 40, length - 128, 6), gold)
+			draw_rect(Rect2(64, lantern_pos.y + 34, length - 128, 6), gold)
+		else:
+			draw_rect(Rect2(lantern_pos.x - 40, 64, 80, length - 128), carp)
+			draw_rect(Rect2(lantern_pos.x - 40, 64, 6, length - 128), gold)
+			draw_rect(Rect2(lantern_pos.x + 34, 64, 6, length - 128), gold)
+	# rune circle on the plaza
+	var glow := 0.35 + 0.15 * sin(Time.get_ticks_msec() * 0.003)
+	draw_arc(lantern_pos, 300, 0, TAU, 72, Color(0.5, 0.7, 1.0, glow * (1.6 if night else 0.8)), 4)
+	draw_arc(lantern_pos, 250, 0, TAU, 72, Color(0.5, 0.7, 1.0, glow * 0.6), 2)
+	for ri in 8:
+		var ra := ri * TAU / 8.0 + 0.2
+		draw_line(lantern_pos + Vector2.from_angle(ra) * 250, lantern_pos + Vector2.from_angle(ra) * 300, Color(0.5, 0.7, 1.0, glow), 3)
+	# pillars
+	for px in range(1, 5):
+		for py in range(1, 3):
+			var pp2 := Vector2(px * 512.0, py * 480.0)
+			if pp2.distance_to(lantern_pos) < 420.0 or absf(pp2.y - lantern_pos.y) < 70.0 or absf(pp2.x - lantern_pos.x) < 70.0: continue
+			if not vr.has_point(pp2): continue
+			draw_circle(pp2 + Vector2(6, 8), 34, Color(0, 0, 0, 0.35))
+			draw_circle(pp2, 32, Color(0.16 * dim, 0.16 * dim, 0.2 * dim))
+			draw_circle(pp2, 26, Color(0.3 * dim, 0.3 * dim, 0.36 * dim))
+			draw_circle(pp2 + Vector2(-6, -6), 12, Color(0.4 * dim, 0.4 * dim, 0.46 * dim))
+	# outer walls + torches
+	var wallc := Color(0.26 * dim, 0.17 * dim, 0.14 * dim)
+	draw_rect(Rect2(0, 0, WORLD.x, 64), wallc)
+	draw_rect(Rect2(0, WORLD.y - 64, WORLD.x, 64), wallc)
+	draw_rect(Rect2(0, 0, 64, WORLD.y), wallc)
+	draw_rect(Rect2(WORLD.x - 64, 0, 64, WORLD.y), wallc)
+	for wi in range(0, int(WORLD.x / 64.0)):
+		if vr.position.y < 70: draw_line(Vector2(wi * 64, 32), Vector2(wi * 64 + 64, 32), wallc.darkened(0.4), 2)
+	for ti in 10:
+		var tx := 160.0 + ti * 256.0
+		var fl := 0.7 + 0.3 * sin(Time.get_ticks_msec() * 0.012 + ti)
+		for tp2 in [Vector2(tx, 70), Vector2(tx, WORLD.y - 70)]:
+			if not vr.has_point(tp2): continue
+			draw_circle(tp2, 90 * fl, Color(1, 0.6, 0.2, 0.12 if night else 0.06))
+			draw_rect(Rect2(tp2.x - 3, tp2.y - 8, 6, 16), Color(0.3, 0.2, 0.1))
+			draw_circle(tp2 + Vector2(0, -12), 8 * fl, Color(1, 0.7, 0.2))
+			draw_circle(tp2 + Vector2(0, -12), 4 * fl, Color(1, 0.95, 0.6))
+	# castle: octagon platform, steps, banners, brazier
 	var fl2 := 0.8 + 0.2 * sin(Time.get_ticks_msec() * 0.015)
-	draw_circle(lantern_pos, 130 * fl2, Color(1, 0.8, 0.3, 0.07 + 0.08 * lantern_hp / lantern_max))
-	draw_rect(Rect2(lantern_pos.x - 31, lantern_pos.y + 36, 62, 8), Color.BLACK)
-	draw_rect(Rect2(lantern_pos.x - 30, lantern_pos.y + 37, 60.0 * clampf(float(lantern_hp) / float(lantern_max), 0.0, 1.0), 6), Color(0.3, 0.9, 0.4))
-	draw_rect(Rect2(lantern_pos.x - 22, lantern_pos.y + 6, 44, 24), Color(0.45, 0.45, 0.5))
-	draw_rect(Rect2(lantern_pos.x - 16, lantern_pos.y - 4, 32, 12), Color(0.35, 0.35, 0.4))
-	draw_circle(lantern_pos + Vector2(0, -12), 14 * fl2, Color(1, 0.55, 0.15))
-	draw_circle(lantern_pos + Vector2(0, -14), 8 * fl2, Color(1, 0.9, 0.5))
+	draw_circle(lantern_pos, 170 * fl2, Color(1, 0.8, 0.3, 0.07 + 0.08 * lantern_hp / lantern_max))
+	var oct := PackedVector2Array()
+	var oct2 := PackedVector2Array()
+	for oi in 8:
+		oct.append(lantern_pos + Vector2.from_angle(oi * TAU / 8.0 + TAU / 16.0) * 118)
+		oct2.append(lantern_pos + Vector2.from_angle(oi * TAU / 8.0 + TAU / 16.0) * 96)
+	draw_colored_polygon(oct, Color(0.28 * dim, 0.28 * dim, 0.33 * dim))
+	draw_colored_polygon(oct2, Color(0.42 * dim, 0.42 * dim, 0.48 * dim))
+	for oi in 8:
+		draw_line(oct2[oi], oct2[(oi + 1) % 8], Color(0.6 * dim, 0.6 * dim, 0.68 * dim), 3)
+	for bpos in [Vector2(-92, -92), Vector2(92, -92), Vector2(-92, 92), Vector2(92, 92)]:
+		var bp: Vector2 = lantern_pos + bpos
+		draw_rect(Rect2(bp.x - 3, bp.y - 34, 6, 46), Color(0.4 * dim, 0.3 * dim, 0.2 * dim))
+		draw_colored_polygon(PackedVector2Array([bp + Vector2(3, -32), bp + Vector2(30, -26 + sin(Time.get_ticks_msec() * 0.006 + bp.x) * 3), bp + Vector2(3, -8)]), Color(0.7 * dim, 0.12 * dim, 0.15 * dim))
+	draw_rect(Rect2(lantern_pos.x - 31, lantern_pos.y + 126, 62, 8), Color.BLACK)
+	draw_rect(Rect2(lantern_pos.x - 30, lantern_pos.y + 127, 60.0 * clampf(float(lantern_hp) / float(lantern_max), 0.0, 1.0), 6), Color(0.3, 0.9, 0.4))
+	draw_rect(Rect2(lantern_pos.x - 30, lantern_pos.y + 8, 60, 34), Color(0.45, 0.45, 0.52))
+	draw_rect(Rect2(lantern_pos.x - 30, lantern_pos.y + 8, 60, 5), Color(0.62, 0.62, 0.7))
+	draw_rect(Rect2(lantern_pos.x - 22, lantern_pos.y - 6, 44, 16), Color(0.36, 0.36, 0.43))
+	draw_circle(lantern_pos + Vector2(0, -16), 24 * fl2, Color(1, 0.55, 0.15))
+	draw_circle(lantern_pos + Vector2(0, -20), 15 * fl2, Color(1, 0.8, 0.3))
+	draw_circle(lantern_pos + Vector2(0, -22), 8 * fl2, Color(1, 0.97, 0.7))
 	for it in items:
 		var ip: Vector2 = it.pos + Vector2(0, sin(Time.get_ticks_msec() * 0.008 + it.pos.x) * 3.0)
 		if it.t > 9.0 and int(it.t * 6.0) % 2 == 0: continue
@@ -956,7 +1246,7 @@ func _draw() -> void:
 	# cleric in the castle (plays music to attack)
 	var cp := cleric_pos()
 	if job != "cleric":
-		Fx.draw_person(self, cp, -1.0, Color(0.95, 0.95, 0.9), Color(0.95, 0.8, 0.65), Color(0.9, 0.75, 0.2))
+		Fx.draw_hero(self, cp, -1.0, "cleric")
 		draw_circle(cp + Vector2(-8, 2), 8, Color(0.55, 0.35, 0.15))
 		draw_line(cp + Vector2(-8, 2), cp + Vector2(-22, -12), Color(0.45, 0.3, 0.12), 3)
 	for n in notes:
@@ -969,7 +1259,7 @@ func _draw() -> void:
 		draw_line(kick_from, kick_to, Color(1, 1, 1, 0.55 * kick_t / 0.3), 22)
 		for i in 5:
 			var gp := kick_from.lerp(kick_to, i / 5.0)
-			Fx.draw_person(self, gp, face_x, Color(0.9, 0.55, 0.2), Color(0.95, 0.8, 0.65), Color(0.1, 0.1, 0.1), false, "kick", 0.5 * (i / 5.0) * kick_t / 0.3)
+			Fx.draw_hero(self, gp, face_x, job, false, "kick", 0.5 * (i / 5.0) * kick_t / 0.3)
 		for j in 8:
 			var ang := j * TAU / 8.0
 			draw_line(kick_to + Vector2.from_angle(ang) * 14, kick_to + Vector2.from_angle(ang) * (46 + 40 * (1.0 - kick_t / 0.3)), Color(1, 0.95, 0.6, kick_t / 0.3), 4)
@@ -980,24 +1270,13 @@ func _draw() -> void:
 	var jump_y := 0.0
 	if thunder_t > 0.0:
 		jump_y = 6.0 if thunder_t > 0.55 else 0.0
-	var jd: Dictionary = JOBS[job]
-	if buff_t > 0.0: draw_circle(player_pos, 30 + 4 * sin(Time.get_ticks_msec() * 0.02), Color(1.0, 0.6, 0.2, 0.25))
+	var palpha := 0.3 if stealth_t > 0.0 else 1.0
+	if buff_t > 0.0: draw_circle(player_pos, 34 + 4 * sin(Time.get_ticks_msec() * 0.02), Color(1.0, 0.6, 0.2, 0.25))
 	for g in ghosts:
-		Fx.draw_person(self, g.pos, face_x, jd.robe, Color(0.95, 0.8, 0.65), jd.hair, false, "", 0.5 * (1.0 - g.t / g.life))
-	Fx.draw_person(self, player_pos + Vector2(0, jump_y), face_x, jd.robe, Color(0.95, 0.8, 0.65), jd.hair, false, "kick" if (kick_t > 0.0 or thunder_t > 0.55) else ("punch" if punch_t > 0.0 else ""))
-	var pp := player_pos + Vector2(face_x * 12.0, -2.0)
-	match job:
-		"knight":
-			draw_line(pp + Vector2(face_x * 2, 8), pp + Vector2(face_x * 14, -22), Color(0.85, 0.9, 1.0), 4)
-			draw_line(pp + Vector2(face_x * -3, 2), pp + Vector2(face_x * 7, 5), Color(0.5, 0.4, 0.2), 4)
-		"ranger":
-			draw_arc(pp + Vector2(face_x * 8, -2), 14, -1.2, 1.2, 10, Color(0.55, 0.35, 0.15), 3) if face_x > 0 else draw_arc(pp + Vector2(-8, -2), 14, PI - 1.2, PI + 1.2, 10, Color(0.55, 0.35, 0.15), 3)
-		"cleric":
-			draw_line(pp + Vector2(0, 10), pp + Vector2(face_x * 4, -16), Color(0.7, 0.55, 0.2), 4)
-			draw_circle(pp + Vector2(face_x * 4, -18), 6, Color(1.0, 0.9, 0.4))
-		"wizard":
-			draw_line(pp + Vector2(0, 12), pp + Vector2(face_x * 3, -20), Color(0.5, 0.35, 0.2), 4)
-			draw_circle(pp + Vector2(face_x * 3, -22), 6, Color(0.5, 0.8, 1.0))
+		Fx.draw_hero(self, g.pos, face_x, job, false, "", 0.5 * (1.0 - g.t / g.life))
+	var pose := "kick" if (kick_t > 0.0 or thunder_t > 0.55) else ("punch" if punch_t > 0.0 else "")
+	Fx.draw_hero(self, player_pos + Vector2(0, jump_y), face_x, job, false, pose, palpha)
+	draw_weapon(palpha)
 	if shield_t > 0.0:
 		draw_arc(lantern_pos, 60, 0, TAU, 32, Color(0.5, 0.8, 1.0, 0.6 + 0.3 * sin(Time.get_ticks_msec() * 0.01)), 6)
 		draw_circle(lantern_pos, 60, Color(0.4, 0.7, 1.0, 0.12))
@@ -1029,12 +1308,24 @@ func _draw() -> void:
 			draw_line(mid, pb, Color(0.8, 0.9, 1.0, lk), 5)
 			draw_line(pa, pb, Color(0.4, 0.6, 1.0, 0.5 * lk), 12)
 	for b in bolts:
-		if b.kind == "arrow":
-			draw_line(b.pos - b.dir * 22.0, b.pos, Color(0.95, 0.9, 0.7), 3)
-			draw_circle(b.pos, 3, Color(1.0, 1.0, 1.0))
-		else:
-			draw_circle(b.pos, 11, Color(0.4, 0.7, 1.0, 0.5))
-			draw_circle(b.pos, 6, Color(0.9, 0.97, 1.0))
+		match b.kind:
+			"arrow":
+				draw_line(b.pos - b.dir * 22.0, b.pos, Color(0.95, 0.9, 0.7), 3)
+				draw_circle(b.pos, 3, Color(1.0, 1.0, 1.0))
+			"fire":
+				for tr in 5:
+					draw_circle(b.pos - b.dir * (tr * 9.0), 13 - tr * 2, Color(1.0, 0.4 + tr * 0.1, 0.1, 0.5 - tr * 0.08))
+				draw_circle(b.pos, 12, Color(1.0, 0.5, 0.1))
+				draw_circle(b.pos, 7, Color(1.0, 0.85, 0.4))
+				draw_circle(b.pos, 3, Color(1.0, 1.0, 0.9))
+			"note":
+				draw_circle(b.pos, 8, Color(1.0, 0.95, 0.5, 0.35))
+				draw_circle(b.pos, 5, Color(1.0, 0.95, 0.5))
+				draw_line(b.pos + Vector2(4, 0), b.pos + Vector2(4, -15), Color(1.0, 0.95, 0.5), 3)
+				draw_line(b.pos + Vector2(4, -15), b.pos + Vector2(11, -11), Color(1.0, 0.95, 0.5), 3)
+			_:
+				draw_circle(b.pos, 11, Color(0.4, 0.7, 1.0, 0.5))
+				draw_circle(b.pos, 6, Color(0.9, 0.97, 1.0))
 	for s in shocks:
 		var sp: Vector2 = s.pos
 		var fade: float = 1.0 - clampf((s.t - 0.35) / 0.35, 0.0, 1.0)
@@ -1067,7 +1358,7 @@ func _draw() -> void:
 		draw_circle(hp + Vector2(6, -2), 3, Color(1, 1, 1, fade))
 		draw_circle(hp + Vector2(-6, -2), 1.5, Color(0.1, 0.2, 0.6, fade))
 		draw_circle(hp + Vector2(6, -2), 1.5, Color(0.1, 0.2, 0.6, fade))
-	if swing > 0.0:
+	if swing > 0.0 and job != "knight" and job != "ranger" and job != "cleric" and job != "wizard":
 		draw_arc(player_pos, 60, facing.angle() - 0.9, facing.angle() + 0.9, 12, Color(1, 1, 1, 0.8), 6)
 	for m in meteors:
 		if m.t < 0.0: continue
@@ -1083,7 +1374,56 @@ func _draw() -> void:
 		draw_circle(b.pos, 18 + 40 * k, Color(0.7, 0.9, 1.0, 0.9 * (1.0 - k)))
 		draw_arc(b.pos, 40 + 90 * k, 0, TAU, 24, Color(0.5, 0.8, 1.0, 1.0 - k), 5)
 	if meteor_flash > 0.0:
-		draw_rect(Rect2(0, 0, 1280, 720), Color(0.5, 0.8, 1.0, meteor_flash * 1.0))
+		draw_rect(Rect2(cam.get_screen_center_position() - Vector2(640, 360), Vector2(1280, 720)), Color(0.5, 0.8, 1.0, meteor_flash * 1.0))
+
+func draw_weapon(a: float) -> void:
+	var sgn := 1.0 if face_x >= 0.0 else -1.0
+	var base := player_pos + Vector2(sgn * 15.0, -4.0)
+	match job:
+		"knight":
+			if swing > 0.0:
+				var prog := 1.0 - swing / swing_len
+				var ang := facing.angle() + lerpf(-1.3, 1.3, prog)
+				var hilt := player_pos + Vector2.from_angle(ang) * 14.0
+				var tip := player_pos + Vector2.from_angle(ang) * 78.0
+				draw_arc(player_pos, 64, facing.angle() - 1.3, ang, 16, Color(1.0, 1.0, 1.0, 0.45), 14)
+				draw_arc(player_pos, 64, facing.angle() - 1.3, ang, 16, Color(0.8, 0.9, 1.0, 0.8), 5)
+				draw_line(hilt, tip, Color(0.05, 0.05, 0.08), 10)
+				draw_line(hilt, tip, Color(0.9, 0.95, 1.0), 6)
+				draw_line(hilt + Vector2.from_angle(ang + PI / 2.0) * 9, hilt + Vector2.from_angle(ang - PI / 2.0) * 9, Color(0.85, 0.7, 0.25), 5)
+			else:
+				draw_line(base + Vector2(0, 10), base + Vector2(sgn * 4, -28), Color(0.05, 0.05, 0.08), 8)
+				draw_line(base + Vector2(0, 10), base + Vector2(sgn * 4, -28), Color(0.9, 0.95, 1.0), 4)
+				draw_line(base + Vector2(-6, 6), base + Vector2(6, 6), Color(0.85, 0.7, 0.25), 4)
+		"ranger":
+			var al := Color(0.85, 0.88, 1.0, a)
+			if stab_t > 0.0:
+				var tipd := player_pos + facing * (28.0 + 40.0 * (1.0 - stab_t / 0.2))
+				draw_line(player_pos + facing * 12.0, tipd, Color(0.1, 0.1, 0.15, a), 8)
+				draw_line(player_pos + facing * 12.0, tipd, al, 4)
+				draw_circle(tipd, 5, Color(1, 1, 1, a))
+			else:
+				draw_line(base + Vector2(0, 8), base + Vector2(sgn * 5, -8), Color(0.1, 0.1, 0.15, a), 6)
+				draw_line(base + Vector2(0, 8), base + Vector2(sgn * 5, -8), al, 3)
+		"cleric":
+			var lb := base + Vector2(sgn * 4, 6)
+			draw_circle(lb, 11, Color(0.1, 0.07, 0.04))
+			draw_circle(lb, 9, Color(0.6, 0.38, 0.16))
+			draw_circle(lb, 4, Color(0.2, 0.12, 0.06))
+			draw_line(lb, lb + Vector2(sgn * 18, -22), Color(0.4, 0.26, 0.12), 4)
+			if swing > 0.0:
+				for ni in 3:
+					var npos := lb + Vector2(sgn * (16 + ni * 14), -14 - ni * 10 - (1.0 - swing / swing_len) * 12.0)
+					draw_circle(npos, 4, Color(1.0, 0.95, 0.5, 0.9))
+					draw_line(npos + Vector2(4, 0), npos + Vector2(4, -12), Color(1.0, 0.95, 0.5, 0.9), 2)
+		"wizard":
+			var top := base + Vector2(sgn * 4, -30)
+			draw_line(base + Vector2(0, 14), top, Color(0.1, 0.06, 0.03), 7)
+			draw_line(base + Vector2(0, 14), top, Color(0.5, 0.35, 0.2), 4)
+			var pul := 1.0 + 0.2 * sin(Time.get_ticks_msec() * 0.015)
+			draw_circle(top, 14 * pul, Color(1.0, 0.5, 0.1, 0.3))
+			draw_circle(top, 8 * pul, Color(1.0, 0.55, 0.15))
+			draw_circle(top, 4, Color(1.0, 0.95, 0.6))
 
 func _draw_hud() -> void:
 	var font := ThemeDB.fallback_font
@@ -1099,19 +1439,27 @@ func _draw_hud() -> void:
 		hudc.draw_rect(Rect2(338, 130, 604, 22), Color.BLACK)
 		hudc.draw_rect(Rect2(340, 132, 600 * br, 18), Color(0.8, 0.15, 0.2))
 		hudc.draw_string(font, Vector2(590, 148), "BOSS  %d/%d" % [boss_ref.hp, boss_ref.max_hp], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE)
+	var xr := clampf(float(xp) / float(xp_need()), 0.0, 1.0)
+	hudc.draw_rect(Rect2(438, 130 if boss_ref == null else 160, 404, 14), Color.BLACK)
+	hudc.draw_rect(Rect2(440, (130 if boss_ref == null else 160) + 2, 400 * xr, 10), Color(0.5, 0.8, 1.0))
+	hudc.draw_string(font, Vector2(450, (130 if boss_ref == null else 160) + 11), "LV %d   XP %d/%d" % [level, xp, xp_need()], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.WHITE)
 	var jd: Dictionary = JOBS[job]
-	var keys := ["Q", "E", "R"]
-	for i in 3:
+	var keys := ["Q", "E", "R", "F"]
+	for i in 4:
 		var sk: Array = jd.skills[i]
 		var col: Color = jd.col
-		var c := Vector2(1280 - 230 + i * 76, 720 - 56)
+		var c := Vector2(1280 - 306 + i * 76, 720 - 56)
 		var cdv: float = cds[i]
 		var ready: bool = cdv <= 0.0
+		var locked: bool = level < SKILL_LEVELS[i]
 		hudc.draw_rect(Rect2(c - Vector2(32, 32), Vector2(64, 64)), Color(0.08, 0.08, 0.12, 0.9))
 		hudc.draw_circle(c + Vector2(0, -4), 18, col.darkened(0.2))
 		hudc.draw_string(font, c + Vector2(-9, 7), str(sk[0]).substr(0, 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color.WHITE)
 		hudc.draw_string(font, c + Vector2(-30, 28), str(sk[0]), HORIZONTAL_ALIGNMENT_LEFT, 60, 11, Color(0.85, 0.85, 0.9))
-		if not ready:
+		if locked:
+			hudc.draw_rect(Rect2(c - Vector2(32, 32), Vector2(64, 64)), Color(0, 0, 0, 0.75))
+			hudc.draw_string(font, c + Vector2(-17, 6), "Lv %d" % SKILL_LEVELS[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.8, 0.8, 0.9))
+		elif not ready:
 			var frac: float = clampf(cdv / (float(sk[1]) * cd_mult), 0.0, 1.0)
 			var pts := PackedVector2Array([c])
 			var steps := 24

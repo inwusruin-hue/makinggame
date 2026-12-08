@@ -1,5 +1,6 @@
 class_name Fx
 extends RefCounted
+static var base_speed := 1.0
 ## Hit-feel helpers: hitstop, screen shake, damage numbers, sparks.
 
 static func hitstop(tree: SceneTree, seconds: float) -> void:
@@ -7,7 +8,7 @@ static func hitstop(tree: SceneTree, seconds: float) -> void:
 	Engine.time_scale = 0.05
 	# real-time timer (ignore time scale)
 	await tree.create_timer(seconds, true, false, true).timeout
-	Engine.time_scale = 1.0
+	Engine.time_scale = base_speed
 
 static func damage_number(parent: Node, pos: Vector2, amount: int, crit := false) -> void:
 	var l := Label.new()
@@ -147,3 +148,105 @@ static func popup_text(parent: Node, pos: Vector2, text: String, col: Color) -> 
 	t.tween_property(l, "position:y", l.position.y - 40, 0.9)
 	t.tween_property(l, "modulate:a", 0.0, 0.5).set_delay(0.5)
 	t.chain().tween_callback(l.queue_free)
+
+# ---- hero sprites (procedural, outlined + shaded) ----
+static func _box(ci: CanvasItem, r: Rect2, c: Color, a: float) -> void:
+	ci.draw_rect(r.grow(1.6), Color(0.05, 0.04, 0.07, a))
+	var cc := c
+	cc.a = a
+	ci.draw_rect(r, cc)
+	var hl := c.lightened(0.28)
+	hl.a = a
+	ci.draw_rect(Rect2(r.position, Vector2(r.size.x, minf(3.0, r.size.y))), hl)
+	var sh := c.darkened(0.3)
+	sh.a = a
+	ci.draw_rect(Rect2(r.position.x, r.end.y - minf(3.0, r.size.y), r.size.x, minf(3.0, r.size.y)), sh)
+
+static func draw_hero(ci: CanvasItem, p: Vector2, fx: float, style: String, flash := false, pose := "", a := 1.0) -> void:
+	var sg := 1.0 if fx >= 0.0 else -1.0
+	ci.draw_set_transform(p, 0.0, Vector2(1.3 * sg, 1.3))
+	var skin := Color(0.96, 0.8, 0.66)
+	var robe := Color(0.9, 0.5, 0.15)
+	var trim := Color(0.55, 0.15, 0.1)
+	var hair := Color(0.1, 0.1, 0.12)
+	var dark := Color(0.3, 0.2, 0.15)
+	var boot := Color(0.25, 0.16, 0.1)
+	var cape := Color(0, 0, 0, 0)
+	match style:
+		"monk":
+			robe = Color(0.92, 0.52, 0.14); trim = Color(0.6, 0.12, 0.1); dark = Color(0.5, 0.28, 0.1)
+		"knight":
+			robe = Color(0.62, 0.68, 0.78); trim = Color(0.85, 0.7, 0.25); hair = Color(0.4, 0.45, 0.55); dark = Color(0.38, 0.42, 0.52); cape = Color(0.72, 0.12, 0.16)
+		"ranger":
+			robe = Color(0.2, 0.22, 0.32); trim = Color(0.5, 0.25, 0.65); hair = Color(0.15, 0.15, 0.22); dark = Color(0.14, 0.15, 0.22); cape = Color(0.16, 0.17, 0.26); boot = Color(0.1, 0.1, 0.14)
+		"cleric":
+			robe = Color(0.96, 0.95, 0.88); trim = Color(0.92, 0.72, 0.2); hair = Color(0.95, 0.8, 0.3); dark = Color(0.8, 0.78, 0.7)
+		"wizard":
+			robe = Color(0.36, 0.3, 0.75); trim = Color(0.95, 0.8, 0.3); hair = Color(0.9, 0.9, 0.95); dark = Color(0.24, 0.2, 0.55)
+	if flash:
+		skin = Color.WHITE; robe = Color.WHITE; trim = Color.WHITE; hair = Color.WHITE; dark = Color.WHITE; boot = Color.WHITE
+	ci.draw_rect(Rect2(-14, 15, 28, 5), Color(0, 0, 0, 0.35 * a))
+	if cape.a > 0.0:
+		_box(ci, Rect2(-14, -14, 12, 31), cape, a)
+	if style == "cleric":
+		_box(ci, Rect2(-11, 4, 22, 14), robe, a)
+	else:
+		_box(ci, Rect2(-8, 5, 6, 12), dark, a)
+		if pose != "kick": _box(ci, Rect2(2, 5, 6, 12), dark, a)
+		_box(ci, Rect2(-9, 14, 8, 5), boot, a)
+		if pose != "kick": _box(ci, Rect2(1, 14, 8, 5), boot, a)
+	_box(ci, Rect2(-10, -13, 20, 19), robe, a)
+	_box(ci, Rect2(-10, 2, 20, 4), trim, a)
+	_box(ci, Rect2(-14, -11, 5, 14), dark if style != "monk" else skin, a)
+	if pose == "punch":
+		_box(ci, Rect2(8, -12, 22, 6), skin if style == "monk" else robe, a)
+		var fc := skin
+		fc.a = a
+		ci.draw_circle(Vector2(33, -9), 7.5, Color(0.05, 0.04, 0.07, a))
+		ci.draw_circle(Vector2(33, -9), 6, fc)
+	else:
+		_box(ci, Rect2(9, -11, 5, 14), robe if style != "monk" else skin, a)
+	if pose == "kick":
+		var dk := dark
+		dk.a = a
+		ci.draw_line(Vector2(0, 8), Vector2(34, 0), Color(0.05, 0.04, 0.07, a), 11)
+		ci.draw_line(Vector2(0, 8), Vector2(34, 0), dk, 8)
+		var sk := skin
+		sk.a = a
+		ci.draw_circle(Vector2(37, -1), 7, sk)
+	_box(ci, Rect2(-7, -28, 14, 15), skin, a)
+	_box(ci, Rect2(-8, -30, 16, 6), hair, a)
+	var ink := Color(0.05, 0.04, 0.07, a)
+	ci.draw_rect(Rect2(-1, -22, 2, 3), ink)
+	ci.draw_rect(Rect2(4, -22, 2, 3), ink)
+	var tr := trim
+	tr.a = a
+	var rb := robe
+	rb.a = a
+	var hr := hair
+	hr.a = a
+	match style:
+		"monk":
+			_box(ci, Rect2(-8, -26, 16, 3), Color(0.8, 0.1, 0.1), a)
+			ci.draw_line(Vector2(-8, -25), Vector2(-16, -20), Color(0.8, 0.1, 0.1, a), 3)
+		"knight":
+			_box(ci, Rect2(-9, -32, 18, 12), Color(0.62, 0.68, 0.78) if not flash else Color.WHITE, a)
+			ci.draw_rect(Rect2(0, -25, 9, 2), ink)
+			ci.draw_colored_polygon(PackedVector2Array([Vector2(-3, -32), Vector2(1, -42), Vector2(6, -32)]), Color(0.8, 0.12, 0.16, a) if not flash else Color.WHITE)
+			_box(ci, Rect2(-14, -15, 8, 7), dark if not flash else Color.WHITE, a)
+			_box(ci, Rect2(7, -15, 8, 7), dark if not flash else Color.WHITE, a)
+			ci.draw_line(Vector2(-6, -9), Vector2(-6, 0), Color(0.85, 0.9, 1.0, 0.6 * a), 2)
+		"ranger":
+			_box(ci, Rect2(-10, -33, 20, 14), Color(0.2, 0.22, 0.32) if not flash else Color.WHITE, a)
+			_box(ci, Rect2(-6, -21, 13, 7), Color(0.4, 0.2, 0.55) if not flash else Color.WHITE, a)
+			ci.draw_rect(Rect2(0, -25, 6, 2), Color(0.95, 0.95, 1.0, a))
+		"cleric":
+			ci.draw_rect(Rect2(-8, -30, 16, 3), tr)
+			_box(ci, Rect2(-2, -10, 4, 12), tr, a)
+			_box(ci, Rect2(-6, -6, 12, 4), tr, a)
+		"wizard":
+			_box(ci, Rect2(-13, -32, 26, 4), rb, a)
+			ci.draw_colored_polygon(PackedVector2Array([Vector2(-9, -32), Vector2(2, -56), Vector2(10, -32)]), rb)
+			ci.draw_circle(Vector2(1, -42), 2.5, tr)
+			ci.draw_colored_polygon(PackedVector2Array([Vector2(-6, -16), Vector2(6, -16), Vector2(0, -3)]), Color(0.92, 0.92, 0.96, a))
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
