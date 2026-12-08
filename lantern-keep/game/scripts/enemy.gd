@@ -116,20 +116,19 @@ func _col(normal: Color) -> Color:
 	if frozen and stun_t > 0.0: return Color(0.6, 0.85, 1.0)
 	return normal
 
-func _draw() -> void:
+const AI_CFG := {
+	"slime": {"y": 16.0, "sh": 20.0, "fly": 0.0, "bar": -46.0},
+	"bat": {"y": 4.0, "sh": 16.0, "fly": 8.0, "bar": -56.0},
+	"spider": {"y": 14.0, "sh": 22.0, "fly": 0.0, "bar": -44.0},
+	"archer": {"y": 18.0, "sh": 18.0, "fly": 0.0, "bar": -66.0},
+	"ogre": {"y": 28.0, "sh": 34.0, "fly": 0.0, "bar": -86.0},
+	"boss": {"y": 40.0, "sh": 70.0, "fly": 0.0, "bar": -170.0},
+}
+
+func _legacy_draw() -> float:
 	var bar_y := -34.0
 	var bob := sin(Time.get_ticks_msec() * 0.01 + position.x) * 2.0
 	match kind:
-		"slime" when Fx.use_sprites and Fx.tex("slime") != null:
-			Fx.shadow(self, Vector2(0, 16), 17.0, 1.0)
-			var sfi := int(Time.get_ticks_msec() * 0.005 + position.x * 0.02) % 2
-			Fx.spr(self, "slime", sfi, 32, 32, 29.0, Vector2(0, 17), 2.0, Fx.player_pos.x < position.x, _col(Color.WHITE))
-			bar_y = -34.0
-		"ogre" when Fx.use_sprites and Fx.tex("ogre") != null:
-			Fx.shadow(self, Vector2(0, 30), 30.0, 1.0)
-			var ofi := int(Time.get_ticks_msec() * 0.004 + position.x * 0.02) % 2
-			Fx.spr(self, "ogre", ofi, 48, 48, 46.0, Vector2(0, 30), 2.0, Fx.player_pos.x < position.x, _col(Color.WHITE))
-			bar_y = -62.0
 		"slime":
 			draw_rect(Rect2(-16, 14, 32, 4), Color(0, 0, 0, 0.35))
 			draw_circle(Vector2(0, 2 + bob), 17, _col(Color(0.3, 0.75, 0.3)))
@@ -198,6 +197,27 @@ func _draw() -> void:
 				draw_colored_polygon(PackedVector2Array([Vector2(-13, -36), Vector2(-13, -50), Vector2(-6, -42), Vector2(0, -54), Vector2(6, -42), Vector2(13, -50), Vector2(13, -36)]), Color(1.0, 0.85, 0.2))
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 			bar_y = -52.0 * sc - (12.0 if kind == "boss" else 0.0)
+	return bar_y
+
+func _draw() -> void:
+	var bar_y := -34.0
+	var bob := sin(Time.get_ticks_msec() * 0.01 + position.x) * 2.0
+	var ai_t: float = Time.get_ticks_msec() * 0.001 + position.x * 0.02
+	match kind:
+		"slime", "bat", "spider", "archer", "ogre", "boss":
+			if Fx.use_sprites and Fx.tex("ai_" + kind) != null:
+				var cfg: Dictionary = AI_CFG[kind]
+				var ft := Fx.player_pos.x < position.x
+				var fl: float = cfg.fly
+				var by: float = cfg.y + (-fl * (0.5 + 0.5 * sin(ai_t * 6.0)) if fl > 0.0 else 0.0)
+				Fx.shadow(self, Vector2(0, cfg.y), cfg.sh, 1.0)
+				var sq := 1.0 + 0.05 * sin(ai_t * (9.0 if kind != "ogre" and kind != "boss" else 4.0))
+				Fx.ai_draw(self, "ai_" + kind, Vector2(0, by), ft, _col(Color.WHITE), 0.5, 0.0, 0.05 * sin(ai_t * 8.0) if kind == "spider" else 0.0, 2.0 - sq if kind == "slime" else 1.0, sq if kind == "slime" else 1.0 + (sq - 1.0) * 0.5)
+				bar_y = cfg.bar
+			else:
+				bar_y = _legacy_draw()
+		_:
+			bar_y = _legacy_draw()
 	if curse_fx > 0.0:
 		var k := 1.0 - curse_fx / 0.8
 		var cc := Vector2(0, bar_y - 20 - 18 * k)

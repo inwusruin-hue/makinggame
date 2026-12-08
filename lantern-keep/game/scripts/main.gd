@@ -1902,7 +1902,10 @@ func _process(delta: float) -> void:
 	for gsl in gear:
 		gt[str(gsl).to_lower()] = 2 if gear[gsl].epic else 1
 	Fx.gear_tier = gt
-	Fx.punch_prog = 1.0 - punch_t / 0.16 if punch_t > 0.0 else 1.0
+	if atk_cd > last_atk_cd + 0.01: atk_anim = 0.2
+	last_atk_cd = atk_cd
+	atk_anim = maxf(0.0, atk_anim - delta)
+	Fx.punch_prog = 1.0 - atk_anim / 0.2 if atk_anim > 0.0 else 1.0
 	var auto_near := false
 	if auto_on:
 		var ne = nearest_enemy(true)
@@ -3880,7 +3883,7 @@ func weapon_glow() -> void:
 	draw_circle(player_pos + Vector2(0, 17), 24.0 + 10.0 * fx_power(), aura)
 	draw_arc(player_pos + Vector2(0, 17), 26.0 + 10.0 * fx_power(), 0, TAU, 24, Color(aura.r, aura.g, aura.b, 0.35), 2.0)
 	var sgn := 1.0 if face_x >= 0.0 else -1.0
-	var base := player_pos + Vector2(sgn * 26.0, 3.0)
+	var base := player_pos + Vector2(sgn * 14.0, 4.0)
 	var gp := base + Vector2(sgn * 4, -28)
 	match job:
 		"knight":
@@ -3913,7 +3916,7 @@ func draw_sword(hilt: Vector2, tip: Vector2, blade: Color) -> void:
 	draw_colored_polygon(tp, Color(0.06, 0.06, 0.1))
 	var ip := PackedVector2Array([shoulder + nv * 5.0, shoulder + dv * (L * 0.72) + nv * 4.6, tip2 - dv * 2.5, shoulder + dv * (L * 0.72) - nv * 4.6, shoulder - nv * 5.0])
 	draw_colored_polygon(ip, blade)
-	draw_colored_polygon(PackedVector2Array([shoulder + nv * 0.5, shoulder + dv * (L * 0.72) + nv * 4.6, tip2 - dv * 2.5, shoulder + dv * (L * 0.72)]), Color(blade.r * 0.6, blade.g * 0.65, blade.b * 0.75))
+	draw_line(shoulder - nv * 2.5, tip2 - dv * 5.0 - nv * 1.0, Color(blade.r * 0.55, blade.g * 0.6, blade.b * 0.7), 3.0)
 	draw_line(shoulder + dv * 3.0, tip2 - dv * 6.0, Color(1, 1, 1, 0.9), 1.5)
 	draw_line(gd + nv * 11.0, gd - nv * 11.0, Color(0.06, 0.04, 0.02), 6)
 	draw_line(gd + nv * 10.0, gd - nv * 10.0, Color(0.95, 0.78, 0.28), 3.5)
@@ -3924,7 +3927,7 @@ func draw_weapon(a: float) -> void:
 	var ec := Fx.elem_color(Fx.hero_elem)
 	var blade := Color(0.9, 0.95, 1.0).lerp(ec, 0.2 + 0.15 * weapon_lv)
 	var sgn := 1.0 if face_x >= 0.0 else -1.0
-	var base := player_pos + Vector2(sgn * 26.0, 3.0)
+	var base := player_pos + Vector2(sgn * 14.0, 4.0)
 	match job:
 		"knight":
 			if swing > 0.0:
@@ -3972,6 +3975,8 @@ func draw_weapon(a: float) -> void:
 			draw_circle(top, 4, Color(1.0, 0.95, 0.6))
 
 var keep_badge: Label
+var atk_anim := 0.0
+var last_atk_cd := 0.0
 
 func _draw_hud() -> void:
 	var font := ThemeDB.fallback_font

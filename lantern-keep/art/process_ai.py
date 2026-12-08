@@ -1,0 +1,53 @@
+"""Turn the concept images (flat grey background) into transparent game sprites: game/art/ai_*.png
+Run: python3 art/process_ai.py <concepts_dir>"""
+import sys, os
+from PIL import Image, ImageDraw, ImageFilter
+import numpy as np
+
+SRC = sys.argv[1] if len(sys.argv) > 1 else '/mnt/project-files/lantern-keep/concepts'
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'game', 'art')
+
+# name -> (file, target height px in the png (drawn at ~half), mirror)
+JOBS = {
+    'monk': ('monk_cute.png', 124, False), 'knight': ('geomho_cute.png', 124, False),
+    'ranger': ('ranger_cute.jpg', 124, False), 'cleric': ('cleric_cute.jpg', 124, False), 'wizard': ('wizard_cute.jpg', 130, False),
+    'slime': ('m_slime.jpg', 110, True), 'bat': ('m_bat.jpg', 120, True), 'spider': ('m_spider.jpg', 104, True),
+    'archer': ('m_archer.jpg', 150, True), 'ogre': ('m_ogre.jpg', 210, True), 'boss': ('m_boss.jpg', 400, True),
+}
+
+def cut(im, THR=34):
+    im = im.convert('RGB')
+    w, h = im.size
+    mark = (255, 0, 255)
+    work = im.copy()
+    pts = [(0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1), (w // 2, 0), (w // 2, h - 1), (0, h // 2), (w - 1, h // 2)]
+    for p in pts:
+        if work.getpixel(p) != mark:
+            ImageDraw.floodfill(work, p, mark, thresh=THR)
+    a = np.array(work)
+    bg = (a[:, :, 0] == 255) & (a[:, :, 1] == 0) & (a[:, :, 2] == 255)
+    alpha = np.where(bg, 0, 255).astype(np.uint8)
+    am = Image.fromarray(alpha).filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(0.8))
+    if THR > 40:  # low-res sources keep a pale ground shadow: drop pale, colourless pixels in the lower third
+        rgb = np.array(im).astype(int); mx = rgb.max(2); mn = rgb.min(2)
+        pale = (mn > 150) & ((mx - mn) < 22)
+        pale[: int(h * 0.62), :] = False
+        am = Image.fromarray(np.where(pale, 0, np.array(am)).astype(np.uint8)).filter(ImageFilter.MedianFilter(3))
+    out = im.convert('RGBA'); out.putalpha(am)
+    return out
+
+def main():
+    for name, (f, th, mir) in JOBS.items():
+        im = cut(Image.open(os.path.join(SRC, f)), 62 if f.endswith(".png") else 34)
+        bb = im.getchannel('A').point(lambda v: 255 if v > 40 else 0).getbbox()
+        im = im.crop(bb)
+        if mir: im = im.transpose(Image.FLIP_LEFT_RIGHT)
+        s = th / im.height
+        im = im.resize((max(1, round(im.width * s)), th), Image.LANCZOS)
+        W = im.width + 8
+        c = Image.new('RGBA', (W, th + 4), (0, 0, 0, 0))
+        c.alpha_composite(im, (4, 0))
+        c.save(os.path.join(OUT, 'ai_%s.png' % name))
+        print(name, c.size)
+
+main()
