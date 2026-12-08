@@ -2217,7 +2217,7 @@ func start_night() -> void:
 	var old_max := lantern_max
 	lantern_max = castle_max(wave)
 	lantern_hp += lantern_max - old_max
-	to_spawn = int(5.0 * pow(1.8, wave - 1) * (1.0 + 0.9 * exp(-float(wave - 1) / 3.0)))
+	to_spawn = int(5.0 * pow(1.8, wave - 1) * (1.0 + 1.5 * exp(-float(wave - 1) / 4.5)))
 	spawn_cd = 0.0
 	if wave % 10 == 0: spawn_boss()
 	if wave % 3 == 0: drop_gear(false, lantern_pos + Vector2(0, 70))
