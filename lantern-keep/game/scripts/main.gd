@@ -846,6 +846,23 @@ func _ready() -> void:
 	kbtn.add_theme_color_override("font_color", Color(1.0, 0.88, 0.4))
 	kbtn.pressed.connect(open_keep)
 	cl.add_child(kbtn)
+	keep_badge = Label.new()
+	keep_badge.text = "!"
+	keep_badge.position = Vector2(150, 262)
+	keep_badge.size = Vector2(24, 24)
+	keep_badge.custom_minimum_size = Vector2(24, 24)
+	keep_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	keep_badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	keep_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	keep_badge.add_theme_font_size_override("font_size", 16)
+	var kbs := StyleBoxFlat.new()
+	kbs.bg_color = Color(1.0, 0.25, 0.25)
+	kbs.set_corner_radius_all(12)
+	kbs.set_border_width_all(2)
+	kbs.border_color = Color(1, 1, 1)
+	keep_badge.add_theme_stylebox_override("normal", kbs)
+	keep_badge.visible = false
+	cl.add_child(keep_badge)
 	keep_box = Control.new()
 	keep_box.set_anchors_preset(Control.PRESET_FULL_RECT)
 	var kbg := ColorRect.new()
@@ -3936,11 +3953,12 @@ func draw_weapon(a: float) -> void:
 			draw_circle(top, 8 * pul, ec)
 			draw_circle(top, 4, Color(1.0, 0.95, 0.6))
 
+var keep_badge: Label
+
 func _draw_hud() -> void:
 	var font := ThemeDB.fallback_font
-	if chosen and not over and keep_can():
-		hudc.draw_circle(Vector2(176, 272), 9.0, Color(1.0, 0.3, 0.3))
-		hds(font, Vector2(172, 277), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE)
+	if keep_badge != null:
+		keep_badge.visible = chosen and not over and keep_can()
 	if keep_report_t > 0.0 and keep_report.size() > 0:
 		keep_report_t -= get_process_delta_time()
 		var ra := clampf(keep_report_t, 0.0, 1.0)
