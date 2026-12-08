@@ -207,6 +207,14 @@ static func synth(kind: String) -> AudioStreamWAV:
 		"stab": dur = 0.14
 		"fireball": dur = 0.5
 		"harp": dur = 0.5
+		"clang": dur = 0.3
+		"thwip": dur = 0.16
+		"chime": dur = 0.5
+		"zap": dur = 0.2
+		"bassboom": dur = 0.9
+		"crunch": dur = 0.22
+		"bignum": dur = 0.8
+		"heavy": dur = 0.45
 	var n := int(rate * dur)
 	var data := PackedByteArray()
 	data.resize(n * 2)
@@ -277,6 +285,33 @@ static func synth(kind: String) -> AudioStreamWAV:
 				ph += TAU * (140.0 + 500.0 * k) / rate
 				y = y * 0.85 + randf_range(-1, 1) * 0.15
 				v = (y * 2.2 + sin(ph) * 0.4) * sin(PI * k) * (1.0 + 0.5 * sin(t * 90.0))
+			"clang":
+				y = y * 0.5 + randf_range(-1, 1) * 0.5
+				v = (sin(TAU * 1250.0 * t) * 0.4 + sin(TAU * 2210.0 * t) * 0.3 + sin(TAU * 3480.0 * t) * 0.2) * exp(-t * 14.0) + y * exp(-t * 110.0) * 0.6
+			"thwip":
+				ph += TAU * (3200.0 - 2000.0 * k) / rate
+				y = y * 0.5 + randf_range(-1, 1) * 0.5
+				v = (sin(ph) * 0.35 + y * 0.35) * sin(PI * minf(k * 1.6, 1.0)) * exp(-k * 3.0)
+			"chime":
+				v = (sin(TAU * 1320.0 * t) * 0.5 + sin(TAU * 1980.0 * t) * 0.3 + sin(TAU * 2640.0 * t) * 0.2) * exp(-t * 7.0) * (1.0 - exp(-t * 400.0))
+			"zap":
+				ph += TAU * (1800.0 + 1400.0 * sin(t * 110.0)) / rate
+				y = y * 0.4 + randf_range(-1, 1) * 0.6
+				v = (signf(sin(ph)) * 0.22 + y * 0.3) * exp(-t * 16.0)
+			"bassboom":
+				ph += TAU * (72.0 - 48.0 * k) / rate
+				y = y * 0.9 + randf_range(-1, 1) * 0.1
+				v = sin(ph) * exp(-t * 4.5) * 1.2 + y * 3.0 * exp(-t * 28.0) * 0.6
+			"crunch":
+				if randf() < 0.16: y = randf_range(-1, 1)
+				v = y * exp(-t * 16.0) * 0.9 + sin(TAU * (95.0 - 55.0 * k) * t) * exp(-t * 18.0) * 0.6
+			"bignum":
+				ph += TAU * (300.0 + 1300.0 * k * k) / rate
+				v = sin(ph) * 0.3 * sin(PI * k) + sin(TAU * 55.0 * t) * exp(-t * 3.5) * 0.9 + sin(TAU * 880.0 * t) * exp(-t * 6.0) * 0.2
+			"heavy":
+				ph += TAU * (62.0 - 30.0 * k) / rate
+				y = y * 0.6 + randf_range(-1, 1) * 0.4
+				v = sin(ph) * exp(-t * 8.0) * 1.2 + y * exp(-t * 35.0) * 0.7 + sin(TAU * 380.0 * t) * exp(-t * 10.0) * 0.3
 			"harp":
 				ph += TAU * 523.0 / rate
 				v = (sin(ph) * 0.5 + sin(ph * 2.0) * 0.25 + sin(ph * 3.0) * 0.1) * exp(-t * 6.0)

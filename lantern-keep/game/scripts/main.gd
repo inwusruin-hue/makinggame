@@ -605,7 +605,7 @@ func _ready() -> void:
 		var kth := Theme.new()
 		kth.default_font = kfont
 		if is_inside_tree(): get_tree().root.theme = kth
-	for k in ["boom", "whistle", "hit", "whoosh", "thump", "curse", "note", "punch", "slash", "stab", "fireball", "harp", "crack", "rise", "crasher", "assassin", "warcry", "vanish"]: sounds[k] = Fx.synth(k)
+	for k in ["boom", "whistle", "hit", "whoosh", "thump", "curse", "note", "punch", "slash", "stab", "fireball", "harp", "crack", "rise", "crasher", "assassin", "warcry", "vanish", "clang", "thwip", "chime", "zap", "bassboom", "crunch", "bignum", "heavy"]: sounds[k] = Fx.synth(k)
 	cam = Camera2D.new()
 	cam.position = player_pos
 	cam.limit_left = 0
@@ -2011,6 +2011,12 @@ func gain_xp(n: int) -> void:
 
 func on_enemy_died(e) -> void:
 	enemies.erase(e)
+	var nowk := Time.get_ticks_msec()
+	if e.kind == "boss":
+		sfx("heavy", 4.0, 0.7)
+	elif nowk - last_kill_ms > 40:
+		sfx("crunch", -5.0 if e.kind != "ogre" else -1.0, randf_range(0.85, 1.15))
+	last_kill_ms = nowk
 	kill_streak += 1
 	total_kills += 1
 	kill_t = 1.5
@@ -2602,7 +2608,6 @@ func attack_melee(mult: float, reach_add: float) -> void:
 			Fx.sparks(self, e.position, dir, finisher)
 			hit_juice(e.position, dmgv * (3 if finisher else 1), Color(1.0, 0.9, 0.5))
 	if hit_any:
-		sfx("hit", 0.0 if not finisher else 4.0, randf_range(0.85, 1.15))
 		if finisher: sfx("thump", 2.0)
 		shake = maxf(shake, c.shake)
 		if is_inside_tree(): Fx.hitstop(get_tree(), c.stop * 1.4)
@@ -2853,7 +2858,33 @@ func hit_enemy(e, dmg: int, dir: Vector2, force: float, col := Color(1.0, 0.9, 0
 	Fx.sparks(self, e.position, dir, dmg >= 60, col)
 	hit_juice(e.position, dmg, col)
 
+var last_imp_ms := 0
+var last_kill_ms := 0
+const CLASS_HIT := {"monk": "punch", "knight": "clang", "ranger": "thwip", "cleric": "chime", "wizard": "zap"}
+
+func later_sfx(delay: float, kind: String, db: float, pitch: float) -> void:
+	if not is_inside_tree(): return
+	await get_tree().create_timer(delay, true, false, true).timeout
+	sfx(kind, db, pitch)
+
+func impact_sound(pos: Vector2, dmg: int) -> void:
+	var now := Time.get_ticks_msec()
+	if now - last_imp_ms < 45 and dmg < 150: return
+	last_imp_ms = now
+	var base: String = CLASS_HIT.get(job, "hit")
+	var rp := randf_range(0.92, 1.1)
+	var vol := clampf(-6.0 + float(dmg) * 0.01, -6.0, 2.0)
+	sfx(base, vol, rp)
+	if job == "monk": sfx("thump", vol - 8.0, rp * 1.2)
+	if boss_ref != null and is_instance_valid(boss_ref) and not boss_ref.dead and boss_ref.position.distance_to(pos) < 90.0:
+		sfx("heavy", vol + 3.0, randf_range(0.9, 1.0))
+	if dmg >= 150:
+		later_sfx(0.045, "bassboom", clampf(float(dmg) * 0.004, 0.0, 6.0), randf_range(0.8, 0.95))
+	if dmg >= 1000 and now - last_kill_ms > 250:
+		later_sfx(0.09, "bignum", 0.0, randf_range(0.95, 1.05))
+
 func hit_juice(pos: Vector2, dmg: int, col: Color) -> void:
+	impact_sound(pos, dmg)
 	add_ring(pos, col, 36.0 + minf(float(dmg), 400.0) * 0.18, 0.22)
 	if dmg >= 80:
 		cam_punch = maxf(cam_punch, minf(0.03 + dmg * 0.00008, 0.09))
