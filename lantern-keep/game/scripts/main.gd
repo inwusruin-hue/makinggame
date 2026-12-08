@@ -568,6 +568,7 @@ var wave := 0
 var enemies: Array = []
 var to_spawn := 0
 var spawn_cd := 0.0
+var wave_total := 0
 var combo_i := 0
 var combo_reset := 0.0
 var atk_cd := 0.0
@@ -2025,13 +2026,14 @@ func _process(delta: float) -> void:
 		if timer <= 0.0: start_night()
 	else:
 		spawn_cd -= delta
-		if to_spawn > 0 and spawn_cd <= 0.0 and enemies.size() < 120:
-			var grp := mini(to_spawn, 1 + (1 if wave >= 2 else 0) + (1 if to_spawn >= 20 else 0))
-			spawn_cd = clampf(16.0 * grp / maxf(to_spawn, 1.0), 0.05, 0.45)
+		if to_spawn > 0 and spawn_cd <= 0.0 and enemies.size() < 160:
+			# steady surges: the same density from the first to the last group of the wave, so the tail never trickles
+			var grp := mini(to_spawn, clampi(ceili(float(wave_total) / 9.0), 4, 60))
+			spawn_cd = 2.6 + minf(wave * 0.04, 0.8)
 			var gang := randf() * TAU
 			for gi in grp:
 				to_spawn -= 1
-				spawn_enemy(gang + randf_range(-0.12, 0.12))
+				spawn_enemy(gang + randf_range(-0.2, 0.2))
 		if to_spawn == 0 and enemies.is_empty():
 			phase = "day"; timer = DAY_TIME
 			var bonus := 10 * wave
@@ -2221,6 +2223,7 @@ func start_night() -> void:
 	lantern_max = castle_max(wave)
 	lantern_hp += lantern_max - old_max
 	to_spawn = int(5.0 * pow(1.8, wave - 1) * (1.0 + 1.5 * exp(-float(wave - 1) / 4.5)))
+	wave_total = to_spawn
 	spawn_cd = 0.0
 	if wave % 10 == 0: spawn_boss()
 	if wave % 3 == 0: drop_gear(false, lantern_pos + Vector2(0, 70))
