@@ -153,7 +153,7 @@ func _init() -> void:
 	Engine.time_scale = 1.0
 	# --- shop / coins / class change / save ---
 	m.paused = false
-	m.gold = 2000
+	m.gold = 20000
 	m.level = 30
 	m.buy_item("potion"); m.buy_item("bomb")
 	if m.inv.size() != 2: fails += 1; print("FAIL inv cap 2")

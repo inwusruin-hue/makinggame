@@ -44,8 +44,10 @@ const WEAPONS := {
 	"cleric": ["Wood Lute", "Silver Lute", "Harp", "Holy Harp", "Angel Harp"],
 	"wizard": ["Oak Staff", "Crystal Staff", "Arcane Staff", "Star Staff", "Sage Staff"],
 }
-const SHOP_ITEMS := {"potion": ["Potion (castle +25%)", 30], "bomb": ["Bomb (hits all)", 50], "haste": ["Haste (8s fast attacks)", 40]}
-const NECKLACE_COST := 300
+const SHOP_ITEMS := {"potion": ["Potion (castle +25%, you +50%)", 80], "bomb": ["Bomb (hits all)", 150], "haste": ["Haste (8s fast attacks)", 120]}
+const NECKLACE_COST := 1000
+var weapon_lv := 0
+var coin_fx: Array = []
 var gold := 0
 var inv: Array = []
 var rank := 0
@@ -332,7 +334,7 @@ func inv_cap() -> int:
 	return 2 if rank == 0 else (3 if rank == 1 else 5)
 
 func weapon_tier() -> int:
-	return mini(4, level / 6)
+	return weapon_lv
 
 func refresh_power() -> void:
 	Fx.dmg_mult = 1.0 + 0.2 * weapon_tier() + (0.5 if rank >= 2 else 0.0)
@@ -369,12 +371,15 @@ func skill_tier(i: int) -> int:
 	return (skill_lv[i] - 1) / 10
 
 func skill_cost(i: int) -> int:
-	return 25 * skill_lv[i] * (1 + skill_tier(i))
+	return 60 * skill_lv[i] * (1 + skill_tier(i))
 
 func build_shop() -> void:
 	for ch in shop_list.get_children(): ch.queue_free()
 	shop_label("SHOP      Gold: %d      Items %d/%d      [B] close" % [gold, inv.size(), inv_cap()], 24, Color(1, 0.9, 0.4))
 	shop_label("Weapon: %s     Rank: %s" % [WEAPONS[job][weapon_tier()], ["Novice", "Class Change", "Promoted"][rank]], 16, Color(0.8, 0.9, 1.0))
+	if weapon_lv < 4:
+		var wp := weapon_cost()
+		shop_btn("Buy weapon: %s (glows %s) - %dg  (needs Lv %d)" % [WEAPONS[job][weapon_lv + 1], Fx.hero_elem, wp, 5 * (weapon_lv + 1)], buy_weapon, gold >= wp and level >= 5 * (weapon_lv + 1))
 	for k in SHOP_ITEMS:
 		shop_btn("Buy %s - %dg" % [SHOP_ITEMS[k][0], SHOP_ITEMS[k][1]], buy_item.bind(k), gold >= SHOP_ITEMS[k][1] and inv.size() < inv_cap())
 	shop_btn("CASH ITEM: Prism Necklace (beats all elements) - %dg%s" % [NECKLACE_COST, "  [OWNED]" if Fx.necklace else ""], buy_necklace, not Fx.necklace and gold >= NECKLACE_COST)
@@ -383,11 +388,11 @@ func build_shop() -> void:
 		var sk: Array = JOBS[job].skills[i]
 		shop_btn("Upgrade %s %s  Lv %d (tier %d) - %dg" % [keys[i], sk[0], skill_lv[i], skill_tier(i) + 1, skill_cost(i)], upgrade_skill.bind(i), gold >= skill_cost(i) and level >= SKILL_LEVELS[i] and skill_lv[i] < 30)
 	if rank == 0:
-		shop_label("Class change (Lv 10, 100g): learn another job's first skill (key T)", 16, Color(0.8, 1.0, 0.8))
+		shop_label("Class change (Lv 10, 400g): learn another job's first skill (key T)", 16, Color(0.8, 1.0, 0.8))
 		for jk in ["monk", "knight", "ranger", "cleric", "wizard"]:
-			if jk != job: shop_btn("Change class: learn %s - %s" % [JOBS[jk].name, JOBS[jk].skills[0][0]], class_change.bind(jk), level >= 10 and gold >= 100)
+			if jk != job: shop_btn("Change class: learn %s - %s" % [JOBS[jk].name, JOBS[jk].skills[0][0]], class_change.bind(jk), level >= 10 and gold >= 400)
 	elif rank == 1:
-		shop_btn("PROMOTION (Lv 25, 500g): 5 item slots, +50% damage", promote, level >= 25 and gold >= 500)
+		shop_btn("PROMOTION (Lv 25, 2000g): 5 item slots, +50% damage", promote, level >= 25 and gold >= 2000)
 
 func buy_item(k: String) -> void:
 	var price: int = SHOP_ITEMS[k][1]
@@ -395,6 +400,18 @@ func buy_item(k: String) -> void:
 	gold -= price
 	inv.append(k)
 	sfx("note", -2.0, 1.5)
+	build_shop()
+
+func weapon_cost() -> int:
+	return 200 * (weapon_lv + 1) * (weapon_lv + 1)
+
+func buy_weapon() -> void:
+	if weapon_lv >= 4 or gold < weapon_cost() or level < 5 * (weapon_lv + 1): return
+	gold -= weapon_cost()
+	weapon_lv += 1
+	refresh_power()
+	add_ring(player_pos, Fx.elem_color(Fx.hero_elem), 180.0, 0.6)
+	sfx("crasher", -4.0, 1.4)
 	build_shop()
 
 func buy_necklace() -> void:
@@ -413,16 +430,16 @@ func upgrade_skill(i: int) -> void:
 	build_shop()
 
 func class_change(jk: String) -> void:
-	if gold < 100 or level < 10: return
-	gold -= 100
+	if gold < 400 or level < 10: return
+	gold -= 400
 	rank = 1
 	sub_job = jk
 	sfx("boom", -4.0, 1.4)
 	build_shop()
 
 func promote() -> void:
-	if gold < 500 or level < 25: return
-	gold -= 500
+	if gold < 2000 or level < 25: return
+	gold -= 2000
 	rank = 2
 	refresh_power()
 	sfx("boom", 0.0, 1.0)
@@ -468,6 +485,7 @@ func save_game() -> void:
 	c.set_value("s", "cd_mult", cd_mult)
 	c.set_value("s", "drop", drop_rate)
 	c.set_value("s", "necklace", Fx.necklace)
+	c.set_value("s", "weapon", weapon_lv)
 	c.save(SAVE_PATH)
 	Fx.popup_text(self, player_pos + Vector2(0, -80), "Saved (wave %d)" % wave, Color(0.6, 1.0, 0.8))
 
@@ -490,6 +508,7 @@ func load_game() -> void:
 	cd_mult = float(c.get_value("s", "cd_mult", 1.0))
 	drop_rate = float(c.get_value("s", "drop", 0.4))
 	Fx.necklace = bool(c.get_value("s", "necklace", false))
+	weapon_lv = int(c.get_value("s", "weapon", 0))
 	lantern_max = castle_max(maxi(wave, 1))
 	lantern_hp = lantern_max
 	refresh_power()
@@ -550,6 +569,11 @@ func _process(delta: float) -> void:
 	for ci in 5: cds[ci] = maxf(0.0, cds[ci] - delta)
 	Fx.skill_t = maxf(0.0, Fx.skill_t - delta)
 	hurt_t = maxf(0.0, hurt_t - delta)
+	for cf in coin_fx.duplicate():
+		cf.t += delta
+		if cf.t > 0.45 + cf.off:
+			coin_fx.erase(cf)
+			if randf() < 0.3: sfx("hit", -16.0, 2.8)
 	calm_t += delta
 	player_max = 100 + 30 * level
 	if calm_t > 3.0 and player_hp < player_max and int(calm_t * 4.0) != int((calm_t - delta) * 4.0): player_hp = mini(player_max, player_hp + maxi(1, player_max / 40))
@@ -640,8 +664,8 @@ func on_enemy_died(e) -> void:
 		"ogre": gain_xp(8)
 		"boss": gain_xp(60)
 	var gv := int(ceil({"slime": 2, "bat": 3, "spider": 4, "ogre": 12, "boss": 150}[e.kind] * (1.0 + 0.25 * (wave - 1))))
-	if items.size() >= 60: gold += gv
-	else: items.append({"pos": e.position.clamp(Vector2(80, 90), WORLD - Vector2(80, 80)), "kind": "coin", "val": gv, "t": 0.0})
+	gold += gv
+	if coin_fx.size() < 80: coin_fx.append({"from": e.position, "t": 0.0, "off": randf() * 0.1})
 	if e.kind == "boss":
 		boss_ref = null
 		shake = 30.0
@@ -1561,6 +1585,13 @@ func _draw() -> void:
 				draw_colored_polygon(PackedVector2Array([ip + Vector2(0, -11), ip + Vector2(8, 0), ip + Vector2(0, 11), ip + Vector2(-8, 0)]), Color(0.4, 0.75, 1.0))
 				draw_circle(ip + Vector2(-2, -3), 2, Color.WHITE)
 	# cleric in the castle (plays music to attack)
+	for cf in coin_fx:
+		var u := clampf((cf.t - cf.off) / 0.4, 0.0, 1.0)
+		if cf.t < cf.off: continue
+		var cpos: Vector2 = cf.from.lerp(player_pos + Vector2(0, -14), u * u) + Vector2(0, -30.0 * sin(u * PI))
+		draw_circle(cpos, 7, Color(0.1, 0.07, 0.0))
+		draw_circle(cpos, 6, Color(1.0, 0.82, 0.2))
+		draw_arc(cpos, 3.5, 0.4, 2.6, 8, Color(1.0, 0.97, 0.7), 1.5)
 	Fx.face_vy = 0.0
 	var cp := cleric_pos()
 	if job != "cleric":
@@ -1596,6 +1627,7 @@ func _draw() -> void:
 	var pose := "kick" if (kick_t > 0.0 or thunder_t > 0.55) else ("punch" if punch_t > 0.0 else "")
 	Fx.draw_hero(self, player_pos + Vector2(0, jump_y), face_x, job, false, pose, palpha)
 	draw_weapon(palpha)
+	weapon_glow()
 	if shield_t > 0.0:
 		draw_arc(lantern_pos, 60, 0, TAU, 32, Color(0.5, 0.8, 1.0, 0.6 + 0.3 * sin(Time.get_ticks_msec() * 0.01)), 6)
 		draw_circle(lantern_pos, 60, Color(0.4, 0.7, 1.0, 0.12))
@@ -1695,6 +1727,30 @@ func _draw() -> void:
 	if meteor_flash > 0.0:
 		draw_rect(Rect2(cam.get_screen_center_position() - Vector2(640, 360), Vector2(1280, 720)), Color(0.5, 0.8, 1.0, meteor_flash * 1.0))
 
+func weapon_glow() -> void:
+	var sgn := 1.0 if face_x >= 0.0 else -1.0
+	var base := player_pos + Vector2(sgn * 15.0, -4.0)
+	var gp := base + Vector2(sgn * 4, -28)
+	match job:
+		"knight":
+			gp = player_pos + Vector2.from_angle(facing.angle()) * 60.0 if swing > 0.0 else base + Vector2(sgn * 4, -28)
+		"ranger": gp = base + Vector2(sgn * 5, -8)
+		"cleric": gp = base + Vector2(sgn * 4, 6)
+		"wizard": gp = base + Vector2(sgn * 4, -30)
+		"monk": gp = player_pos + facing * 26.0
+	var col := Fx.elem_color(Fx.hero_elem)
+	var pul := 1.0 + 0.2 * sin(Time.get_ticks_msec() * 0.012)
+	var rad := (9.0 + 7.0 * weapon_lv) * pul
+	for gi in 3:
+		var c2 := col
+		c2.a = 0.10 + 0.05 * weapon_lv - gi * 0.03
+		draw_circle(gp, rad * (1.0 - gi * 0.3), c2)
+	if weapon_lv >= 2:
+		var ta := Time.get_ticks_msec() * 0.006
+		for si in weapon_lv:
+			var sp := gp + Vector2(cos(ta + si * 1.7), sin(ta * 1.3 + si * 1.7)) * (rad + 6.0)
+			draw_circle(sp, 2.0, Color(col.r, col.g, col.b, 0.9))
+
 func draw_weapon(a: float) -> void:
 	var sgn := 1.0 if face_x >= 0.0 else -1.0
 	var base := player_pos + Vector2(sgn * 15.0, -4.0)
@@ -1793,7 +1849,10 @@ func _draw_hud() -> void:
 		hudc.draw_rect(Rect2(c - Vector2(32, 32), Vector2(64, 64)), bc, false, 3.0)
 		hudc.draw_string(font, c + Vector2(-30, -37), keys[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
 	# gold / weapon / items / sub skill
-	hudc.draw_string(font, Vector2(20, 60), "Gold %d" % gold, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1.0, 0.85, 0.3))
+	hudc.draw_circle(Vector2(32, 52), 12, Color(0.1, 0.07, 0.0))
+	hudc.draw_circle(Vector2(32, 52), 10, Color(1.0, 0.82, 0.2))
+	hudc.draw_arc(Vector2(32, 52), 6, 0.4, 2.6, 8, Color(1.0, 0.97, 0.7), 2.0)
+	hudc.draw_string(font, Vector2(52, 60), "%d" % gold, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color(1.0, 0.85, 0.3))
 	hudc.draw_string(font, Vector2(20, 84), "%s  [%s]" % [WEAPONS[job][weapon_tier()], ["Novice", "Class Change", "Promoted"][rank]], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.8, 0.9, 1.0))
 	hudc.draw_string(font, Vector2(20, 104), "Element: %s%s" % [Fx.hero_elem, "  + Prism Necklace" if Fx.necklace else ""], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Fx.elem_color(Fx.hero_elem))
 	for si in inv_cap():
