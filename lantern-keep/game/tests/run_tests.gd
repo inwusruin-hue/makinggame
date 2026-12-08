@@ -80,6 +80,17 @@ func _init() -> void:
 	var dead_n := 0
 	for c in cs: if c.dead: dead_n += 1
 	if dead_n < 3: fails += 1; print("FAIL q chain ", dead_n)
+	m.items.clear()
+	m.atk_bonus = 0
+	m.items.append({"pos": m.player_pos, "kind": "atk", "t": 0.0})
+	m.update_items(0.01)
+	if m.atk_bonus != 1 or not m.items.is_empty(): fails += 1; print("FAIL item pickup")
+	m.lantern_hp = m.lantern_max - 20
+	m.heal_cd = 0.0
+	m.music_pen = 0.0
+	var hp0: int = m.lantern_hp
+	m.update_cleric(0.01)
+	if m.lantern_hp <= hp0 or absf(m.music_pen - 0.02) > 0.0001: fails += 1; print("FAIL cleric heal ", m.lantern_hp, " ", m.music_pen)
 	Engine.time_scale = 1.0
 	print("tests done, failures: ", fails)
 	quit(fails)

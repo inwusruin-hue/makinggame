@@ -33,6 +33,9 @@ var booms: Array = []
 var meteor_flash := 0.0
 var face_x := 1.0
 var kick_t := 0.0
+var items: Array = []
+var heal_cd := 5.0
+var music_pen := 0.0
 var q_targets: Array = []
 var q_i := 0
 var q_timer := 0.0
@@ -140,6 +143,7 @@ func _process(delta: float) -> void:
 	if Input.is_key_pressed(KEY_F): skill_thunder()
 	update_meteors(delta)
 	update_cleric(delta)
+	update_items(delta)
 	# phases
 	timer -= delta
 	if phase == "day":
@@ -163,17 +167,29 @@ func _process(delta: float) -> void:
 
 func on_enemy_died(e) -> void:
 	enemies.erase(e)
-	match randi() % 3:
-		0:
-			var heal := maxi(5, int(lantern_max * 0.03))
-			lantern_hp = mini(lantern_max, lantern_hp + heal)
-			Fx.popup_text(self, e.position, "Castle HP +%d" % heal, Color(0.4, 1.0, 0.5))
-		1:
-			atk_bonus += 1
-			Fx.popup_text(self, e.position, "ATK +1", Color(1.0, 0.7, 0.3))
-		2:
-			mag_bonus += 1
-			Fx.popup_text(self, e.position, "MAG +1", Color(0.5, 0.8, 1.0))
+	if randf() < 0.4 and items.size() < 40:
+		var kinds := ["heal", "atk", "mag"]
+		items.append({"pos": e.position.clamp(Vector2(30, 60), Vector2(1250, 690)), "kind": kinds[randi() % 3], "t": 0.0})
+
+func update_items(delta: float) -> void:
+	for it in items.duplicate():
+		it.t += delta
+		if it.t > 12.0:
+			items.erase(it)
+		elif player_pos.distance_to(it.pos) < 36.0:
+			items.erase(it)
+			sfx("note", -2.0, 1.5)
+			match it.kind:
+				"heal":
+					var heal := maxi(5, int(lantern_max * 0.03))
+					lantern_hp = mini(lantern_max, lantern_hp + heal)
+					Fx.popup_text(self, it.pos, "Castle HP +%d" % heal, Color(0.4, 1.0, 0.5))
+				"atk":
+					atk_bonus += 1
+					Fx.popup_text(self, it.pos, "ATK +1", Color(1.0, 0.7, 0.3))
+				"mag":
+					mag_bonus += 1
+					Fx.popup_text(self, it.pos, "MAG +1", Color(0.5, 0.8, 1.0))
 
 func sfx(kind: String, db := 0.0, pitch := 1.0) -> void:
 	if not is_inside_tree() or not sounds.has(kind): return
@@ -191,6 +207,7 @@ func castle_max(w: int) -> int:
 func start_night() -> void:
 	phase = "night"
 	wave += 1
+	music_pen = 0.0
 	var old_max := lantern_max
 	lantern_max = castle_max(wave)
 	lantern_hp += lantern_max - old_max
@@ -211,6 +228,9 @@ func retry_wave() -> void:
 	meteors.clear()
 	over = false
 	over_box.visible = false
+	items.clear()
+	music_pen = 0.0
+	heal_cd = 5.0
 	wave = maxi(wave - 1, 0)
 	lantern_max = castle_max(wave)
 	lantern_hp = lantern_max
@@ -224,6 +244,14 @@ func cleric_pos() -> Vector2:
 
 func update_cleric(delta: float) -> void:
 	cleric_cd -= delta
+	heal_cd = maxf(0.0, heal_cd - delta)
+	if heal_cd <= 0.0 and lantern_hp < lantern_max:
+		var h := maxi(1, int(lantern_max * 0.05))
+		lantern_hp = mini(lantern_max, lantern_hp + h)
+		music_pen = minf(music_pen + 0.02, 0.9)
+		heal_cd = 5.0
+		sfx("note", -2.0, 1.8)
+		Fx.popup_text(self, lantern_pos + Vector2(0, -30), "Heal +%d" % h, Color(0.5, 1.0, 0.6))
 	if cleric_cd <= 0.0 and not enemies.is_empty():
 		var cands: Array = []
 		for e in enemies:
@@ -241,7 +269,7 @@ func update_cleric(delta: float) -> void:
 		if n.t >= 1.0:
 			notes.erase(n)
 			if is_instance_valid(n.e) and not n.e.dead:
-				var dmg := 6 + wave * 2 + mag_bonus
+				var dmg := maxi(1, int(round((6 + wave * 2 + mag_bonus) * (1.0 - music_pen))))
 				n.e.take_hit(dmg, (n.e.position - cleric_pos()).normalized(), 90.0)
 				Fx.damage_number(self, n.e.position, dmg)
 				Fx.sparks(self, n.e.position, Vector2.UP, false)
@@ -448,6 +476,21 @@ func _draw() -> void:
 	draw_rect(Rect2(lantern_pos.x - 16, lantern_pos.y - 4, 32, 12), Color(0.35, 0.35, 0.4))
 	draw_circle(lantern_pos + Vector2(0, -12), 14 * fl2, Color(1, 0.55, 0.15))
 	draw_circle(lantern_pos + Vector2(0, -14), 8 * fl2, Color(1, 0.9, 0.5))
+	for it in items:
+		var ip: Vector2 = it.pos + Vector2(0, sin(Time.get_ticks_msec() * 0.008 + it.pos.x) * 3.0)
+		if it.t > 9.0 and int(it.t * 6.0) % 2 == 0: continue
+		draw_circle(ip + Vector2(0, 12), 9, Color(0, 0, 0, 0.3))
+		match it.kind:
+			"heal":
+				draw_circle(ip, 10, Color(0.9, 0.15, 0.2))
+				draw_rect(Rect2(ip.x - 2, ip.y - 7, 4, 14), Color.WHITE)
+				draw_rect(Rect2(ip.x - 7, ip.y - 2, 14, 4), Color.WHITE)
+			"atk":
+				draw_line(ip + Vector2(-7, 7), ip + Vector2(7, -8), Color(1.0, 0.75, 0.3), 5)
+				draw_line(ip + Vector2(-8, 1), ip + Vector2(-1, 8), Color(0.6, 0.4, 0.15), 4)
+			"mag":
+				draw_colored_polygon(PackedVector2Array([ip + Vector2(0, -11), ip + Vector2(8, 0), ip + Vector2(0, 11), ip + Vector2(-8, 0)]), Color(0.4, 0.75, 1.0))
+				draw_circle(ip + Vector2(-2, -3), 2, Color.WHITE)
 	# cleric in the castle (plays music to attack)
 	var cp := cleric_pos()
 	Fx.draw_person(self, cp, -1.0, Color(0.95, 0.95, 0.9), Color(0.95, 0.8, 0.65), Color(0.9, 0.75, 0.2))
@@ -532,6 +575,7 @@ func _draw_hud() -> void:
 	hudc.draw_rect(Rect2(438, 46, 404, 24), Color.BLACK)
 	hudc.draw_rect(Rect2(440, 48, 400 * ratio, 20), Color(1.0 - ratio, 0.8 * ratio + 0.15, 0.2))
 	hudc.draw_string(font, Vector2(560, 64), "CASTLE HP %d/%d" % [maxi(lantern_hp, 0), lantern_max], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
+	hudc.draw_string(font, Vector2(480, 114), "Cleric heal in %ds   Music -%d%%" % [ceili(heal_cd), int(music_pen * 100)], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.6, 1.0, 0.7))
 	hudc.draw_string(font, Vector2(520, 92), "ATK +%d    MAG +%d" % [atk_bonus, mag_bonus], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 0.9, 0.6))
 	var defs := [
 		{"k": "Q", "cd": q_cd, "max": 4.0, "col": Color(1.0, 0.8, 0.3)},
