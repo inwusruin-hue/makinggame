@@ -606,6 +606,47 @@ func _ready() -> void:
 	eqb.focus_mode = Control.FOCUS_NONE
 	eqb.pressed.connect(toggle_equip)
 	cl.add_child(eqb)
+	help_box = Control.new()
+	help_box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var hbg := ColorRect.new()
+	hbg.color = Color(0, 0, 0, 0.8)
+	hbg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	help_box.add_child(hbg)
+	var hcc := CenterContainer.new()
+	hcc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	help_box.add_child(hcc)
+	var hpanel := PanelContainer.new()
+	var hsb := StyleBoxFlat.new()
+	hsb.bg_color = Color(0.07, 0.08, 0.12, 1.0)
+	hsb.border_color = Color(0.6, 0.8, 1.0)
+	hsb.set_border_width_all(3)
+	hsb.set_content_margin_all(20)
+	hpanel.add_theme_stylebox_override("panel", hsb)
+	hcc.add_child(hpanel)
+	var hv := VBoxContainer.new()
+	hv.custom_minimum_size = Vector2(620, 0)
+	hv.add_theme_constant_override("separation", 8)
+	hpanel.add_child(hv)
+	var htxt := Label.new()
+	htxt.text = "HOW TO PLAY\n\nMove: W A S D\nAttack: Space (hold)\nSkills: Q  E  R  F  (Z X unlock later) - or click the icon\nItems: 1 - 5\nEquipment: I      Shop: B      Auto: V      Sound: M\n\nGoal: protect the lantern keep.\nMonsters can't pass the blue barrier until it breaks.\nKill monsters for XP and gold, pick a reward card\nafter each wave, and spend gold in the Shop."
+	htxt.add_theme_font_size_override("font_size", 20)
+	hv.add_child(htxt)
+	var hclose := Button.new()
+	hclose.text = "Close (H)"
+	hclose.custom_minimum_size = Vector2(0, 40)
+	hclose.focus_mode = Control.FOCUS_NONE
+	hclose.pressed.connect(toggle_help)
+	hv.add_child(hclose)
+	help_box.visible = false
+	cl.add_child(help_box)
+	var hb := Button.new()
+	hb.text = "?"
+	hb.position = Vector2(170, 236)
+	hb.custom_minimum_size = Vector2(34, 30)
+	hb.size = Vector2(34, 30)
+	hb.focus_mode = Control.FOCUS_NONE
+	hb.pressed.connect(toggle_help)
+	cl.add_child(hb)
 	# hero select
 	select_box = Control.new()
 	select_box.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -712,6 +753,7 @@ func _input(event: InputEvent) -> void:
 		if event.keycode == KEY_V: toggle_auto()
 		if event.keycode == KEY_M: toggle_sound()
 		if event.keycode == KEY_B: toggle_shop()
+		if event.keycode == KEY_H: toggle_help()
 		if event.keycode == KEY_I: toggle_equip()
 		elif event.keycode >= KEY_1 and event.keycode <= KEY_5 and not shop_open and not equip_open: use_item(event.keycode - KEY_1)
 
@@ -761,6 +803,21 @@ func toggle_shop() -> void:
 		choosing = true
 		shop_box.visible = true
 		build_shop()
+
+var help_box: Control
+var help_open := false
+
+func toggle_help() -> void:
+	if not chosen or over: return
+	if help_open:
+		help_open = false
+		help_box.visible = false
+		if not card_box.visible and not shop_open and not equip_open: choosing = false
+	else:
+		if choosing or paused: return
+		help_open = true
+		choosing = true
+		help_box.visible = true
 
 func toggle_equip() -> void:
 	if not chosen or over: return
