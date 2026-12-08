@@ -390,7 +390,7 @@ func nearest_enemy(zone := false):
 	var bd := 1e9
 	for e in enemies:
 		if e.dead: continue
-		if zone and e.position.distance_to(lantern_pos) > AUTO_R + 40.0: continue
+		if zone and e.position.distance_to(lantern_pos) > AUTO_R + 512.0: continue
 		var d: float = e.position.distance_to(player_pos)
 		if d < bd:
 			bd = d
@@ -694,15 +694,18 @@ func _process(delta: float) -> void:
 		var ne = nearest_enemy(true)
 		if ne != null:
 			var dv: Vector2 = ne.position - player_pos
-			if dv.length() < 150.0:
+			var ranged: bool = job == "wizard" or job == "cleric"
+			if dv.length() < (480.0 if ranged else 150.0):
 				auto_near = true
+			if dv.length() < 560.0:
 				facing = dv.normalized()
 				if absf(dv.x) > 5.0: face_x = signf(dv.x)
-			if v == Vector2.ZERO and dv.length() > 55.0:
-				if (player_pos + dv.normalized() * 24.0).distance_to(lantern_pos) < AUTO_R: v = dv.normalized()
+			var el: Vector2 = ne.position - lantern_pos
+			var stand: Vector2 = lantern_pos + el.normalized() * (AUTO_R if ranged else minf(maxf(el.length() - 40.0, 0.0), AUTO_R + 20.0))
+			if v == Vector2.ZERO and player_pos.distance_to(stand) > 30.0: v = (stand - player_pos).normalized()
 		elif v == Vector2.ZERO and player_pos.distance_to(lantern_pos + Vector2(0, 90)) > 80.0:
 			v = (lantern_pos + Vector2(0, 90) - player_pos).normalized()
-	if auto_on and v == Vector2.ZERO and player_pos.distance_to(lantern_pos) > AUTO_R:
+	if auto_on and v == Vector2.ZERO and player_pos.distance_to(lantern_pos) > AUTO_R + 80.0:
 		v = (lantern_pos - player_pos).normalized()
 	if v != Vector2.ZERO:
 		facing = v.normalized()
@@ -762,9 +765,9 @@ func _process(delta: float) -> void:
 	if Input.is_key_pressed(KEY_G): use_adv(3)
 	if auto_on:
 		var an = nearest_enemy(true)
-		if an != null and an.position.distance_to(player_pos) < 280.0:
+		if an != null:
 			for ai in 4:
-				if level >= SKILL_LEVELS[ai] and cds[ai] <= 0.0:
+				if level >= SKILL_LEVELS[ai] and cds[ai] <= 0.0 and req_ok(ai):
 					use_skill(ai)
 					break
 			for aj in 4:
@@ -1182,17 +1185,38 @@ func attack_melee(mult: float, reach_add: float) -> void:
 	player_pos += facing * (14.0 if finisher else 6.0)  # lunge
 	combo_i = (combo_i + 1) % 3
 
+const REQ := {"wizard:Meteor": "Curse", "knight:Charge": "Iron Wall", "monk:Whirl": "Focus", "ranger:Smoke": "Vanish", "cleric:Sanctum": "Judge"}
+var cast_log := {}
+
+func req_name(i: int) -> String:
+	return REQ.get(job + ":" + str(JOBS[job].skills[i][0]), "")
+
+func req_ok(i: int) -> bool:
+	var r := req_name(i)
+	if r == "": return true
+	return cast_log.has(r) and Time.get_ticks_msec() / 1000.0 - float(cast_log[r]) < 10.0
+
 func use_skill(i: int) -> void:
 	if level < SKILL_LEVELS[i]:
 		if cds[i] <= 0.0:
 			Fx.popup_text(self, player_pos, "Unlocks at Lv %d" % SKILL_LEVELS[i], Color(0.8, 0.8, 0.9))
 			cds[i] = 1.0
 		return
+	if not req_ok(i):
+		if cds[i] <= 0.0:
+			Fx.popup_text(self, player_pos, "Cast %s first!" % req_name(i), Color(1.0, 0.6, 0.4))
+			cds[i] = 0.7
+		return
 	var tier := skill_tier(i)
 	Fx.skill_boost = (1.0 + 0.25 * float((skill_lv[i] - 1) % 10) + 1.5 * tier) * (1.0 + 0.06 * wave) * Fx.int_mult * (1.0 + 0.25 * rank)
+	var chained := req_name(i) != ""
+	if chained: Fx.skill_boost *= 1.5
 	Fx.skill_t = 2.5
 	var before: float = cds[i]
 	cast(job, i)
+	if cds[i] > before:
+		cast_log[str(JOBS[job].skills[i][0])] = Time.get_ticks_msec() / 1000.0
+		if chained: Fx.popup_text(self, player_pos + Vector2(0, -80), "COMBO x1.5!", Color(1.0, 0.85, 0.3))
 	if cds[i] > before:
 		var fl := mini(wave / 3, 4) + tier * 2
 		for r in fl: add_ring(player_pos, JOBS[job].col, 120.0 + 70.0 * r, 0.4 + 0.1 * r)
@@ -1967,12 +1991,14 @@ func _draw() -> void:
 		draw_circle(cpos, 6, Color(1.0, 0.82, 0.2))
 		draw_arc(cpos, 3.5, 0.4, 2.6, 8, Color(1.0, 0.97, 0.7), 1.5)
 	Fx.face_vy = 0.0
+	Fx.hero_tier = 0
 	var cp := cleric_pos()
 	if job != "cleric":
 		Fx.draw_hero(self, cp, -1.0, "cleric")
 		draw_circle(cp + Vector2(-8, 2), 8, Color(0.55, 0.35, 0.15))
 		draw_line(cp + Vector2(-8, 2), cp + Vector2(-22, -12), Color(0.45, 0.3, 0.12), 3)
 	Fx.face_vy = facing.y
+	Fx.hero_tier = mini(3, (1 if level >= 10 else 0) + (1 if level >= 20 else 0) + (1 if rank >= 2 else 0))
 	for n in notes:
 		var np: Vector2 = n.pos
 		draw_circle(np, 7, Color(0.5, 0.9, 1.0))
@@ -2130,6 +2156,8 @@ func weapon_glow() -> void:
 			draw_circle(sp, 2.0, Color(col.r, col.g, col.b, 0.9))
 
 func draw_weapon(a: float) -> void:
+	var ec := Fx.elem_color(Fx.hero_elem)
+	var blade := Color(0.9, 0.95, 1.0).lerp(ec, 0.2 + 0.15 * weapon_lv)
 	var sgn := 1.0 if face_x >= 0.0 else -1.0
 	var base := player_pos + Vector2(sgn * 15.0, -4.0)
 	match job:
@@ -2142,14 +2170,14 @@ func draw_weapon(a: float) -> void:
 				draw_arc(player_pos, 64, facing.angle() - 1.3, ang, 16, Color(1.0, 1.0, 1.0, 0.45), 14)
 				draw_arc(player_pos, 64, facing.angle() - 1.3, ang, 16, Color(0.8, 0.9, 1.0, 0.8), 5)
 				draw_line(hilt, tip, Color(0.05, 0.05, 0.08), 10)
-				draw_line(hilt, tip, Color(0.9, 0.95, 1.0), 6)
+				draw_line(hilt, tip, blade, 6)
 				draw_line(hilt + Vector2.from_angle(ang + PI / 2.0) * 9, hilt + Vector2.from_angle(ang - PI / 2.0) * 9, Color(0.85, 0.7, 0.25), 5)
 			else:
 				draw_line(base + Vector2(0, 10), base + Vector2(sgn * 4, -28), Color(0.05, 0.05, 0.08), 8)
-				draw_line(base + Vector2(0, 10), base + Vector2(sgn * 4, -28), Color(0.9, 0.95, 1.0), 4)
+				draw_line(base + Vector2(0, 10), base + Vector2(sgn * 4, -28), blade, 4)
 				draw_line(base + Vector2(-6, 6), base + Vector2(6, 6), Color(0.85, 0.7, 0.25), 4)
 		"ranger":
-			var al := Color(0.85, 0.88, 1.0, a)
+			var al := Color(0.85, 0.88, 1.0, a).lerp(ec, 0.2 + 0.15 * weapon_lv)
 			if stab_t > 0.0:
 				var tipd := player_pos + facing * (28.0 + 40.0 * (1.0 - stab_t / 0.2))
 				draw_line(player_pos + facing * 12.0, tipd, Color(0.1, 0.1, 0.15, a), 8)
@@ -2174,8 +2202,8 @@ func draw_weapon(a: float) -> void:
 			draw_line(base + Vector2(0, 14), top, Color(0.1, 0.06, 0.03), 7)
 			draw_line(base + Vector2(0, 14), top, Color(0.5, 0.35, 0.2), 4)
 			var pul := 1.0 + 0.2 * sin(Time.get_ticks_msec() * 0.015)
-			draw_circle(top, 14 * pul, Color(1.0, 0.5, 0.1, 0.3))
-			draw_circle(top, 8 * pul, Color(1.0, 0.55, 0.15))
+			draw_circle(top, 14 * pul, Color(ec.r, ec.g, ec.b, 0.3))
+			draw_circle(top, 8 * pul, ec)
 			draw_circle(top, 4, Color(1.0, 0.95, 0.6))
 
 func _draw_hud() -> void:
@@ -2212,6 +2240,10 @@ func _draw_hud() -> void:
 		if locked:
 			hudc.draw_rect(Rect2(c - Vector2(32, 32), Vector2(64, 64)), Color(0, 0, 0, 0.75))
 			hudc.draw_string(font, c + Vector2(-17, 6), "Lv %d" % SKILL_LEVELS[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.8, 0.8, 0.9))
+		elif not req_ok(i):
+			hudc.draw_rect(Rect2(c - Vector2(32, 32), Vector2(64, 64)), Color(0.15, 0, 0, 0.6))
+			hudc.draw_string(font, c + Vector2(-30, 2), "needs", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.6, 0.5))
+			hudc.draw_string(font, c + Vector2(-30, 14), req_name(i), HORIZONTAL_ALIGNMENT_LEFT, 60, 11, Color(1.0, 0.8, 0.6))
 		elif not ready:
 			var frac: float = clampf(cdv / (float(sk[1]) * cd_mult), 0.0, 1.0)
 			var pts := PackedVector2Array([c])
@@ -2231,15 +2263,15 @@ func _draw_hud() -> void:
 	hudc.draw_circle(Vector2(32, 52), 10, Color(1.0, 0.82, 0.2))
 	hudc.draw_arc(Vector2(32, 52), 6, 0.4, 2.6, 8, Color(1.0, 0.97, 0.7), 2.0)
 	hudc.draw_string(font, Vector2(52, 60), "%d" % gold, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color(1.0, 0.85, 0.3))
-	hudc.draw_string(font, Vector2(20, 84), "%s  [%s]" % [WEAPONS[job][weapon_tier()], ["Novice", "Class Change", "Promoted"][rank]], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.8, 0.9, 1.0))
-	hudc.draw_string(font, Vector2(20, 104), "Element: %s%s" % [Fx.hero_elem, "  + Prism Necklace" if Fx.necklace else ""], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Fx.elem_color(Fx.hero_elem))
+	hudc.draw_string(font, Vector2(20, 82), "%s  [%s]" % [WEAPONS[job][weapon_tier()], ["Novice", "Class Change", "Promoted"][rank]], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.8, 0.9, 1.0))
+	hudc.draw_string(font, Vector2(20, 96), "Element: %s%s" % [Fx.hero_elem, "  + Prism Necklace" if Fx.necklace else ""], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Fx.elem_color(Fx.hero_elem))
 	for si in inv_cap():
-		var sp := Vector2(20 + si * 54, 118)
-		hudc.draw_rect(Rect2(sp, Vector2(48, 48)), Color(0.08, 0.08, 0.12, 0.9))
-		hudc.draw_rect(Rect2(sp, Vector2(48, 48)), Color(0.5, 0.5, 0.6), false, 2.0)
-		hudc.draw_string(font, sp + Vector2(3, 13), str(si + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.WHITE)
+		var sp := Vector2(20 + si * 34, 108)
+		hudc.draw_rect(Rect2(sp, Vector2(30, 30)), Color(0.08, 0.08, 0.12, 0.9))
+		hudc.draw_rect(Rect2(sp, Vector2(30, 30)), Color(0.5, 0.5, 0.6), false, 1.0)
+		hudc.draw_string(font, sp + Vector2(2, 9), str(si + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(1, 1, 1, 0.7))
 		if si < inv.size():
-			hudc.draw_string(font, sp + Vector2(4, 36), str(inv[si]).substr(0, 6), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(1.0, 0.9, 0.6))
+			hudc.draw_string(font, sp + Vector2(3, 24), str(inv[si]).substr(0, 5), HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(1.0, 0.9, 0.6))
 	for i in 4:
 		hudc.draw_string(font, Vector2(1280 - 306 + i * 76 - 30, 720 - 94), "Lv%d" % skill_lv[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1.0, 0.9, 0.5))
 	if rank >= 1:
@@ -2254,7 +2286,7 @@ func _draw_hud() -> void:
 	hudc.draw_rect(Rect2(20, 176, 204, 18), Color.BLACK)
 	hudc.draw_rect(Rect2(22, 178, 200 * pr, 14), Color(0.3, 0.85, 0.4) if pr > 0.35 else Color(0.9, 0.2, 0.2))
 	hudc.draw_string(font, Vector2(28, 190), "HP %d/%d" % [maxi(player_hp, 0), player_max], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.WHITE)
-	hudc.draw_string(font, Vector2(20, 210), "STR %d  DEX %d  CON %d  INT %d" % [stats.str, stats.dex, stats.con, stats.int], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.9, 0.9, 0.7))
+	hudc.draw_string(font, Vector2(20, 210), "STR %d  DEX %d  CON %d  INT %d" % [stats.str, stats.dex, stats.con, stats.int], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.9, 0.9, 0.7))
 	# tooltips
 	var mp := hudc.get_local_mouse_position()
 	var tip: Array = []
@@ -2264,8 +2296,9 @@ func _draw_hud() -> void:
 		if Rect2(tc - Vector2(32, 32), Vector2(64, 64)).has_point(mp):
 			var tk: Array = JOBS[job].skills[ti]
 			tip = ["%s   (Lv %d, tier %d)" % [tk[0], skill_lv[ti], skill_tier(ti) + 1], SKILL_DESC[job][ti], "Cooldown %.0fs   Unlocks at Lv %d" % [float(tk[1]) * cd_mult, SKILL_LEVELS[ti]]]
+			if req_name(ti) != "": tip.append("Needs %s cast within 10s (combo x1.5)" % req_name(ti))
 	for si2 in inv.size():
-		if Rect2(20 + si2 * 54, 118, 48, 48).has_point(mp): tip = [str(inv[si2]).capitalize(), ITEM_DESC[inv[si2]]]
+		if Rect2(20 + si2 * 34, 108, 30, 30).has_point(mp): tip = [str(inv[si2]).capitalize(), ITEM_DESC[inv[si2]]]
 	if rank >= 1:
 		var ttc := Vector2(1280 - 306 - 80, 720 - 56)
 		if Rect2(ttc - Vector2(32, 32), Vector2(64, 64)).has_point(mp): tip = ["T: " + str(JOBS[sub_job].skills[0][0]), SKILL_DESC[sub_job][0]]

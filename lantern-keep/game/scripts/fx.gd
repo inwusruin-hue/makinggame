@@ -9,6 +9,7 @@ static var hero_elem := "earth"
 static var necklace := false
 static var force_elem := ""
 static var halt := false
+static var hero_tier := 0
 static var power := 0.0
 static var int_mult := 1.0
 static var crit_chance := 0.05
@@ -405,6 +406,22 @@ static func draw_hero(ci: CanvasItem, p: Vector2, fx: float, style: String, flas
 			ci.draw_colored_polygon(PackedVector2Array([Vector2(-9, -32), Vector2(2, -56), Vector2(10, -32)]), rb)
 			ci.draw_circle(Vector2(1, -42), 2.5, tr)
 			ci.draw_colored_polygon(PackedVector2Array([Vector2(-6, -16), Vector2(6, -16), Vector2(0, -3)]), Color(0.92, 0.92, 0.96, a))
+	if hero_tier >= 1:
+		var ec := elem_color(hero_elem)
+		ec.a = a
+		_box(ci, Rect2(-14, -14, 6, 6), ec, a)
+		_box(ci, Rect2(8, -14, 6, 6), ec, a)
+		ci.draw_rect(Rect2(-10, -2, 20, 2), Color(ec.r, ec.g, ec.b, 0.9 * a))
+	if hero_tier >= 2:
+		var ec2 := elem_color(hero_elem)
+		var pu := 1.0 + 0.15 * sin(Time.get_ticks_msec() * 0.01)
+		ci.draw_circle(Vector2(0, -2), 26 * pu, Color(ec2.r, ec2.g, ec2.b, 0.10 * a))
+		ci.draw_arc(Vector2(0, -40), 10, 0, TAU, 18, Color(1.0, 0.9, 0.4, 0.9 * a), 2.0)
+	if hero_tier >= 3:
+		var ec3 := elem_color(hero_elem)
+		var fl := sin(Time.get_ticks_msec() * 0.008) * 4.0
+		ci.draw_colored_polygon(PackedVector2Array([Vector2(-8, -14), Vector2(-34, -30 + fl), Vector2(-26, -8), Vector2(-30, 8 + fl), Vector2(-8, 2)]), Color(ec3.r, ec3.g, ec3.b, 0.55 * a))
+		ci.draw_colored_polygon(PackedVector2Array([Vector2(8, -14), Vector2(34, -30 + fl), Vector2(26, -8), Vector2(30, 8 + fl), Vector2(8, 2)]), Color(ec3.r, ec3.g, ec3.b, 0.55 * a))
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 static func skill_glyph(ci: CanvasItem, nm: String, c: Vector2, col: Color, a := 1.0) -> void:
