@@ -32,6 +32,9 @@ var booms: Array = []
 var meteor_flash := 0.0
 var face_x := 1.0
 var kick_t := 0.0
+var punch_t := 0.0
+var atk_bonus := 0
+var mag_bonus := 0
 var r_cd := 0.0
 var curse_wave := 0.0
 var hudc: Control
@@ -82,6 +85,7 @@ func _process(delta: float) -> void:
 	e_cd = maxf(0.0, e_cd - delta)
 	meteor_flash = maxf(0.0, meteor_flash - delta)
 	kick_t = maxf(0.0, kick_t - delta)
+	punch_t = maxf(0.0, punch_t - delta)
 	r_cd = maxf(0.0, r_cd - delta)
 	curse_wave = maxf(0.0, curse_wave - delta)
 	boom_cd = maxf(0.0, boom_cd - delta)
@@ -106,9 +110,22 @@ func _process(delta: float) -> void:
 	# shake
 	shake = move_toward(shake, 0.0, 40.0 * delta)
 	cam.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake
-	hud.text = "Wave %d  [%s %d]   Lantern HP: %d   WASD/Arrows move, Space/J attack   Q punch-kill / E meteor / R curse all" % [wave, phase, int(maxf(timer, 0)), lantern_hp]
+	hud.text = "Wave %d  [%s %d]   Lantern HP: %d   WASD/Arrows move, Space/J attack   Q kick-kill / E meteor / R curse all" % [wave, phase, int(maxf(timer, 0)), lantern_hp]
 	queue_redraw()
 	hudc.queue_redraw()
+
+func on_enemy_died(e) -> void:
+	enemies.erase(e)
+	match randi() % 3:
+		0:
+			lantern_hp = mini(100, lantern_hp + 5)
+			Fx.popup_text(self, e.position, "Castle HP +5", Color(0.4, 1.0, 0.5))
+		1:
+			atk_bonus += 1
+			Fx.popup_text(self, e.position, "ATK +1", Color(1.0, 0.7, 0.3))
+		2:
+			mag_bonus += 1
+			Fx.popup_text(self, e.position, "MAG +1", Color(0.5, 0.8, 1.0))
 
 func sfx(kind: String, db := 0.0, pitch := 1.0) -> void:
 	if not is_inside_tree() or not sounds.has(kind): return
@@ -136,7 +153,7 @@ func spawn_enemy() -> void:
 	e.hp = e.max_hp
 	e.ac = 3 + wave
 	e.speed = 70.0 + minf(wave * 3.0, 60.0)
-	e.died.connect(func(x): enemies.erase(x))
+	e.died.connect(on_enemy_died)
 	e.hit_lantern.connect(func(d): lantern_hp -= d; shake = maxf(shake, 5.0))
 	add_child(e)
 	enemies.append(e)
@@ -145,6 +162,7 @@ func attack() -> void:
 	var c: Dictionary = COMBO[combo_i]
 	atk_cd = 0.18 if combo_i < 2 else 0.4
 	swing = 0.12
+	punch_t = 0.16
 	sfx("whoosh", -6.0, randf_range(0.9, 1.2))
 	combo_reset = 0.7
 	var hit_any := false
@@ -155,8 +173,8 @@ func attack() -> void:
 		if d.length() <= c.reach and d.normalized().dot(facing) > 0.2:
 			hit_any = true
 			var dir := d.normalized()
-			e.take_hit(c.dmg, dir, c.force)
-			Fx.damage_number(self, e.position, c.dmg, finisher)
+			e.take_hit(c.dmg + atk_bonus, dir, c.force)
+			Fx.damage_number(self, e.position, c.dmg + atk_bonus, finisher)
 			Fx.sparks(self, e.position, dir, finisher)
 	if hit_any:
 		sfx("hit", 0.0 if not finisher else 4.0, randf_range(0.85, 1.15))
@@ -230,8 +248,8 @@ func meteor_land(m: Dictionary) -> void:
 		sfx("boom", 3.0, randf_range(0.9, 1.1))
 	var e = m.e
 	if is_instance_valid(e) and not e.dead:
-		e.take_hit(999, (e.position - m.pos + Vector2(0.1, 0)).normalized(), 450.0)
-	Fx.damage_number(self, m.pos + Vector2(randf_range(-20, 20), randf_range(-10, 10)), randi_range(105000, 109999), true)
+		e.take_hit(999 + mag_bonus, (e.position - m.pos + Vector2(0.1, 0)).normalized(), 450.0)
+	Fx.damage_number(self, m.pos + Vector2(randf_range(-20, 20), randf_range(-10, 10)), randi_range(105000, 109999) + mag_bonus, true)
 	Fx.sparks(self, m.pos, Vector2.UP, true)
 	shake = maxf(shake, 22.0)
 	meteor_flash = 0.15
@@ -264,6 +282,8 @@ func _draw() -> void:
 	# lantern: stone brazier
 	var fl2 := 0.8 + 0.2 * sin(Time.get_ticks_msec() * 0.015)
 	draw_circle(lantern_pos, 130 * fl2, Color(1, 0.8, 0.3, 0.07 + 0.08 * lantern_hp / 100.0))
+	draw_rect(Rect2(lantern_pos.x - 31, lantern_pos.y + 36, 62, 8), Color.BLACK)
+	draw_rect(Rect2(lantern_pos.x - 30, lantern_pos.y + 37, 60.0 * clampf(lantern_hp / 100.0, 0.0, 1.0), 6), Color(0.3, 0.9, 0.4))
 	draw_rect(Rect2(lantern_pos.x - 22, lantern_pos.y + 6, 44, 24), Color(0.45, 0.45, 0.5))
 	draw_rect(Rect2(lantern_pos.x - 16, lantern_pos.y - 4, 32, 12), Color(0.35, 0.35, 0.4))
 	draw_circle(lantern_pos + Vector2(0, -12), 14 * fl2, Color(1, 0.55, 0.15))
@@ -273,7 +293,7 @@ func _draw() -> void:
 		draw_line(kick_from, kick_to, Color(1, 1, 1, 0.55 * kick_t / 0.35), 22)
 		for i in 5:
 			var gp := kick_from.lerp(kick_to, i / 5.0)
-			Fx.draw_person(self, gp, face_x, Color(0.9, 0.55, 0.2), Color(0.95, 0.8, 0.65), Color(0.1, 0.1, 0.1), false, true, 0.5 * (i / 5.0) * kick_t / 0.35)
+			Fx.draw_person(self, gp, face_x, Color(0.9, 0.55, 0.2), Color(0.95, 0.8, 0.65), Color(0.1, 0.1, 0.1), false, "kick", 0.5 * (i / 5.0) * kick_t / 0.35)
 		for j in 8:
 			var ang := j * TAU / 8.0
 			draw_line(kick_to + Vector2.from_angle(ang) * 14, kick_to + Vector2.from_angle(ang) * (46 + 40 * (1.0 - kick_t / 0.35)), Color(1, 0.95, 0.6, kick_t / 0.35), 4)
@@ -281,9 +301,7 @@ func _draw() -> void:
 		var k := 1.0 - curse_wave / 0.7
 		draw_arc(player_pos, 40 + 1100 * k, 0, TAU, 48, Color(0.9, 0.1, 0.1, 1.0 - k), 14)
 		draw_arc(player_pos, 20 + 1000 * k, 0, TAU, 48, Color(0.5, 0.0, 0.05, 0.6 * (1.0 - k)), 30)
-	Fx.draw_person(self, player_pos, face_x, Color(0.9, 0.55, 0.2), Color(0.95, 0.8, 0.65), Color(0.1, 0.1, 0.1), false, kick_t > 0.0)
-	if swing > 0.0:
-		draw_arc(player_pos, 60, facing.angle() - 0.9, facing.angle() + 0.9, 12, Color(1, 1, 1, 0.8), 6)
+	Fx.draw_person(self, player_pos, face_x, Color(0.9, 0.55, 0.2), Color(0.95, 0.8, 0.65), Color(0.1, 0.1, 0.1), false, "kick" if kick_t > 0.0 else ("punch" if punch_t > 0.0 else ""))
 	for m in meteors:
 		if m.t < 0.0: continue
 		var f: float = m.t / 0.45
@@ -302,6 +320,12 @@ func _draw() -> void:
 
 func _draw_hud() -> void:
 	var font := ThemeDB.fallback_font
+	# castle HP bar
+	var ratio := clampf(float(lantern_hp) / 100.0, 0.0, 1.0)
+	hudc.draw_rect(Rect2(438, 46, 404, 24), Color.BLACK)
+	hudc.draw_rect(Rect2(440, 48, 400 * ratio, 20), Color(1.0 - ratio, 0.8 * ratio + 0.15, 0.2))
+	hudc.draw_string(font, Vector2(560, 64), "CASTLE HP %d/100" % maxi(lantern_hp, 0), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
+	hudc.draw_string(font, Vector2(520, 92), "ATK +%d    MAG +%d" % [atk_bonus, mag_bonus], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 0.9, 0.6))
 	var defs := [
 		{"k": "Q", "cd": q_cd, "max": 4.0, "col": Color(1.0, 0.8, 0.3)},
 		{"k": "E", "cd": e_cd, "max": 15.0, "col": Color(0.4, 0.7, 1.0)},

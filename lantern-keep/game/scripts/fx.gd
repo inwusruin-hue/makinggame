@@ -45,7 +45,7 @@ static func sparks(parent: Node, pos: Vector2, dir: Vector2, big := false) -> vo
 	if tr: tr.create_timer(0.6).timeout.connect(p.queue_free)
 
 # ---- classic-style pixel humanoid (placeholder art) ----
-static func draw_person(ci: CanvasItem, p: Vector2, fx: float, robe: Color, skin: Color, hair: Color, flash := false, kick := false, a := 1.0) -> void:
+static func draw_person(ci: CanvasItem, p: Vector2, fx: float, robe: Color, skin: Color, hair: Color, flash := false, pose := "", a := 1.0) -> void:
 	var r := Color.WHITE if flash else robe
 	var s := Color.WHITE if flash else skin
 	var h := Color.WHITE if flash else hair
@@ -53,7 +53,7 @@ static func draw_person(ci: CanvasItem, p: Vector2, fx: float, robe: Color, skin
 	r.a = a; s.a = a; h.a = a; dark.a = a
 	ci.draw_rect(Rect2(p.x - 12, p.y + 14, 24, 5), Color(0, 0, 0, 0.35 * a))  # shadow
 	ci.draw_rect(Rect2(p.x - 8, p.y + 4, 6, 13), dark)
-	ci.draw_rect(Rect2(p.x + 2, p.y + 4, 6, 13), dark)
+	if pose != "kick": ci.draw_rect(Rect2(p.x + 2, p.y + 4, 6, 13), dark)
 	ci.draw_rect(Rect2(p.x - 10, p.y - 12, 20, 18), r)
 	ci.draw_rect(Rect2(p.x - 10, p.y + 2, 20, 3), dark)
 	ci.draw_rect(Rect2(p.x - 14, p.y - 10, 5, 14), r)
@@ -62,7 +62,10 @@ static func draw_person(ci: CanvasItem, p: Vector2, fx: float, robe: Color, skin
 	ci.draw_rect(Rect2(p.x - 7, p.y - 26, 14, 5), h)
 	ci.draw_rect(Rect2(p.x + fx * 2 - 4, p.y - 20, 2, 2), Color(0, 0, 0, a))
 	ci.draw_rect(Rect2(p.x + fx * 2 + 2, p.y - 20, 2, 2), Color(0, 0, 0, a))
-	if kick:
+	if pose == "kick":
+		ci.draw_line(p + Vector2(0, 8), p + Vector2(fx * 38, -2), dark, 9)
+		ci.draw_circle(p + Vector2(fx * 40, -3), 7, s)
+	elif pose == "punch":
 		# straight punch: extended arm + fist
 		ci.draw_line(p + Vector2(fx * 6, -8), p + Vector2(fx * 40, -8), r, 8)
 		ci.draw_circle(p + Vector2(fx * 44, -8), 8, s)
@@ -115,3 +118,18 @@ static func synth(kind: String) -> AudioStreamWAV:
 	w.stereo = false
 	w.data = data
 	return w
+
+static func popup_text(parent: Node, pos: Vector2, text: String, col: Color) -> void:
+	var l := Label.new()
+	l.text = text
+	l.position = pos + Vector2(-30, -60)
+	l.z_index = 120
+	l.add_theme_font_size_override("font_size", 20)
+	l.add_theme_color_override("font_color", col)
+	l.add_theme_color_override("font_outline_color", Color.BLACK)
+	l.add_theme_constant_override("outline_size", 6)
+	parent.add_child(l)
+	var t := l.create_tween().set_parallel(true)
+	t.tween_property(l, "position:y", l.position.y - 40, 0.9)
+	t.tween_property(l, "modulate:a", 0.0, 0.5).set_delay(0.5)
+	t.chain().tween_callback(l.queue_free)
