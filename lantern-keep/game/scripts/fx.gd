@@ -510,12 +510,19 @@ static func skill_glyph(ci: CanvasItem, nm: String, c: Vector2, col: Color, a :=
 		"Chain":
 			ci.draw_polyline(PackedVector2Array([c + Vector2(-12, -10), c + Vector2(-2, -2), c + Vector2(-6, 2), c + Vector2(6, 10), c + Vector2(12, 10)]), w, 4)
 			ci.draw_circle(c + Vector2(-12, -10), 3, k)
+		"Big Fireball":
+			ci.draw_circle(c + Vector2(4, 2), 11, k)
+			ci.draw_circle(c + Vector2(4, 2), 6, w)
+			for i in 3: ci.draw_line(c + Vector2(-14, -6 + i * 6), c + Vector2(-4, -3 + i * 6), k, 3)
+		"Earthquake":
+			ci.draw_polyline(PackedVector2Array([c + Vector2(-14, -4), c + Vector2(-5, 2), c + Vector2(-2, -6), c + Vector2(6, 4), c + Vector2(14, -2)]), w, 3)
+			ci.draw_line(c + Vector2(-10, 10), c + Vector2(10, 10), k, 3)
 		"Palm Quake", "Divine Wrath", "Heaven Fist", "Judgment Blade":
 			ci.draw_circle(c, 5, w)
 			for i in 10: ci.draw_line(c + Vector2.from_angle(i * TAU / 10) * 8, c + Vector2.from_angle(i * TAU / 10) * (15 if i % 2 == 0 else 12), k, 3)
-		"Tiger Claw", "Poison Dart", "Shield Bash", "Fire Wall":
+		"Tiger Claw", "Poison Dart", "Shield Bash":
 			for i in 3: ci.draw_line(c + Vector2(-9 + i * 8, -13), c + Vector2(-3 + i * 8, 13), w if i == 1 else k, 4)
-		"Ice Nova", "Arcane Storm", "Whirlwind", "Blink":
+		"Arcane Storm", "Whirlwind", "Blink":
 			ci.draw_arc(c, 13, 0.2, 2.6, 12, k, 4)
 			ci.draw_arc(c, 13, 3.3, 5.7, 12, w, 4)
 			ci.draw_circle(c, 3, k)

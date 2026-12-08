@@ -48,14 +48,14 @@ const ADV := {
 	"knight": [["Whirlwind", 9.0], ["Shield Bash", 10.0], ["Rally", 18.0], ["Judgment Blade", 30.0]],
 	"ranger": [["Poison Dart", 8.0], ["Shadow Step", 7.0], ["Trap", 12.0], ["Death Mark", 25.0]],
 	"cleric": [["Heal", 14.0], ["Smite", 10.0], ["Blessing", 20.0], ["Divine Wrath", 30.0]],
-	"wizard": [["Fire Wall", 8.0], ["Ice Nova", 12.0], ["Blink", 9.0], ["Arcane Storm", 30.0]],
+	"wizard": [["Big Fireball", 8.0], ["Earthquake", 12.0], ["Blink", 9.0], ["Arcane Storm", 30.0]],
 }
 const ADV_DESC := {
 	"monk": ["Slam the ground: damage and brief stun around you.", "Rake a line of enemies ahead.", "Shield for 5s and heal yourself 30%.", "Heaven Fist: crush the strongest enemy (40% max HP, boss 12%)."],
 	"knight": ["Spin: damage everything around you.", "Bash enemies ahead and stun them.", "Heal yourself 40% and attack faster for 8s.", "Judgment Blade: massive damage to all enemies nearby."],
 	"ranger": ["Three darts at the nearest enemies.", "Blink behind the strongest enemy and stab it.", "Set a trap ahead: burst damage and stun.", "Death Mark: curse the strongest enemy and deal 30% max HP."],
 	"cleric": ["Heal the castle 25% and yourself 40%.", "Smite 5 random enemies with light.", "Heal yourself and speed up your attacks for 8s.", "Divine Wrath: holy blast across the whole area."],
-	"wizard": ["Flame line ahead.", "Frost nova: damage and freeze nearby enemies.", "Blink forward; a blast hits where you stood.", "Arcane Storm: bolts strike 12 enemies."],
+	"wizard": ["Hurl a huge fireball that explodes for massive area damage.", "Earthquake: the ground splits open and crushes everything nearby, 3 tremors.", "Blink forward; a blast hits where you stood.", "Arcane Storm: bolts strike 12 enemies."],
 }
 const ELEM := {"monk": "fire", "knight": "earth", "ranger": "wind", "cleric": "water", "wizard": "fire"}
 const WEAPONS := {
@@ -1370,6 +1370,10 @@ func _process(delta: float) -> void:
 			if rank >= 1: use_sub()
 	update_meteors(delta)
 	update_eshots(delta)
+	update_quakes(delta)
+	for bb in booms2.duplicate():
+		bb.t += delta
+		if bb.t > 0.7: booms2.erase(bb)
 	update_barrier(delta)
 	update_cleric(delta)
 	update_items(delta)
@@ -1653,6 +1657,44 @@ func on_player_hit(d: int) -> void:
 	if player_hp <= 0: end_game(false)
 
 var eshots: Array = []
+var quakes: Array = []
+
+func update_quakes(delta: float) -> void:
+	for q in quakes.duplicate():
+		q.t += delta
+		var rad: float = quake_radius(q.t)
+		while q.pulse < 3 and q.t >= 0.35 + 0.4 * q.pulse:
+			q.pulse += 1
+			for e in living():
+				if e.position.distance_to(q.pos) <= rad + 20.0:
+					hit_enemy(e, q.dmg, (e.position - q.pos).normalized(), 260.0, Color(0.85, 0.6, 0.3))
+					e.stun_t = maxf(e.stun_t, 0.8)
+			add_ring(q.pos, Color(0.8, 0.55, 0.3), rad, 0.4)
+			shake = maxf(shake, 16.0 + 4.0 * q.pulse)
+			sfx("boom", 2.0, 0.6 + 0.15 * q.pulse)
+			if is_inside_tree(): Fx.hitstop(get_tree(), 0.05)
+		if q.t > 2.0: quakes.erase(q)
+
+func quake_radius(t: float) -> float:
+	return 330.0 * clampf(t / 1.1, 0.0, 1.0)
+
+func explode_bigfire(pos: Vector2, dmg: int) -> void:
+	for e in living():
+		var d: Vector2 = e.position - pos
+		if d.length() < 210.0:
+			var dd := int(dmg * (1.0 - 0.4 * d.length() / 210.0))
+			hit_enemy(e, dd, d.normalized() if d.length() > 1.0 else Vector2.RIGHT, 600.0, Color(1.0, 0.5, 0.15))
+	for ri in 3:
+		add_ring(pos, Color(1.0, 0.45 + 0.2 * ri, 0.1), 230.0 - ri * 50.0, 0.4 + 0.1 * ri)
+	Fx.sparks(self, pos, Vector2.UP, true, Color(1.0, 0.6, 0.2))
+	shake = maxf(shake, 26.0)
+	cam_punch = maxf(cam_punch, 0.07)
+	sfx("boom", 6.0, 0.6)
+	sfx("crasher", 0.0, 0.8)
+	if is_inside_tree(): Fx.hitstop(get_tree(), 0.1)
+	booms2.append({"pos": pos, "t": 0.0})
+
+var booms2: Array = []
 var barrier_hp := 0
 var barrier_max := 1
 var barrier_flash := 0.0
@@ -1830,8 +1872,19 @@ func attack_stab() -> void:
 func update_bolts(delta: float) -> void:
 	for b in bolts.duplicate():
 		var perp := Vector2(-b.dir.y, b.dir.x)
-		var speed := 850.0 if b.kind == "arrow" else (620.0 if b.kind == "fire" else 480.0)
+		var speed := 850.0 if b.kind == "arrow" else (620.0 if b.kind == "fire" else (400.0 if b.kind == "bigfire" else 480.0))
 		b.pos += b.dir * speed * delta
+		if b.kind == "bigfire":
+			b.life -= delta
+			var hitb: bool = b.life <= 0.0
+			for e in enemies:
+				if not e.dead and e.position.distance_to(b.pos) < 48.0:
+					hitb = true
+					break
+			if hitb:
+				bolts.erase(b)
+				explode_bigfire(b.pos, b.dmg)
+			continue
 		if b.kind == "note": b.pos += perp * cos(b.life * 14.0 + b.ph) * 120.0 * delta
 		b.life -= delta
 		var done: bool = b.life <= 0.0
@@ -2040,8 +2093,15 @@ func use_adv(e: int) -> void:
 			add_ring(player_pos, col, 150.0, 0.5)
 			sfx("note", 0.0, 1.8)
 		"Divine Wrath": adv_aoe(player_pos, 560.0, b * 4, col, 1.0, 800.0)
-		"Fire Wall": adv_line(320.0, 55.0, int(b * 1.4), Color(1.0, 0.45, 0.15))
-		"Ice Nova": adv_aoe(player_pos, 260.0, int(b * 1.2), Color(0.5, 0.8, 1.0), 1.8)
+		"Big Fireball":
+			bolts.append({"pos": player_pos + Vector2(0, -30) + f * 30.0, "dir": f, "dmg": int(b * 2.4), "kind": "bigfire", "life": 1.4, "ph": 0.0})
+			sfx("fireball", 3.0, 0.55)
+			sfx("whoosh", 0.0, 0.6)
+			shake = maxf(shake, 6.0)
+		"Earthquake":
+			quakes.append({"pos": player_pos, "t": 0.0, "seed": randf() * 10.0, "dmg": int(b * 1.0), "pulse": 0})
+			sfx("thump", 4.0, 0.5)
+			shake = maxf(shake, 10.0)
 		"Blink":
 			adv_aoe(player_pos, 150.0, b, col)
 			player_pos = (player_pos + f * 300.0).clamp(Vector2(80, 90), WORLD - Vector2(80, 80))
@@ -2855,6 +2915,16 @@ func _draw() -> void:
 			"arrow":
 				draw_line(b.pos - b.dir * 22.0, b.pos, Color(0.95, 0.9, 0.7), 3)
 				draw_circle(b.pos, 3, Color(1.0, 1.0, 1.0))
+			"bigfire":
+				for tr in 10:
+					draw_circle(b.pos - b.dir * (tr * 16.0), 40 - tr * 3.5, Color(1.0, 0.35 + tr * 0.05, 0.05, 0.45 - tr * 0.04))
+				draw_circle(b.pos, 46, Color(1.0, 0.3, 0.05, 0.35))
+				draw_circle(b.pos, 34, Color(1.0, 0.5, 0.1))
+				draw_circle(b.pos, 22, Color(1.0, 0.8, 0.3))
+				draw_circle(b.pos, 10, Color(1.0, 1.0, 0.85))
+				for fi in 6:
+					var fa := Time.get_ticks_msec() * 0.012 + fi * 1.05
+					draw_circle(b.pos + Vector2.from_angle(fa) * 40.0, 7, Color(1.0, 0.6, 0.15, 0.8))
 			"fire":
 				for tr in 5:
 					draw_circle(b.pos - b.dir * (tr * 9.0), 13 - tr * 2, Color(1.0, 0.4 + tr * 0.1, 0.1, 0.5 - tr * 0.08))
@@ -2869,6 +2939,36 @@ func _draw() -> void:
 			_:
 				draw_circle(b.pos, 11, Color(0.4, 0.7, 1.0, 0.5))
 				draw_circle(b.pos, 6, Color(0.9, 0.97, 1.0))
+	for q in quakes:
+		var qr: float = quake_radius(q.t)
+		var qf: float = 1.0 - clampf((q.t - 1.5) / 0.5, 0.0, 1.0)
+		draw_set_transform(q.pos, 0, Vector2(1, 0.7))
+		draw_circle(Vector2.ZERO, qr * 0.9, Color(0.12, 0.07, 0.04, 0.55 * qf))
+		draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+		for j in 14:
+			var ang: float = j * TAU / 14.0 + q.seed
+			var seg := Vector2.from_angle(ang)
+			var prev: Vector2 = q.pos
+			var steps := 6
+			for st in steps:
+				var u: float = float(st + 1) / steps
+				if u * 330.0 > qr: break
+				var wob: float = sin(j * 3.1 + st * 2.3 + q.seed) * 22.0
+				var nxt: Vector2 = q.pos + (seg * (u * 330.0) + seg.rotated(PI / 2.0) * wob) * Vector2(1, 0.7)
+				draw_line(prev, nxt, Color(0.04, 0.02, 0.01, qf), 12.0 * (1.0 - u * 0.6))
+				draw_line(prev, nxt, Color(1.0, 0.5, 0.15, 0.85 * qf), 4.0 * (1.0 - u * 0.6))
+				prev = nxt
+		for di in 16:
+			var da: float = di * 2.4 + q.seed
+			var dr: float = qr * (0.3 + 0.7 * fmod(di * 0.37, 1.0))
+			var rise: float = abs(sin(q.t * 6.0 + di)) * 40.0
+			var dp: Vector2 = q.pos + Vector2(cos(da) * dr, sin(da) * dr * 0.7 - rise)
+			draw_circle(dp, 4.0 + (di % 3) * 2.0, Color(0.45, 0.32, 0.2, qf))
+	for bb in booms2:
+		var bk: float = bb.t / 0.7
+		draw_circle(bb.pos, 60 + 160 * bk, Color(1.0, 0.45, 0.1, 0.55 * (1.0 - bk)))
+		draw_circle(bb.pos, 35 + 90 * bk, Color(1.0, 0.85, 0.4, 0.8 * (1.0 - bk)))
+		draw_arc(bb.pos, 80 + 160 * bk, 0, TAU, 32, Color(1.0, 0.7, 0.3, 1.0 - bk), 6)
 	for s in shocks:
 		var sp: Vector2 = s.pos
 		var fade: float = 1.0 - clampf((s.t - 1.05) / 0.45, 0.0, 1.0)
