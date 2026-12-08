@@ -40,7 +40,13 @@ static func shadow(ci: CanvasItem, pos: Vector2, r: float, a: float) -> void:
 	ci.draw_circle(Vector2.ZERO, r, Color(0, 0, 0, 0.38 * a))
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-static func hero_sprite(ci: CanvasItem, p: Vector2, fx: float, pose: String, flash: bool, a: float) -> void:
+static var gear_tier := {}
+static var hero_rank := 0
+const GEAR_SLOTS_FX := ["cape", "armor", "helm", "gloves", "boots"]
+const KO := preload("res://scripts/ko.gd")
+static var lang := "ko"
+
+static func hero_sprite(ci: CanvasItem, p: Vector2, fx: float, style: String, pose: String, flash: bool, a: float) -> void:
 	var fi := 0
 	var tm := Time.get_ticks_msec() * 0.001
 	if pose == "punch":
@@ -51,11 +57,42 @@ static func hero_sprite(ci: CanvasItem, p: Vector2, fx: float, pose: String, fla
 		fi = 2 + int(tm * 10.0) % 4
 	else:
 		fi = int(tm * 2.5) % 2
+	var sc := 3.0 + 0.1 * hero_tier
 	var feet := p + Vector2(0, 26)
-	shadow(ci, feet, 22.0, a)
-	spr(ci, "monk", fi, 32, 32, 29.0, feet, 3.0, fx < 0.0, Color(1, 1, 1, a) if not flash else Color(3, 3, 3, a))
-const KO := preload("res://scripts/ko.gd")
-static var lang := "ko"
+	var flip := fx < 0.0
+	var col := Color(1, 1, 1, a) if not flash else Color(3, 3, 3, a)
+	var pulse := 0.5 + 0.5 * sin(tm * 4.0)
+	# aura behind the hero: rank-ups and epic gear make it bigger and brighter
+	var epics := 0
+	var rares := 0
+	for k in gear_tier:
+		if gear_tier[k] == 2: epics += 1
+		elif gear_tier[k] == 1: rares += 1
+	var ac := elem_color(hero_elem)
+	if hero_rank >= 1 or epics > 0:
+		var ar := 34.0 + 10.0 * hero_rank + 3.0 * epics
+		ci.draw_circle(p + Vector2(0, 8), ar, Color(ac.r, ac.g, ac.b, (0.07 + 0.03 * hero_rank + 0.015 * epics) * a))
+		ci.draw_arc(p + Vector2(0, 8), ar + 2.0 * pulse, 0.0, TAU, 40, Color(ac.r, ac.g, ac.b, (0.35 + 0.15 * hero_rank) * a), 2.0)
+		for k in 3 + 2 * hero_rank:
+			var an := tm * (1.2 + 0.2 * k) + k * TAU / float(3 + 2 * hero_rank)
+			ci.draw_circle(p + Vector2(cos(an) * (ar + 6.0), sin(an) * (ar * 0.5) + 8.0), 2.5 + hero_rank, Color(1.0, 0.95, 0.7, 0.8 * a))
+	shadow(ci, feet, 22.0 + 3.0 * hero_tier, a)
+	# cape sits behind the body
+	if gear_tier.has("cape"): spr(ci, "gear_%s_cape_%d" % [style, gear_tier["cape"]], fi, 32, 32, 29.0, feet, sc, flip, col)
+	spr(ci, "hero_" + style, fi, 32, 32, 29.0, feet, sc, flip, col)
+	for sl in ["armor", "helm", "gloves", "boots"]:
+		if gear_tier.has(sl): spr(ci, "gear_%s_%s_%d" % [style, sl, gear_tier[sl]], fi, 32, 32, 29.0, feet, sc, flip, col)
+	# glow on rare/epic pieces
+	if rares + epics > 0:
+		for sl in gear_tier:
+			var tr: int = gear_tier[sl]
+			var gc := Color(0.6, 0.8, 1.0, 0.18 * pulse * a) if tr == 1 else Color(0.9, 0.6, 1.0, 0.32 * pulse * a)
+			gc = Color(gc.r * 2.0, gc.g * 2.0, gc.b * 2.0, gc.a)
+			spr(ci, "gear_%s_%s_%d" % [style, sl, tr], fi, 32, 32, 29.0, feet, sc, flip, gc)
+	# epic particles
+	for k in epics * 2:
+		var ph := fmod(tm * 0.8 + k * 0.37, 1.0)
+		ci.draw_circle(p + Vector2(sin(k * 2.3 + tm) * 18.0, 24.0 - ph * 70.0), 2.0 * (1.0 - ph) + 0.6, Color(0.85, 0.6, 1.0, (1.0 - ph) * a))
 
 static func L(s: String) -> String:
 	if lang != "ko": return s
@@ -394,8 +431,8 @@ static func _box(ci: CanvasItem, r: Rect2, c: Color, a: float) -> void:
 	ci.draw_rect(Rect2(r.position.x, r.end.y - minf(3.0, r.size.y), r.size.x, minf(3.0, r.size.y)), sh)
 
 static func draw_hero(ci: CanvasItem, p: Vector2, fx: float, style: String, flash := false, pose := "", a := 1.0) -> void:
-	if use_sprites and style == "monk" and tex("monk") != null:
-		hero_sprite(ci, p, fx, pose, flash, a)
+	if use_sprites and tex("hero_" + style) != null:
+		hero_sprite(ci, p, fx, style, pose, flash, a)
 		return
 	var sg := 1.0 if fx >= 0.0 else -1.0
 	ci.draw_set_transform(p, 0.0, Vector2(1.3 * sg, 1.3))

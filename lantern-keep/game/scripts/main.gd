@@ -1855,6 +1855,11 @@ func _process(delta: float) -> void:
 	var v := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 	if stick_v.length() > 0.12: v = stick_v
 	Fx.hero_moving = v.length() > 0.1
+	Fx.hero_rank = rank
+	var gt := {}
+	for gsl in gear:
+		gt[str(gsl).to_lower()] = 2 if gear[gsl].epic else 1
+	Fx.gear_tier = gt
 	Fx.punch_prog = 1.0 - punch_t / 0.16 if punch_t > 0.0 else 1.0
 	var auto_near := false
 	if auto_on:

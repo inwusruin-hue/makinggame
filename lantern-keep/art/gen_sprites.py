@@ -80,68 +80,177 @@ class Spr:
                         if 0 <= nx < s.w and 0 <= ny < s.h and sp[nx, ny][3] > 0 and sp[nx, ny] != col:
                             s.px[x, y] = col; break
 
-def monk(f):
-    """f: (name, bob, backleg(dx,lift), frontleg(dx,lift), backhand(x,y), fronthand(x,y), lean, burst)"""
+STEEL = ramp('2a3244', '566a88', '8ca2c4', 'd0e2f6')
+GOLD = ramp('5a3c10', 'a87820', 'e0b040', 'fff0a0')
+REDC = ramp('3a0a12', '7a1822', 'b02c34', 'e0505a')
+GREEN = ramp('10241a', '24442c', '3a6a48', '5c9870')
+LEAT = ramp('2a1a10', '4a3018', '6a4a2a', '8a6a42')
+WHITE = ramp('8c92aa', 'c8cce2', 'eef0ff', 'ffffff')
+PURP = ramp('241440', '44287a', '6a44b4', '9a78e0')
+BLOND = ramp('7a5a14', 'b88a24', 'e0b840', 'fff0a0')
+GREY = ramp('50505c', '8c8c9c', 'c4c4d4', 'f0f0fa')
+BROWN = ramp('1c1008', '3a2412', '5a3a1e', '7a5230')
+EPIC = ramp('2a1050', '5a2aa0', '9050e0', 'd8a0ff')
+GLOW = ramp('1a3050', '2a70a0', '50b4e8', 'b0f0ff')
+
+STYLES = {
+    'monk':    dict(torso=ROBE, trim=TRIM, pants=PANT, hair=HAIR, hands=WRAP, guard=True, robe_len=0),
+    'knight':  dict(torso=STEEL, trim=GOLD, pants=ramp('1a2030', '343c52', '4c566e', '68748e'), hair=BROWN, hands=STEEL, guard=False, robe_len=0),
+    'ranger':  dict(torso=GREEN, trim=LEAT, pants=BROWN, hair=ramp('0c0c10', '181820', '282834', '383848'), hands=LEAT, guard=False, robe_len=0),
+    'cleric':  dict(torso=WHITE, trim=GOLD, pants=WHITE, hair=BLOND, hands=WHITE, guard=False, robe_len=5),
+    'wizard':  dict(torso=PURP, trim=GOLD, pants=PURP, hair=GREY, hands=PURP, guard=False, robe_len=5),
+}
+
+# frame params: bob, backleg, frontleg, backhand, fronthand, lean, burst, tail
+GUARD_FRAMES = [
+    (0, (0, 0), (0, 0), (20, 19), (23, 17), 0, False, 0),
+    (-1, (0, 0), (0, 0), (20, 18), (23, 16), 0, False, 1),
+    (0, (-3, 0), (3, 0), (21, 19), (21, 18), 0, False, 1),
+    (-1, (0, 1), (0, 0), (20, 18), (23, 17), 0, False, 2),
+    (0, (3, 0), (-3, 0), (23, 18), (21, 19), 0, False, 1),
+    (-1, (0, 0), (0, 1), (20, 18), (23, 17), 0, False, 0),
+    (0, (-1, 0), (1, 0), (23, 17), (14, 18), -1, False, 2),
+    (0, (-3, 0), (4, 0), (19, 18), (30, 15), 2, True, -2),
+    (0, (-2, 0), (2, 0), (22, 17), (25, 16), 1, False, 1),
+]
+FREE_FRAMES = [
+    (0, (0, 0), (0, 0), (11, 22), (20, 22), 0, False, 0),
+    (-1, (0, 0), (0, 0), (11, 21), (20, 21), 0, False, 1),
+    (0, (-3, 0), (3, 0), (14, 22), (17, 22), 0, False, 1),
+    (-1, (0, 1), (0, 0), (12, 21), (19, 21), 0, False, 2),
+    (0, (3, 0), (-3, 0), (17, 22), (14, 22), 0, False, 1),
+    (-1, (0, 0), (0, 1), (12, 21), (19, 21), 0, False, 0),
+    (0, (-1, 0), (1, 0), (12, 20), (13, 17), -1, False, 2),
+    (0, (-3, 0), (4, 0), (11, 21), (27, 17), 2, False, -2),
+    (0, (-2, 0), (2, 0), (12, 21), (23, 20), 1, False, 1),
+]
+
+def humanoid(cls, f, show_body=True, gear=None):
+    """Draw one frame. show_body False => only gear overlay layers (for equipment sheets).
+    gear: dict slot->tier (1 rare, 2 epic) drawn on top / behind body."""
+    st = STYLES[cls]
+    gear = gear or {}
     bob, bl, fl, bh, fh, lean, burst, tail = f
     s = Spr(32, 32)
-    gy = 29
-    by = bob
-    cx = 15 + lean
-    # headband tails (behind)
-    s.poly([(cx - 4, 7 + by), (cx - 10, 8 + by + tail), (cx - 12, 11 + by + tail * 1.5), (cx - 9, 10 + by + tail), (cx - 4, 9 + by)], TRIM)
-    # back arm (darker, far side)
-    sx, sy = cx - 4, 15 + by
-    ex = (sx + bh[0]) / 2 - 1; ey = (sy + bh[1]) / 2 + 1.5
-    s.limb(sx, sy, ex, ey, 2.0, ROBE); s.limb(ex, ey, bh[0], bh[1], 1.9, WRAP)
-    s.ell(bh[0], bh[1], 2.4, 2.4, WRAP); s.put(bh[0] + 1, bh[1] - 1, SKIN[2])
-    # back leg
+    gy = 29; by = bob; cx = 15 + lean; hx = cx + 1
+    T = st['torso']; R = st['robe_len']
+    def body(): return show_body
+    # ---- cape (behind everything) ----
+    if gear.get('cape'):
+        tier = gear['cape']; cr = EPIC if tier == 2 else REDC
+        sway = tail * 1.2
+        s.poly([(cx - 4, 14 + by), (cx + 1, 14 + by), (cx - 1, 27 + by), (cx - 8 - sway, 28 + by)], cr)
+        s.poly([(cx - 4, 14 + by), (cx - 7, 15 + by), (cx - 11 - sway, 27 + by), (cx - 8 - sway, 28 + by)], GOLD if tier == 2 else cr)
+    if cls == 'monk' and body():
+        s.poly([(cx - 4, 7 + by), (cx - 10, 8 + by + tail), (cx - 12, 11 + by + tail * 1.5), (cx - 9, 10 + by + tail), (cx - 4, 9 + by)], TRIM)
+    if cls == 'ranger' and body():   # quiver behind back
+        s.poly([(cx - 4, 11 + by), (cx - 7, 13 + by), (cx - 3, 22 + by), (cx - 1, 20 + by)], LEAT)
+        for k in range(3): s.put(cx - 6 + k, 11 + by - k % 2, GREY[2])
+    # ---- back arm ----
+    if body():
+        sx, sy = cx - 4, 15 + by
+        ex = (sx + bh[0]) / 2 - 1; ey = (sy + bh[1]) / 2 + 1.5
+        s.limb(sx, sy, ex, ey, 2.0, T); s.limb(ex, ey, bh[0], bh[1], 1.9, st['hands'] if st['guard'] else SKIN)
+        s.ell(bh[0], bh[1], 2.3, 2.3, st['hands'] if st['guard'] else SKIN)
+    # ---- back leg ----
     bx = cx - 3 + bl[0]
-    s.rect(bx - 2, 23 + by, bx + 2, gy - 1 - bl[1], PANT)
-    s.rect(bx - 2, gy - 3 - bl[1], bx + 2.5, gy - bl[1] + 0.5, WRAP)
-    # torso
-    s.poly([(cx - 5, 13 + by), (cx + 5, 13 + by), (cx + 5.5, 23 + by), (cx - 5.5, 23 + by)], ROBE)
-    # open chest (skin V) + collar
-    s.poly([(cx - 1.5, 13 + by), (cx + 2.5, 13 + by), (cx + 1, 19 + by)], SKIN)
-    s.put(cx - 1, 13 + by, ROBE[0]); s.put(cx + 2, 13 + by, ROBE[0])
-    # belt
-    s.rect(cx - 5.5, 20 + by, cx + 5.5, 22 + by, TRIM)
-    s.rect(cx - 1, 20 + by, cx + 1.5, 23 + by, TRIM)
-    # head
-    hx = cx + 1
-    s.ell(hx, 8.5 + by, 4.6, 4.9, SKIN)
-    s.poly([(hx - 5, 6 + by), (hx + 5, 6 + by), (hx + 4, 3.5 + by), (hx - 1, 3 + by), (hx - 4, 4 + by)], HAIR)  # hair cap
-    s.rect(hx - 5, 6.5 + by, hx + 5.2, 8.5 + by, TRIM)  # headband
-    s.put(hx + 2, 7 + by, TRIM[3])
-    s.put(hx + 2, 10 + by, H('fff4e0')); s.put(hx + 3, 10 + by, H('1a1020'))  # eye
-    s.put(hx + 1, 9 + by, SKIN[0])
-    # front leg
+    if R == 0 and body():
+        s.rect(bx - 2, 23 + by, bx + 2, gy - 1 - bl[1], st['pants'])
+        s.rect(bx - 2, gy - 3 - bl[1], bx + 2.5, gy - bl[1] + 0.5, WRAP if cls == 'monk' else BROWN)
+    # ---- torso ----
+    if body():
+        s.poly([(cx - 5, 13 + by), (cx + 5, 13 + by), (cx + 5.5, 23 + by), (cx - 5.5, 23 + by)], T)
+        if cls == 'monk':
+            s.poly([(cx - 1.5, 13 + by), (cx + 2.5, 13 + by), (cx + 1, 19 + by)], SKIN)
+            s.rect(cx - 5.5, 20 + by, cx + 5.5, 22 + by, TRIM); s.rect(cx - 1, 20 + by, cx + 1.5, 23 + by, TRIM)
+        elif cls == 'knight':
+            s.rect(cx - 2, 14 + by, cx + 2, 23 + by, REDC)        # tabard
+            s.rect(cx - 5.5, 21 + by, cx + 5.5, 22.6 + by, GOLD)
+            s.ell(cx - 5, 14.5 + by, 2.4, 2.2, STEEL); s.ell(cx + 5, 14.5 + by, 2.4, 2.2, STEEL)   # small pauldrons
+        elif cls == 'ranger':
+            s.poly([(cx - 5, 13 + by), (cx - 2, 13 + by), (cx + 5.5, 22 + by), (cx + 2.5, 22 + by)], LEAT)  # strap
+            s.rect(cx - 5.5, 21 + by, cx + 5.5, 23 + by, LEAT)
+        elif cls in ('cleric', 'wizard'):
+            s.poly([(cx - 5.5, 22 + by), (cx + 5.5, 22 + by), (cx + 7.5 + tail * 0.3, 28 + by), (cx - 7.5 - tail * 0.3, 28 + by)], T)
+            s.rect(cx - 5.5, 20 + by, cx + 5.5, 22 + by, GOLD if cls == 'cleric' else GOLD)
+            s.poly([(cx - 1, 14 + by), (cx + 1, 14 + by), (cx + 0.5, 27 + by), (cx - 0.5, 27 + by)], GOLD if cls == 'cleric' else GOLD)
+    # armor overlay
+    if gear.get('armor'):
+        tier = gear['armor']; ar = EPIC if tier == 2 else STEEL
+        s.poly([(cx - 5, 13 + by), (cx + 5, 13 + by), (cx + 5, 21 + by), (cx, 23 + by), (cx - 5, 21 + by)], ar)
+        s.rect(cx - 5, 17 + by, cx + 5, 18.2 + by, GOLD)
+        s.put(cx, 16 + by, GLOW[3] if tier == 2 else GOLD[3]); s.put(cx, 15 + by, GLOW[2] if tier == 2 else GOLD[2])
+        s.ell(cx - 5.5, 14 + by, 3.2, 2.6, GOLD if tier == 2 else ar); s.ell(cx + 5.5, 14 + by, 3.2, 2.6, GOLD if tier == 2 else ar)
+        if tier == 2:
+            s.poly([(cx - 7, 12 + by), (cx - 5.5, 9 + by), (cx - 4, 12 + by)], GOLD); s.poly([(cx + 4, 12 + by), (cx + 5.5, 9 + by), (cx + 7, 12 + by)], GOLD)
+    # ---- head ----
+    if body():
+        s.ell(hx, 8.5 + by, 4.6, 4.9, SKIN)
+        if cls == 'monk':
+            s.poly([(hx - 5, 6 + by), (hx + 5, 6 + by), (hx + 4, 3.5 + by), (hx - 1, 3 + by), (hx - 4, 4 + by)], st['hair'])
+            s.rect(hx - 5, 6.5 + by, hx + 5.2, 8.5 + by, TRIM); s.put(hx + 2, 7 + by, TRIM[3])
+        elif cls == 'knight':
+            s.poly([(hx - 5, 7 + by), (hx + 5, 7 + by), (hx + 4.5, 3.5 + by), (hx - 1, 2.5 + by), (hx - 4.5, 4 + by)], st['hair'])
+        elif cls == 'ranger':
+            s.poly([(hx - 5.5, 12 + by), (hx - 5.5, 5 + by), (hx - 1, 2 + by), (hx + 5, 5 + by), (hx + 5, 7.5 + by), (hx + 1, 6 + by), (hx - 4, 9 + by), (hx - 3, 12 + by)], GREEN)
+            s.rect(hx - 4, 11 + by, hx + 4.6, 13.6 + by, ramp('0c0c14', '181820', '24242e', '30303c'))  # mask
+        elif cls == 'cleric':
+            s.poly([(hx - 5.5, 10 + by), (hx - 5, 4 + by), (hx, 2.5 + by), (hx + 5, 4.5 + by), (hx + 4.5, 7 + by), (hx - 4, 6 + by)], st['hair'])
+            s.poly([(hx - 5.5, 10 + by), (hx - 6.5, 16 + by), (hx - 3.5, 15 + by)], st['hair'])
+            s.rect(hx - 4.5, 4.6 + by, hx + 5, 5.8 + by, GOLD)
+        elif cls == 'wizard':
+            s.poly([(hx - 4.5, 11 + by), (hx - 4, 14 + by), (hx + 1, 17.5 + by), (hx + 3.5, 13 + by), (hx + 4, 11 + by)], GREY)  # beard
+            s.poly([(hx - 7, 5.2 + by), (hx + 7, 5.2 + by), (hx + 4, 3.5 + by), (hx - 4, 3.5 + by)], PURP)
+            s.poly([(hx - 4.5, 4 + by), (hx + 4.5, 4 + by), (hx + 3 + tail * 0.2, 0.2 + by), (hx - 1, -0.6 + by)], PURP)
+            s.rect(hx - 4.5, 3.4 + by, hx + 4.6, 5.2 + by, GOLD)
+            s.put(hx + 1, 1 + by, GOLD[3])
+        s.put(hx + 2, 9.4 + by, H('fff4e0')); s.put(hx + 3, 9.4 + by, H('1a1020')); s.put(hx + 1, 10.5 + by, SKIN[0])
+    # helm overlay
+    if gear.get('helm'):
+        tier = gear['helm']; hr = EPIC if tier == 2 else STEEL
+        s.poly([(hx - 5.2, 8 + by), (hx - 5, 4 + by), (hx - 1, 2 + by), (hx + 4.6, 3.6 + by), (hx + 5.2, 8 + by), (hx + 3, 6.6 + by), (hx - 3, 6.6 + by)], hr)
+        s.rect(hx - 5.2, 6 + by, hx + 5.4, 7.2 + by, GOLD)
+        s.rect(hx + 2, 6.4 + by, hx + 3.6, 11 + by, hr)   # nose guard
+        if tier == 2:
+            s.poly([(hx - 5, 5 + by), (hx - 8, 0.5 + by), (hx - 3.5, 3.5 + by)], GOLD); s.poly([(hx + 4, 3.5 + by), (hx + 8, 0.5 + by), (hx + 5.4, 5 + by)], GOLD)
+            s.put(hx, 3.5 + by, GLOW[3])
+        else:
+            s.poly([(hx - 1, 2 + by), (hx + 1, -1 + by), (hx + 2.5, 2.5 + by)], REDC)
+    # ---- front leg ----
     fx = cx + 3 + fl[0]
-    s.rect(fx - 2, 23 + by, fx + 2, gy - 1 - fl[1], PANT)
-    s.rect(fx - 2, gy - 3 - fl[1], fx + 3, gy - fl[1] + 0.5, WRAP)
-    # front arm
-    sx2, sy2 = cx + 4, 15 + by
-    ex2 = (sx2 + fh[0]) / 2 - 0.5; ey2 = (sy2 + fh[1]) / 2 + 1.5
-    s.limb(sx2, sy2, ex2, ey2, 2.2, ROBE); s.limb(ex2, ey2, fh[0], fh[1], 2.0, WRAP)
-    s.ell(fh[0], fh[1], 2.7, 2.7, WRAP); s.put(fh[0] + 1, fh[1], SKIN[3]); s.put(fh[0] + 1, fh[1] - 1, SKIN[2])
+    if R == 0 and body():
+        s.rect(fx - 2, 23 + by, fx + 2, gy - 1 - fl[1], st['pants'])
+        s.rect(fx - 2, gy - 3 - fl[1], fx + 3, gy - fl[1] + 0.5, WRAP if cls == 'monk' else BROWN)
+    if R > 0 and body():
+        s.rect(bx - 1, gy - 1 - bl[1], bx + 2, gy + 0.5 - bl[1], BROWN); s.rect(fx - 1, gy - 1 - fl[1], fx + 2.5, gy + 0.5 - fl[1], BROWN)
+    if gear.get('boots'):
+        tier = gear['boots']; br = GOLD if tier == 2 else BROWN
+        if R == 0:
+            s.rect(bx - 2.2, gy - 4 - bl[1], bx + 2.6, gy - bl[1] + 0.5, br); s.rect(fx - 2.2, gy - 4 - fl[1], fx + 3.2, gy - fl[1] + 0.5, br)
+        else:
+            s.rect(bx - 1.5, gy - 2 - bl[1], bx + 2.5, gy + 0.5 - bl[1], br); s.rect(fx - 1.5, gy - 2 - fl[1], fx + 3, gy + 0.5 - fl[1], br)
+        if tier == 2: s.put(fx + 2, gy - 3 - fl[1], GLOW[3])
+    # ---- front arm ----
+    if body():
+        sx2, sy2 = cx + 4, 15 + by
+        ex2 = (sx2 + fh[0]) / 2 - 0.5; ey2 = (sy2 + fh[1]) / 2 + 1.5
+        s.limb(sx2, sy2, ex2, ey2, 2.2, T); s.limb(ex2, ey2, fh[0], fh[1], 2.0, st['hands'] if st['guard'] else SKIN)
+        s.ell(fh[0], fh[1], 2.6, 2.6, st['hands'] if st['guard'] else SKIN)
+        if st['guard']:
+            s.put(fh[0] + 1, fh[1], SKIN[3]); s.put(fh[0] + 1, fh[1] - 1, SKIN[2])
+    if gear.get('gloves'):
+        tier = gear['gloves']; gr = GOLD if tier == 2 else STEEL
+        s.ell(fh[0], fh[1], 2.7, 2.6, gr); s.limb(ex2 if body() else (cx + 4 + fh[0]) / 2, (15 + by + fh[1]) / 2 + 1.5, fh[0], fh[1], 2.3, gr)
+        s.ell(bh[0], bh[1], 2.5, 2.4, gr)
+        if tier == 2: s.put(fh[0] + 1, fh[1] - 1, GLOW[3])
     s.outline()
-    if burst:
+    if burst and body():
         for (dx, dy) in ((3, 0), (4, -3), (4, 3), (2, -5), (2, 5), (5, 0)):
             s.put(fh[0] + dx, fh[1] + dy, H('fff2b0'))
         s.put(fh[0] + 3, fh[1] - 1, H('ffffff')); s.put(fh[0] + 3, fh[1] + 1, H('ffd060'))
     return s
 
-# frame params: bob, backleg, frontleg, backhand, fronthand, lean, burst, tail
-MONK_FRAMES = [
-    (0, (0, 0), (0, 0), (20, 19), (23, 17), 0, False, 0),      # idle0 guard
-    (-1, (0, 0), (0, 0), (20, 18), (23, 16), 0, False, 1),     # idle1
-    (0, (-3, 0), (3, 0), (21, 19), (21, 18), 0, False, 1),     # walk0 contact
-    (-1, (0, 1), (0, 0), (20, 18), (23, 17), 0, False, 2),     # walk1 pass
-    (0, (3, 0), (-3, 0), (23, 18), (21, 19), 0, False, 1),     # walk2 contact
-    (-1, (0, 0), (0, 1), (20, 18), (23, 17), 0, False, 0),     # walk3 pass
-    (0, (-1, 0), (1, 0), (23, 17), (14, 18), -1, False, 2),    # atk0 windup
-    (0, (-3, 0), (4, 0), (19, 18), (30, 15), 2, True, -2),     # atk1 strike
-    (0, (-2, 0), (2, 0), (22, 17), (25, 16), 1, False, 1),     # atk2 recover
-]
+def frames_for(cls): return GUARD_FRAMES if STYLES[cls]['guard'] else FREE_FRAMES
 
 def slime(rx, ry, cy, eye_dy=0, squish=0):
     s = Spr(32, 32)
@@ -207,25 +316,40 @@ def ogre(step):
     s.outline()
     return s
 
+def sheet(frames, name, fw=32, fh=32):
+    sh = Image.new('RGBA', (fw * len(frames), fh), (0, 0, 0, 0))
+    for i, fr in enumerate(frames): sh.paste(fr.im, (fw * i, 0))
+    sh.save(os.path.join(OUT, name))
+
+SLOTS = ['helm', 'armor', 'cape', 'gloves', 'boots']
+
 def main():
     os.makedirs(OUT, exist_ok=True)
-    frames = [monk(f) for f in MONK_FRAMES]
-    sheet = Image.new('RGBA', (32 * len(frames), 32), (0, 0, 0, 0))
-    for i, fr in enumerate(frames): sheet.paste(fr.im, (32 * i, 0))
-    sheet.save(os.path.join(OUT, 'monk.png'))
-    sl = [slime(11.5, 7.2, 21.5), slime(9.5, 9.0, 20.0, -1)]
-    sh = Image.new('RGBA', (64, 32), (0, 0, 0, 0))
-    for i, fr in enumerate(sl): sh.paste(fr.im, (32 * i, 0))
-    sh.save(os.path.join(OUT, 'slime.png'))
-    og = [ogre(0), ogre(1)]
-    sh = Image.new('RGBA', (96, 48), (0, 0, 0, 0))
-    for i, fr in enumerate(og): sh.paste(fr.im, (48 * i, 0))
-    sh.save(os.path.join(OUT, 'ogre.png'))
-    # preview sheet (x8, dark bg) for review
-    prev = Image.new('RGBA', (32 * 9 * 4 + 20, 32 * 4 + 48 * 4 + 20), (28, 26, 36, 255))
-    prev.alpha_composite(Image.open(os.path.join(OUT, 'monk.png')).resize((32 * 9 * 4, 128), Image.NEAREST), (10, 5))
-    prev.alpha_composite(Image.open(os.path.join(OUT, 'slime.png')).resize((256, 128), Image.NEAREST), (10, 140))
-    prev.alpha_composite(Image.open(os.path.join(OUT, 'ogre.png')).resize((384, 192), Image.NEAREST), (300, 140))
+    for cls in STYLES:
+        fr = frames_for(cls)
+        sheet([humanoid(cls, f) for f in fr], 'hero_%s.png' % cls)
+        for slot in SLOTS:
+            for tier in (1, 2):
+                sheet([humanoid(cls, f, show_body=False, gear={slot: tier}) for f in fr], 'gear_%s_%s_%d.png' % (cls, slot, tier))
+    sheet([slime(11.5, 7.2, 21.5), slime(9.5, 9.0, 20.0, -1)], 'slime.png')
+    sheet([ogre(0), ogre(1)], 'ogre.png', 48, 48)
+    # preview: every class bare + fully geared (rare, epic)
+    prev = Image.new('RGBA', (32 * 9 * 3 + 20, 5 * 3 * 32 * 3 // 1 + 20), (28, 26, 36, 255))
+    y = 5
+    for cls in STYLES:
+        fr = frames_for(cls)
+        row = Image.new('RGBA', (32 * 9, 32), (0, 0, 0, 0))
+        for i, f in enumerate(fr[:9]): row.alpha_composite(humanoid(cls, f).im, (32 * i, 0))
+        prev.alpha_composite(row.resize((32 * 9 * 3, 96), Image.NEAREST), (10, y))
+        for tier in (1, 2):
+            row2 = Image.new('RGBA', (32 * 9, 32), (0, 0, 0, 0))
+            for i, f in enumerate(fr[:9]):
+                g = {sl: tier for sl in SLOTS}
+                full = humanoid(cls, f, show_body=True, gear=g)
+                row2.alpha_composite(full.im, (32 * i, 0))
+            y += 96
+            prev.alpha_composite(row2.resize((32 * 9 * 3, 96), Image.NEAREST), (10, y))
+        y += 96
     prev.save('/tmp/sprite_preview.png')
 
 if __name__ == '__main__':

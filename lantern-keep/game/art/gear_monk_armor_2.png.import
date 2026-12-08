@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bobrbqiystl3h"
-path="res://.godot/imported/monk.png-68d8f59cfd25dd64bb8684a8df762bb5.ctex"
+uid="uid://c8w6xc3eaxspq"
+path="res://.godot/imported/gear_monk_armor_2.png-1d88e1411b519ba6801839c9fdb02a2b.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/monk.png"
-dest_files=["res://.godot/imported/monk.png-68d8f59cfd25dd64bb8684a8df762bb5.ctex"]
+source_file="res://art/gear_monk_armor_2.png"
+dest_files=["res://.godot/imported/gear_monk_armor_2.png-1d88e1411b519ba6801839c9fdb02a2b.ctex"]
 
 [params]
 
