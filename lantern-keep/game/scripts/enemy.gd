@@ -23,6 +23,7 @@ var element := "fire"
 signal died(e)
 signal hit_lantern(dmg)
 signal hit_player(dmg)
+signal shot(origin, dest, dmg)
 const AGGRO := 340.0
 var chasing := false
 
@@ -35,6 +36,7 @@ func setup(k: String, wave: int) -> void:
 		"bat": hp_m = 0.6; sp_m = 1.7
 		"spider": hp_m = 0.9; sp_m = 1.25
 		"ogre": hp_m = 3.5; sp_m = 0.55; ac += 2; atk_dmg = 12; reach = 62.0
+		"archer": hp_m = 0.8; sp_m = 0.9; atk_dmg = 9; reach = 300.0
 		"boss": hp_m = 14.0; sp_m = 0.4; ac += 3; atk_dmg = 30; reach = 90.0
 	max_hp = int(30.0 * pow(1.3, wave - 1) * hp_m)
 	hp = max_hp
@@ -63,7 +65,10 @@ func _process(delta: float) -> void:
 		atk_cd -= delta
 		if atk_cd <= 0.0:
 			atk_cd = 1.0
-			if chasing: hit_player.emit(atk_dmg)
+			if kind == "archer":
+				atk_cd = 1.7
+				shot.emit(position + Vector2(0, -10), (Fx.player_pos if chasing else target), atk_dmg)
+			elif chasing: hit_player.emit(atk_dmg)
 			else: hit_lantern.emit(atk_dmg)
 	if Fx.player_solid:
 		var pd: Vector2 = position - Fx.player_pos
@@ -139,6 +144,20 @@ func _draw() -> void:
 			draw_circle(Vector2(-3, -10), 2, Color(1, 0.15, 0.15))
 			draw_circle(Vector2(3, -10), 2, Color(1, 0.15, 0.15))
 			bar_y = -30.0
+		"archer":
+			var c := _col(Color(0.5, 0.18, 0.22))
+			draw_rect(Rect2(-14, 4, 28, 3), Color(0, 0, 0, 0.35))
+			draw_rect(Rect2(-9, -6, 18, 22), c)
+			draw_rect(Rect2(-9, 14, 7, 8), c.darkened(0.3))
+			draw_rect(Rect2(2, 14, 7, 8), c.darkened(0.3))
+			draw_circle(Vector2(0, -14), 9, c.lightened(0.15))
+			draw_colored_polygon(PackedVector2Array([Vector2(-10, -14), Vector2(0, -28), Vector2(10, -14)]), c.darkened(0.25))
+			draw_circle(Vector2(-3, -13), 2, Color(1.0, 0.8, 0.2))
+			draw_circle(Vector2(3, -13), 2, Color(1.0, 0.8, 0.2))
+			var aim: Vector2 = ((Fx.player_pos if chasing else target) - position).normalized()
+			draw_arc(Vector2(0, 2) + aim * 14.0, 16, aim.angle() - 1.2, aim.angle() + 1.2, 12, Color(0.6, 0.4, 0.2), 3)
+			draw_line(Vector2(0, 2) + aim * 14.0 + aim.rotated(1.2) * 16.0, Vector2(0, 2) + aim * 14.0 + aim.rotated(-1.2) * 16.0, Color(0.9, 0.9, 0.9), 1)
+			bar_y = -40.0
 		"ogre", "boss":
 			var sc := 1.0 if kind == "ogre" else 1.8
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2(sc, sc))

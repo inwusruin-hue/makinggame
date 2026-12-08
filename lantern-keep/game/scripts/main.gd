@@ -1367,6 +1367,7 @@ func _process(delta: float) -> void:
 					break
 			if rank >= 1: use_sub()
 	update_meteors(delta)
+	update_eshots(delta)
 	update_cleric(delta)
 	update_items(delta)
 	# phases
@@ -1439,8 +1440,9 @@ func on_enemy_died(e) -> void:
 		"bat": gain_xp(2)
 		"spider": gain_xp(3)
 		"ogre": gain_xp(8)
+		"archer": gain_xp(5)
 		"boss": gain_xp(60)
-	var gv := int(ceil({"slime": 2, "bat": 3, "spider": 4, "ogre": 12, "boss": 150}[e.kind] * (1.0 + 0.25 * (wave - 1))))
+	var gv := int(ceil({"slime": 2, "bat": 3, "spider": 4, "ogre": 12, "archer": 7, "boss": 150}[e.kind] * (1.0 + 0.25 * (wave - 1))))
 	gold += gv
 	if coin_fx.size() < 80: coin_fx.append({"from": e.position, "t": 0.0, "off": randf() * 0.1})
 	if e.kind == "boss":
@@ -1563,6 +1565,7 @@ func pick_kind() -> String:
 	var kinds := ["slime"]
 	if wave >= 3: kinds.append("bat")
 	if wave >= 5: kinds.append("spider")
+	if wave >= 10 and randf() < 0.3: return "archer"
 	if wave >= 7 and randf() < 0.35: return "ogre"
 	return kinds[randi() % kinds.size()]
 
@@ -1572,6 +1575,7 @@ func retry_wave() -> void:
 	enemies.clear()
 	notes.clear()
 	meteors.clear()
+	eshots.clear()
 	bolts.clear()
 	beams.clear()
 	boss_ref = null
@@ -1645,6 +1649,26 @@ func on_player_hit(d: int) -> void:
 	sfx("hit", -2.0, 0.7)
 	if player_hp <= 0: end_game(false)
 
+var eshots: Array = []
+
+func on_enemy_shot(origin: Vector2, dest: Vector2, dmg: int) -> void:
+	if eshots.size() > 60: return
+	eshots.append({"pos": origin, "dest": dest, "dir": (dest - origin).normalized(), "dmg": dmg, "life": 2.5})
+
+func update_eshots(delta: float) -> void:
+	for sh in eshots.duplicate():
+		sh.pos += sh.dir * 380.0 * delta
+		sh.life -= delta
+		var done: bool = sh.life <= 0.0
+		if not done and Fx.player_visible and sh.pos.distance_to(player_pos) < 24.0:
+			on_player_hit(sh.dmg)
+			done = true
+		elif not done and sh.pos.distance_to(lantern_pos) < 60.0:
+			on_lantern_hit(sh.dmg)
+			add_ring(sh.pos, Color(1.0, 0.5, 0.2), 60.0, 0.2)
+			done = true
+		if done: eshots.erase(sh)
+
 func on_lantern_hit(d: int) -> void:
 	lantern_hp -= int(d * (0.5 if shield_t > 0.0 else 1.0))
 	shake = maxf(shake, 5.0)
@@ -1673,6 +1697,7 @@ func spawn_enemy() -> void:
 	e.died.connect(on_enemy_died)
 	e.hit_lantern.connect(on_lantern_hit)
 	e.hit_player.connect(on_player_hit)
+	e.shot.connect(on_enemy_shot)
 	add_child(e)
 	enemies.append(e)
 
@@ -2812,6 +2837,10 @@ func _draw() -> void:
 		draw_circle(hp + Vector2(12, -4), 3, Color(0.1, 0.2, 0.6, fade))
 	if swing > 0.0 and job != "knight" and job != "ranger" and job != "cleric" and job != "wizard":
 		draw_arc(player_pos, 60, facing.angle() - 0.9, facing.angle() + 0.9, 12, Color(1, 1, 1, 0.8), 6)
+	for sh in eshots:
+		draw_line(sh.pos, sh.pos - sh.dir * 26.0, Color(1.0, 0.5, 0.2, 0.5), 5)
+		draw_circle(sh.pos, 7, Color(1.0, 0.45, 0.15))
+		draw_circle(sh.pos, 3, Color(1.0, 0.95, 0.6))
 	for m in meteors:
 		if m.t < 0.0: continue
 		var f: float = clampf(m.t / 0.75, 0.0, 1.0)
