@@ -1374,7 +1374,7 @@ func weapon_tier() -> int:
 
 var passive_on := false
 const PASSIVE_NAMES := {"monk": "Rhythm Rush", "knight": "Crusher Mode", "ranger": "Shadow Step", "cleric": "Holy Aura", "wizard": "Overcharge"}
-const PASSIVE_DESC := {"monk": "Attack speed x1.4, damage x0.8", "knight": "Damage x2, damage taken x1.5", "ranger": "Crit +25%, damage taken x1.3", "cleric": "Castle regen 1%/s, damage x0.7", "wizard": "Skill damage x1.6, cooldowns x1.3"}
+const PASSIVE_DESC := {"monk": "Attack speed x1.4, damage x0.8", "knight": "Damage x2, damage taken x1.5, lose 5% HP per second", "ranger": "Crit +25%, damage taken x1.3", "cleric": "Castle regen 1%/s, damage x0.7", "wizard": "Skill damage x1.6, cooldowns x1.3"}
 
 func passive_taken() -> float:
 	if not passive_on: return 1.0
@@ -2550,6 +2550,13 @@ func _process(delta: float) -> void:
 			if randf() < 0.3: sfx("hit", -16.0, 2.8)
 	calm_t += delta
 	vamp_cd = maxf(0.0, vamp_cd - delta)
+	if passive_on and job == "knight" and chosen and not over and not paused and player_hp > 1:
+		crash_acc += float(player_max) * 0.05 * delta
+		if crash_acc >= 1.0:
+			var lose: int = int(crash_acc)
+			crash_acc -= float(lose)
+			player_hp = maxi(1, player_hp - lose)
+			calm_t = 0.0
 	player_max = int((100 + 30 * level + 8 * stats.con + 100 * rank) * (1.5 if job == "ranger" else 1.0) * pow(1.03, minf(float(level), 150.0)) * (1.0 + 0.2 * float(earrings)))
 	if calm_t > 5.0 and player_hp < player_max and int(calm_t * 2.0) != int((calm_t - delta) * 2.0): player_hp = mini(player_max, player_hp + maxi(1, player_max / 150))
 	if bgm != null and (boss_ref != null) != bgm_boss:
@@ -4242,6 +4249,7 @@ const WOPT_BY_JOB := {
 	"wizard": ["frost", "blast", "thunder", "exec", "giant"],
 }
 var vamp_cd := 0.0
+var crash_acc := 0.0
 
 func weapon_opt() -> String:
 	return str(WOPT_BY_JOB[job][clampi(weapon_tier(), 0, 4)])
@@ -5557,7 +5565,8 @@ func _draw_hud() -> void:
 		hudc.draw_rect(Rect2(uc - Vector2(32, 32), Vector2(64, 64)), Color(0, 0, 0, 0.6))
 		if ult_cd > 0.0: hds(font, uc + Vector2(-8, 8), str(ceili(ult_cd)), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color.WHITE)
 	hudc.draw_rect(Rect2(uc - Vector2(32, 32), Vector2(64, 64)), Color(1.0, 0.45, 0.3) if (ult_on and ult_cd <= 0.0 and level >= 10) else Color(0.35, 0.35, 0.4), false, 3.0)
-	hds(font, uc + Vector2(-30, -37), "C", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
+	hudc.draw_rect(Rect2(uc + Vector2(-32, -32), Vector2(18, 18)), Color(0.0, 0.0, 0.0, 0.85))
+	hds(font, uc + Vector2(-28, -18), "C", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1.0, 0.95, 0.6))
 	hudc.draw_rect(Rect2(uc + Vector2(-32, -58), Vector2(64, 20)), Color(0.1, 0.4, 0.2, 1.0) if ult_on else Color(0.3, 0.1, 0.1, 1.0))
 	hds(font, uc + Vector2(-28, -43), L("Auto ON") if ult_on else L("Auto OFF"), HORIZONTAL_ALIGNMENT_LEFT, 60, 11, Color.WHITE)
 	hudc.draw_rect(Rect2(uc + Vector2(-64, -84), Vector2(96, 22)), Color(0.45, 0.3, 0.05, 0.92) if passive_on else Color(0.15, 0.15, 0.2, 0.9))
