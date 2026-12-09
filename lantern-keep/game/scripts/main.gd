@@ -337,6 +337,9 @@ var cur_cards: Array = []
 var auto_on := false
 var auto_btn: Button
 var slot_btn: Button
+var keep_auto_btn: Button
+var keep_auto := false
+var keep_auto_t := 0.0
 var slot_ready := false
 var sound_btn: Button
 var sound_on := true
@@ -623,6 +626,7 @@ var hud: Label
 var cam: Camera2D
 
 func _ready() -> void:
+	ck_load()
 	if preview:
 		set_process(false)
 		set_physics_process(false)
@@ -797,7 +801,7 @@ func _ready() -> void:
 	cl.add_child(auto_btn)
 	slot_btn = Button.new()
 	slot_btn.text = L("SLOT (Y)")
-	slot_btn.position = Vector2(20, 318)
+	slot_btn.position = Vector2(20, 342)
 	slot_btn.custom_minimum_size = Vector2(160, 40)
 	slot_btn.focus_mode = Control.FOCUS_NONE
 	slot_btn.add_theme_font_size_override("font_size", 20)
@@ -882,6 +886,14 @@ func _ready() -> void:
 	kbtn.add_theme_color_override("font_color", Color(1.0, 0.88, 0.4))
 	kbtn.pressed.connect(open_keep)
 	cl.add_child(kbtn)
+	keep_auto_btn = Button.new()
+	keep_auto_btn.text = L("Auto Upgrade: OFF")
+	keep_auto_btn.position = Vector2(20, 306)
+	keep_auto_btn.custom_minimum_size = Vector2(160, 28)
+	keep_auto_btn.size = Vector2(160, 28)
+	keep_auto_btn.focus_mode = Control.FOCUS_NONE
+	keep_auto_btn.pressed.connect(toggle_keep_auto)
+	cl.add_child(keep_auto_btn)
 	keep_badge = Label.new()
 	keep_badge.text = "!"
 	keep_badge.position = Vector2(150, 262)
@@ -1035,7 +1047,7 @@ func _ready() -> void:
 	svb.add_child(srow)
 	for jk in ["monk", "knight", "ranger", "cleric", "wizard"]:
 		var jb := Button.new()
-		jb.text = L("%s\n\n%s" % [L(JOBS[jk].name), L(JOBS[jk].desc)])
+		jb.text = L("%s\n\n%s" % [L(JOBS[jk].name), L(JOBS[jk].desc)]) + "\n\n" + L("Character Lv %d") % char_lv_of(int(ck.get(jk, 0)))
 		jb.custom_minimum_size = Vector2(220, 190)
 		jb.add_theme_font_size_override("font_size", 20)
 		jb.pressed.connect(start_job.bind(jk))
@@ -1168,6 +1180,12 @@ func open_catalog() -> void:
 	get_node("CL").add_child(cat)
 	cat.open()
 
+func toggle_keep_auto() -> void:
+	keep_auto = not keep_auto
+	if keep_auto_btn != null:
+		keep_auto_btn.text = L("Auto Upgrade: %s") % (L("ON") if keep_auto else L("OFF"))
+		keep_auto_btn.add_theme_color_override("font_color", Color(0.5, 1.0, 0.6) if keep_auto else Color.WHITE)
+
 func spin_slot() -> void:
 	if not slot_ready or over or not chosen: return
 	slot_ready = false
@@ -1230,9 +1248,10 @@ func refresh_power() -> void:
 	Fx.dmg_mult = 1.0 + 0.2 * weapon_tier() + [0.0, 0.25, 0.75][rank] + main_pow
 	Fx.crit_chance = minf(0.8, (0.30 if job == "ranger" else 0.05) + 0.005 * stats.dex)
 	Fx.dmg_mult += 0.01 * keep_tot
+	Fx.dmg_mult *= 1.0 + 0.02 * float(char_lv() - 1)
 	if job == "ranger": Fx.dmg_mult *= 1.3
 	Fx.int_mult = 1.0 + main_pow + 0.015 * stats.int + 0.01 * keep_tot
-	player_max = int((100 + 30 * level + 8 * stats.con + 100 * rank) * (1.5 if job == "ranger" else 1.0))
+	player_max = int((100 + 30 * level + 8 * stats.con + 100 * rank) * (1.5 if job == "ranger" else 1.0) * (1.0 + 0.03 * float(char_lv() - 1)))
 
 func toggle_shop() -> void:
 	if not chosen or over: return
@@ -1294,6 +1313,9 @@ func pick_slot(sl: String) -> void:
 func equip_from_bag(i: int) -> void:
 	if i >= bag.size(): return
 	var g: Dictionary = bag[i]
+	if level < int(g.get("req", 1)):
+		Fx.popup_text(self, player_pos + Vector2(0, -60), L("Needs level %d") % int(g.req), Color(1.0, 0.5, 0.4))
+		return
 	var slot: String = str(g.slot)
 	var old: Dictionary = gear.get(slot, {})
 	if not old.is_empty():
@@ -1323,6 +1345,9 @@ func enhance_gear(slot: String) -> void:
 	if not gear.has(slot): return
 	var g: Dictionary = gear[slot]
 	var c := gear_enh_cost(g)
+	if int(g.get("enh", 0)) >= 3 + level:
+		Fx.popup_text(self, player_pos + Vector2(0, -60), L("Raise your level to enhance more"), Color(1.0, 0.5, 0.4))
+		return
 	if gold < c: return
 	gold -= c
 	var da := maxi(1, int(float(g.get("ba", g.atk)) * 0.12))
@@ -1470,7 +1495,7 @@ func build_equip() -> void:
 			shown += 1
 			var r := HBoxContainer.new()
 			var il := Label.new()
-			il.text = L(L("%s  ATK+%d MAG+%d") % [gname(g), g.atk, g.mag])
+			il.text = L(L("%s  ATK+%d MAG+%d") % [gname(g), g.atk, g.mag]) + "  " + L("Lv %d") % int(g.get("req", 1))
 			il.custom_minimum_size = Vector2(280, 0)
 			il.add_theme_font_size_override("font_size", 15)
 			il.add_theme_color_override("font_color", gear_col(g).lightened(0.3))
@@ -1730,7 +1755,7 @@ func build_shop() -> void:
 					if jk != job: shop_card("class", L("Learn %s") % JOBS[jk].skills[0][0], L("Class change: use %s's first skill (key T). Needs Lv 10.") % L(JOBS[jk].name), "400g", level >= 10 and gold >= 400, class_change.bind(jk))
 			if rank == 1: pass
 			if rank < 2:
-				shop_card("promote", "PROMOTION", L("Promotion: skill effects 1.5x bigger and flashier, basic attack range x2, +damage, +100 HP. Needs wave 25."), "2000g", wave >= 25 and gold >= 2000, promote)
+				shop_card("promote", "PROMOTION", L("Promotion: skill effects 1.5x bigger and flashier, basic attack range x2, +damage, +100 HP. Needs wave 25 and Lv 20."), "2000g", wave >= 25 and level >= 20 and gold >= 2000, promote)
 			else:
 				shop_card("promote", "Promoted", "You have reached the top rank.", "MAX", false, func(): pass)
 
@@ -1795,7 +1820,7 @@ func power_up_fx(extra: String, col: Color, big := false) -> void:
 	if big: sfx("boom", -2.0, 1.2)
 
 func promote() -> void:
-	if gold < 2000 or wave < 25 or rank >= 2: return
+	if gold < 2000 or wave < 25 or level < 20 or rank >= 2: return
 	gold -= 2000
 	rank = 2
 	refresh_power()
@@ -2089,6 +2114,12 @@ func _process(delta: float) -> void:
 	saved_flash = maxf(0.0, saved_flash - delta)
 	if Time.get_ticks_msec() - last_save_ms > 10000 and wave > 0: save_game(true)
 	hurt_t = maxf(0.0, hurt_t - delta)
+	if keep_auto and chosen and not over:
+		keep_auto_t -= delta
+		if keep_auto_t <= 0.0:
+			keep_auto_t = 0.4
+			if tier_ready(): buy_keep()
+			elif gold >= enh_cost(): buy_enh()
 	if stats.wis > 0 and player_hp > 0:
 		wis_acc += player_max * 0.0008 * stats.wis * delta
 		if wis_acc >= 1.0:
@@ -2195,6 +2226,29 @@ func _process(delta: float) -> void:
 	queue_redraw()
 	hudc.queue_redraw()
 
+var ck := {}
+const CK_PATH := "user://chars.cfg"
+
+func ck_load() -> void:
+	var c := ConfigFile.new()
+	if c.load(CK_PATH) != OK: return
+	for jk in JOBS: ck[jk] = int(c.get_value("k", jk, 0))
+
+func ck_save() -> void:
+	var c := ConfigFile.new()
+	for jk in ck: c.set_value("k", jk, ck[jk])
+	c.save(CK_PATH)
+
+func char_lv_of(kills: int) -> int:
+	return 1 + int(sqrt(float(kills) / 20.0))
+
+func char_lv() -> int:
+	return char_lv_of(int(ck.get(job, 0)))
+
+func char_kills_next() -> int:
+	var n := char_lv()
+	return 20 * n * n
+
 func xp_need() -> int:
 	return int(10.0 * pow(1.3, level - 1))
 
@@ -2227,6 +2281,14 @@ func on_enemy_died(e) -> void:
 	last_kill_ms = nowk
 	kill_streak += 1
 	total_kills += 1
+	var before_clv := char_lv()
+	ck[job] = int(ck.get(job, 0)) + 1
+	if char_lv() > before_clv:
+		Fx.popup_text(self, player_pos + Vector2(0, -100), L("CHARACTER LV %d!") % char_lv(), Color(1.0, 0.85, 0.4))
+		power_up_fx("", Color(1.0, 0.85, 0.4), true)
+		refresh_power()
+		ck_save()
+	elif int(ck[job]) % 25 == 0: ck_save()
 	kill_t = 1.5
 	add_ring(e.position, Color(1.0, 0.95, 0.7), 60.0, 0.25)
 	if enemies.size() < 60: Fx.sparks(self, e.position, Vector2.UP, true, Color(1.0, 0.8, 0.4))
@@ -2274,10 +2336,10 @@ func drop_gear(epic: bool, pos: Vector2) -> void:
 	if pi % 3 == 1: m = int(m * 0.6); a = int(a * 1.35)
 	elif pi % 3 == 2: a = int(a * 0.6); m = int(m * 1.35)
 	var nm: String = "%s %s" % [pool[pi], slot]
-	var g := {"name": nm, "atk": a, "mag": m, "epic": epic, "slot": slot, "enh": 0, "ba": a, "bm": m}
+	var g := {"name": nm, "atk": a, "mag": m, "epic": epic, "slot": slot, "enh": 0, "ba": a, "bm": m, "req": maxi(1, int(wave * (1.1 if epic else 0.8)))}
 	var col := Color(0.8, 0.4, 1.0) if epic else Color(0.4, 0.7, 1.0)
 	var old: Dictionary = gear.get(slot, {})
-	if old.is_empty() or gear_score(g) > gear_score(old):
+	if level >= int(g.get("req", 1)) and (old.is_empty() or gear_score(g) > gear_score(old)):
 		if not old.is_empty():
 			atk_bonus -= int(old.atk)
 			mag_bonus -= int(old.mag)
@@ -3611,6 +3673,7 @@ func meteor_land(m: Dictionary) -> void:
 	if is_inside_tree() and meteors.is_empty(): Fx.hitstop(get_tree(), 0.12)
 
 func end_game(win: bool) -> void:
+	ck_save()
 	Fx.halt = true
 	over = true
 	over_box.visible = true
@@ -4166,7 +4229,7 @@ func _draw_hud() -> void:
 		hudc.draw_rect(Rect2(338, 130, 604, 22), Color.BLACK)
 		hudc.draw_rect(Rect2(340, 132, 600 * br, 18), Color(0.8, 0.15, 0.2))
 		hds(font, Vector2(590, 148), L("BOSS  %d/%d") % [boss_ref.hp, boss_ref.max_hp], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE)
-	hds(font, Vector2(20, 158), L("Kills %d    Keep: %s") % [total_kills, L(KEEP_NAMES[keep_stage])], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1, 0.8, 0.8))
+	hds(font, Vector2(20, 158), L("Kills %d    Keep: %s    Char Lv %d") % [total_kills, L(KEEP_NAMES[keep_stage]), char_lv()], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1, 0.8, 0.8))
 	var xr := clampf(float(xp) / float(xp_need()), 0.0, 1.0)
 	hudc.draw_rect(Rect2(438, 130 if boss_ref == null else 160, 404, 14), Color.BLACK)
 	hudc.draw_rect(Rect2(440, (130 if boss_ref == null else 160) + 2, 400 * xr, 10), Color(0.5, 0.8, 1.0))
