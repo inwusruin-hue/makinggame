@@ -2181,7 +2181,14 @@ func _process(delta: float) -> void:
 		bgm_boss = boss_ref != null
 		bgm.stream = bgm_streams["boss" if bgm_boss else "normal"]
 		bgm.play()
-		if heart != null: heart.pitch_scale = 1.35 if bgm_boss else 1.0
+		if bgm_boss:
+			sfx("boom", 8.0, 0.5)
+			sfx("warcry", 2.0, 0.6)
+			shake = maxf(shake, 14.0)
+			flash_t = maxf(flash_t, 0.3)
+		if heart != null: heart.pitch_scale = 1.5 if bgm_boss else 1.0
+	if heart != null: heart.volume_db = lerpf(heart.volume_db, 4.0 if bgm_boss else -7.0, clampf(delta * 3.0, 0.0, 1.0))
+	if bgm != null: bgm.volume_db = lerpf(bgm.volume_db, -10.0 if bgm_boss else -13.0, clampf(delta * 3.0, 0.0, 1.0))
 	if pending_cards > 0 and not choosing:
 		pending_cards -= 1
 		show_cards()
