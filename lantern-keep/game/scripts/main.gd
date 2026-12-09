@@ -419,7 +419,7 @@ var bgm_streams := {}
 var bgm_boss := false
 var cd_mult := 1.0
 func cdm() -> float:
-	return cd_mult * (1.0 - minf(0.3, 0.006 * stats.wis))
+	return cd_mult * (1.0 - minf(0.3, 0.006 * stats.wis)) * (1.3 if (passive_on and job == "wizard") else 1.0)
 var speed_mult := 1.0
 var drop_rate := 0.3
 var castle_mult := 1.0
@@ -1133,6 +1133,9 @@ func click_skill(mp: Vector2) -> void:
 	if Rect2(ULT_POS + Vector2(-32, -58), Vector2(64, 20)).has_point(mp):
 		ult_on = not ult_on
 		return
+	if Rect2(ULT_POS + Vector2(-64, -84), Vector2(96, 22)).has_point(mp):
+		toggle_passive()
+		return
 	for si3 in 5:
 		if Rect2(20 + si3 * 34, 108, 32, 32).has_point(mp):
 			use_item(si3)
@@ -1192,6 +1195,7 @@ func _input(event: InputEvent) -> void:
 		if event.keycode == KEY_V: toggle_auto()
 		if event.keycode == KEY_Y: spin_slot()
 		if event.keycode == KEY_C: use_ult()
+		if event.keycode == KEY_G: toggle_passive()
 		if event.keycode == KEY_M: toggle_sound()
 		if event.keycode == KEY_B: toggle_shop()
 		if event.keycode == KEY_H: toggle_help()
@@ -1286,6 +1290,22 @@ func inv_cap() -> int:
 func weapon_tier() -> int:
 	return weapon_lv
 
+var passive_on := false
+const PASSIVE_NAMES := {"monk": "Rhythm Rush", "knight": "Crusher Mode", "ranger": "Shadow Step", "cleric": "Holy Aura", "wizard": "Overcharge"}
+const PASSIVE_DESC := {"monk": "Attack speed x1.4, damage x0.8", "knight": "Damage x2, damage taken x1.5", "ranger": "Crit +25%, damage taken x1.3", "cleric": "Castle regen 1%/s, damage x0.7", "wizard": "Skill damage x1.6, cooldowns x1.3"}
+
+func passive_taken() -> float:
+	if not passive_on: return 1.0
+	return 1.5 if job == "knight" else (1.3 if job == "ranger" else 1.0)
+
+func toggle_passive() -> void:
+	if not chosen or over: return
+	passive_on = not passive_on
+	refresh_power()
+	Fx.popup_text(self, player_pos + Vector2(0, -70), L(str(PASSIVE_NAMES[job])) + (L(" ON") if passive_on else L(" OFF")), Color(1.0, 0.8, 0.4))
+	add_ring(player_pos, JOBS[job].col, 90.0, 0.35)
+	sfx("rise", 0.0, 1.5 if passive_on else 0.8)
+
 func refresh_power() -> void:
 	Fx.power = fx_power()
 	# main stat drives damage (3%/pt); monk also gets STR at 0.8x
@@ -1297,6 +1317,13 @@ func refresh_power() -> void:
 	Fx.dmg_mult *= 1.0 + 0.02 * float(char_lv() - 1)
 	if job == "ranger": Fx.dmg_mult *= 1.12
 	Fx.int_mult = 1.0 + main_pow + 0.015 * stats.int + 0.01 * keep_tot
+	if passive_on:
+		match job:
+			"knight": Fx.dmg_mult *= 2.0
+			"monk": Fx.dmg_mult *= 0.8
+			"ranger": Fx.crit_chance = minf(0.9, Fx.crit_chance + 0.25)
+			"cleric": Fx.dmg_mult *= 0.7
+			"wizard": Fx.int_mult *= 1.6
 	player_max = int((100 + 30 * level + 8 * stats.con + 100 * rank) * (1.5 if job == "ranger" else 1.0) * (1.0 + 0.03 * float(char_lv() - 1)) * pow(1.03, minf(float(level), 150.0)))
 
 func toggle_shop() -> void:
@@ -1777,6 +1804,7 @@ func build_shop() -> void:
 				shop_card("weapon", L(WEAPONS[job][weapon_lv + 1]), L("Stronger hits, glows %s. Needs Lv %d.") % [L(Fx.hero_elem), 5 * (weapon_lv + 1)], L("%dg") % wp, gold >= wp and level >= 5 * (weapon_lv + 1), buy_weapon)
 			else:
 				shop_card("weapon", "Weapon maxed", "Best weapon equipped.", "MAX", false, func(): pass)
+			shop_card("weapon", "Gear Box", "Random gear for any of the 40 slots (5% epic).", L("%dg") % gear_box_cost(), gold >= gear_box_cost(), buy_gear_box)
 			shop_card("necklace", "Prism Necklace", "Beats all elements. Needs Lv 50.", "OWNED" if Fx.necklace else L("%dg") % NECKLACE_COST, not Fx.necklace and gold >= NECKLACE_COST and level >= 50, buy_necklace)
 			for el in ["fire", "water", "wind", "earth"]:
 				var on: bool = elem_pick == el or (elem_pick == "" and ELEM[job] == el)
@@ -1836,6 +1864,15 @@ func buy_elem_neck(el: String) -> void:
 	elem_pick = el
 	Fx.hero_elem = el
 	sfx("note", 2.0, 1.6)
+	build_shop()
+
+func gear_box_cost() -> int:
+	return int(40.0 * (1.0 + 0.6 * float(wave)))
+
+func buy_gear_box() -> void:
+	if gold < gear_box_cost(): return
+	gold -= gear_box_cost()
+	drop_gear(randf() < 0.05, player_pos + Vector2(0, -40))
 	build_shop()
 
 func buy_necklace() -> void:
@@ -1978,6 +2015,7 @@ func save_game(silent := false, snapshot_name := "") -> void:
 	c.set_value("s", "necklace", Fx.necklace)
 	c.set_value("s", "elem_pick", elem_pick)
 	c.set_value("s", "ult_on", ult_on)
+	c.set_value("s", "passive_on", passive_on)
 	c.set_value("s", "weapon", weapon_lv)
 	c.set_value("s", "stats", stats)
 	c.save("%s/%s.cfg" % [SAVE_DIR, sid])
@@ -2053,6 +2091,7 @@ func load_game(path: String) -> void:
 	Fx.necklace = bool(c.get_value("s", "necklace", false))
 	elem_pick = str(c.get_value("s", "elem_pick", ""))
 	ult_on = bool(c.get_value("s", "ult_on", true))
+	passive_on = bool(c.get_value("s", "passive_on", false))
 	if elem_pick != "": Fx.hero_elem = elem_pick
 	weapon_lv = int(c.get_value("s", "weapon", 0))
 	stats = {"str": 0, "dex": 0, "con": 0, "int": 0, "wis": 0}
@@ -2077,6 +2116,7 @@ func toggle_pause() -> void:
 	pause_box.visible = paused
 
 func start_job(j: String) -> void:
+	passive_on = false
 	job = j
 	chosen = true
 	new_slot()
@@ -2183,7 +2223,8 @@ func _process(delta: float) -> void:
 		player_pos += v * 276.0 * speed_mult * (1.5 if move_buff_t > 0.0 else 1.0) * delta
 	player_pos = player_pos.clamp(Vector2(80, 90), WORLD - Vector2(80, 80))
 	# attack
-	atk_cd -= delta
+	atk_cd -= delta * (1.4 if (passive_on and job == "monk") else 1.0)
+	if passive_on and job == "cleric" and phase == "night": lantern_hp = mini(lantern_max, lantern_hp + int(ceil(lantern_max * 0.01 * delta)))
 	combo_reset -= delta
 	swing = maxf(0.0, swing - delta)
 	if combo_reset <= 0.0: combo_i = 0
@@ -2421,7 +2462,7 @@ func on_enemy_died(e) -> void:
 		for bi in 3:
 			apply_drop(kinds2[bi], e.position + Vector2(randf_range(-60, 60), randf_range(-40, 40)))
 		return
-	if randf() < 0.006: drop_gear(false, e.position)
+	if randf() < 0.02: drop_gear(false, e.position)
 	if randf() < drop_rate:
 		var kinds := ["heal", "atk", "mag"]
 		apply_drop(kinds[randi() % 3], e.position)
@@ -2620,7 +2661,7 @@ func on_player_hit(d: int) -> void:
 		hurt_t = 0.3
 		Fx.popup_text(self, player_pos, "DODGE", Color(0.6, 1.0, 0.9))
 		return
-	var dmg := maxi(1, int(d * 0.95 * (0.5 if shield_t > 0.0 else 1.0) * (1.0 - minf(0.3, 0.005 * stats.str))))
+	var dmg := maxi(1, int(d * 0.95 * passive_taken() * (0.5 if shield_t > 0.0 else 1.0) * (1.0 - minf(0.3, 0.005 * stats.str))))
 	player_hp -= dmg
 	hurt_t = 0.4
 	calm_t = 0.0
@@ -4653,6 +4694,9 @@ func _draw_hud() -> void:
 	hds(font, uc + Vector2(-30, -37), "C", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
 	hudc.draw_rect(Rect2(uc + Vector2(-32, -58), Vector2(64, 20)), Color(0.1, 0.4, 0.2, 0.9) if ult_on else Color(0.3, 0.1, 0.1, 0.9))
 	hds(font, uc + Vector2(-28, -43), L("Ultimate ON") if ult_on else L("Ultimate OFF"), HORIZONTAL_ALIGNMENT_LEFT, 60, 11, Color.WHITE)
+	hudc.draw_rect(Rect2(uc + Vector2(-64, -84), Vector2(96, 22)), Color(0.45, 0.3, 0.05, 0.92) if passive_on else Color(0.15, 0.15, 0.2, 0.9))
+	hudc.draw_rect(Rect2(uc + Vector2(-64, -84), Vector2(96, 22)), Color(1.0, 0.8, 0.3) if passive_on else Color(0.4, 0.4, 0.45), false, 2.0)
+	hds(font, uc + Vector2(-60, -68), "[G] " + L(str(PASSIVE_NAMES[job])), HORIZONTAL_ALIGNMENT_LEFT, 90, 11, Color.WHITE)
 	# gold / weapon / items / sub skill
 	hudc.draw_circle(Vector2(32, 52), 12, Color(0.1, 0.07, 0.0))
 	hudc.draw_circle(Vector2(32, 52), 10, Color(1.0, 0.82, 0.2))

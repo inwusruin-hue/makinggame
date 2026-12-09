@@ -1,6 +1,14 @@
 extends RefCounted
 # Korean strings keyed by the exact English text
 const D := {
+	"Random gear for any of the 40 slots (5% epic).": "40개 부위 중 무작위 장비를 얻는다. (에픽 5%)",
+	"Gear Box": "장비 상자",
+	" OFF": " 끔",
+	" ON": " 켬",
+	"Overcharge": "과충전",
+	"Holy Aura": "성스러운 오라",
+	"Crusher Mode": "크래셔 모드",
+	"Rhythm Rush": "연타 가속",
 	"Devour!": "포식!",
 	"Hollow Nova!": "공허의 신성!",
 	"Iron Quake!": "강철 지진!",
