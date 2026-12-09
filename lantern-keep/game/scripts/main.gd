@@ -3079,6 +3079,7 @@ func update_mutants(delta: float) -> void:
 		e.mskill_t -= delta
 		if e.mskill_t > 0.0: continue
 		e.mskill_t = randf_range(4.0, 6.0)
+		e.start_swing()
 		var md: int = maxi(1, int(e.atk_dmg * 2))
 		match e.mtype:
 			"melee":

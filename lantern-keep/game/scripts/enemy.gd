@@ -45,6 +45,15 @@ var mutant := false
 var mtype := "melee"
 var mskill_t := 3.0
 var big := false
+var swing_t := 0.0
+var swing_dir := Vector2.RIGHT
+const SWING_LIFE := 0.42
+const HAND := {"ogre": Vector2(18, -40), "boss": Vector2(30, -85), "spider": Vector2(10, -16), "archer": Vector2(12, -28), "slime": Vector2(8, -10), "bat": Vector2(6, -12)}
+
+func start_swing() -> void:
+	swing_t = SWING_LIFE
+	swing_dir = ((Fx.player_pos if chasing else target) - position).normalized()
+	if swing_dir.length() < 0.1: swing_dir = Vector2.RIGHT
 
 func make_mutant(t: String) -> void:
 	mutant = true
@@ -85,6 +94,7 @@ func setup(k: String, wave: int) -> void:
 func _process(delta: float) -> void:
 	if dead or Fx.halt: return
 	flash = maxf(0.0, flash - delta)
+	swing_t = maxf(0.0, swing_t - delta)
 	curse_fx = maxf(0.0, curse_fx - delta)
 	if stun_t > 0.0:
 		stun_t -= delta
@@ -103,6 +113,7 @@ func _process(delta: float) -> void:
 		atk_cd -= delta
 		if atk_cd <= 0.0:
 			atk_cd = 1.0 / 1.3
+			start_swing()
 			if kind == "archer":
 				atk_cd = 1.7 / 1.3
 				shot.emit(position + Vector2(0, -10), (Fx.player_pos if chasing else target), atk_dmg)
@@ -164,6 +175,72 @@ const AI_CFG := {
 	"ogre": {"y": 28.0, "sh": 34.0, "fly": 0.0, "bar": -86.0},
 	"boss": {"y": 40.0, "sh": 70.0, "fly": 0.0, "bar": -170.0},
 }
+
+func draw_weapon_fx(flipped: bool, by: float, lunge: Vector2) -> void:
+	var sgn := -1.0 if flipped else 1.0
+	var h: Vector2 = HAND.get(kind, Vector2(10, -20))
+	var hand := Vector2(h.x * sgn, by + h.y) + lunge
+	var caster: bool = mutant and mtype != "melee"
+	var wlen := 0.0
+	var wcol := Color(0.8, 0.85, 0.95)
+	var style := "none"
+	if kind == "ogre":
+		wlen = 66.0; style = "club"
+	elif kind == "boss":
+		wlen = 125.0; style = "sword"; wcol = Color(0.85, 0.9, 1.0)
+	elif mutant and mtype == "melee":
+		wlen = 56.0; style = "sword"; wcol = Color(0.85, 0.6, 1.0)
+	elif caster:
+		wlen = 50.0; style = "staff"
+	elif kind == "spider":
+		wlen = 30.0; style = "claw"
+	if kind == "archer" and swing_t > 0.0:
+		var ak: float = 1.0 - swing_t / SWING_LIFE
+		var ad := swing_dir
+		var bp := hand + ad * 14.0
+		var pull: float = 10.0 * (1.0 - ak) if ak < 0.4 else 0.0
+		draw_line(bp + ad.rotated(1.2) * 18.0, bp - ad * pull, Color(0.9, 0.9, 0.8), 2.0)
+		draw_line(bp + ad.rotated(-1.2) * 18.0, bp - ad * pull, Color(0.9, 0.9, 0.8), 2.0)
+		if ak > 0.35: draw_line(bp, bp + ad * 70.0 * (ak - 0.35) * 2.0, Color(1.0, 0.95, 0.7, 1.0 - ak), 3.0)
+		return
+	if style == "none": return
+	var base_ang: float = swing_dir.angle()
+	var k: float = 1.0 - swing_t / SWING_LIFE if swing_t > 0.0 else -1.0
+	var idle_ang: float = (-PI / 2.0 + 0.35 * sgn) if style != "claw" else (base_ang - 0.8 * sgn)
+	var ang := idle_ang
+	var a0: float = base_ang - 1.7 * sgn
+	var a1: float = base_ang + 0.9 * sgn
+	if k >= 0.0:
+		var kk: float = clampf(k / 0.7, 0.0, 1.0)
+		if style == "staff":
+			ang = lerpf(idle_ang, base_ang, minf(1.0, k * 3.0))
+		else:
+			ang = lerpf(a0, a1, pow(kk, 0.6)) if k > 0.15 else lerpf(idle_ang, a0, k / 0.15)
+			if k > 0.15 and k < 0.75:
+				var tr_a: float = 0.6 * (1.0 - k)
+				draw_arc(hand, wlen * 0.9, minf(a0, ang), maxf(a0, ang), 16, Color(wcol.r, wcol.g, wcol.b, tr_a), 12.0)
+	var dirv := Vector2.from_angle(ang)
+	var tip := hand + dirv * wlen
+	match style:
+		"club":
+			draw_line(hand, tip, Color(0.4, 0.27, 0.14), 9.0)
+			draw_circle(tip, 11.0, Color(0.34, 0.22, 0.11))
+			draw_circle(tip + Vector2(-3, -3), 3.0, Color(0.5, 0.36, 0.2))
+		"sword":
+			draw_line(hand - dirv * 8.0, hand + dirv * 4.0, Color(0.4, 0.3, 0.2), 6.0)
+			draw_line(hand + dirv.orthogonal() * 8.0, hand - dirv.orthogonal() * 8.0, Color(0.9, 0.75, 0.3), 4.0)
+			draw_line(hand + dirv * 4.0, tip, wcol, 7.0 if kind != "boss" else 12.0)
+			draw_line(hand + dirv * 6.0, tip, Color(1, 1, 1, 0.85), 2.0)
+		"staff":
+			draw_line(hand - dirv * 10.0, tip, Color(0.4, 0.3, 0.2), 4.0)
+			var pulse: float = 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.01)
+			var flare: float = (1.0 - k) * 8.0 if k >= 0.0 else 0.0
+			draw_circle(tip, 9.0 + flare + 2.0 * pulse, Color(0.8, 0.4, 1.0, 0.35))
+			draw_circle(tip, 5.0 + flare * 0.5, Color(0.95, 0.7, 1.0))
+		"claw":
+			for ci in 2:
+				var cd := Vector2.from_angle(ang + (ci - 0.5) * 0.5)
+				draw_line(hand, hand + cd * wlen, Color(0.85, 0.85, 0.8), 4.0)
 
 func _legacy_draw() -> float:
 	var bar_y := -34.0
@@ -253,7 +330,15 @@ func _draw() -> void:
 				var by: float = cfg.y + (-fl * (0.5 + 0.5 * sin(ai_t * 6.0)) if fl > 0.0 else 0.0)
 				Fx.shadow(self, Vector2(0, cfg.y), cfg.sh, 1.0)
 				var sq := 1.0 + 0.05 * sin(ai_t * (9.0 if kind != "ogre" and kind != "boss" else 4.0))
-				Fx.ai_draw(self, "ai_" + kind, Vector2(0, by), ft, _col(Color.WHITE), 0.5, 0.0, 0.05 * sin(ai_t * 8.0) if kind == "spider" else 0.0, 2.0 - sq if kind == "slime" else 1.0, sq if kind == "slime" else 1.0 + (sq - 1.0) * 0.5)
+				var sk: float = 1.0 - swing_t / SWING_LIFE if swing_t > 0.0 else 1.0
+				var lunge := Vector2.ZERO
+				var wtilt := 0.0
+				if swing_t > 0.0:
+					var sh: float = sin(clampf(sk, 0.0, 1.0) * PI)
+					lunge = swing_dir * (14.0 if kind != "archer" else -8.0) * sh
+					wtilt = (0.22 if kind != "archer" else -0.1) * sh * (-1.0 if ft else 1.0)
+				Fx.ai_draw(self, "ai_" + kind, Vector2(0, by), ft, _col(Color.WHITE), 0.5, 0.0, (0.05 * sin(ai_t * 8.0) if kind == "spider" else 0.0) + wtilt, 2.0 - sq if kind == "slime" else 1.0, sq if kind == "slime" else 1.0 + (sq - 1.0) * 0.5, lunge)
+				draw_weapon_fx(ft, by, lunge)
 				bar_y = cfg.bar
 			else:
 				bar_y = _legacy_draw()
