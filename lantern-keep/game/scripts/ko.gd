@@ -389,6 +389,8 @@ const D := {
 	"Now worn:": "현재 착용:",
 	"If you equip this: ATK %+d  MAG %+d": "이걸 끼면: 공격 %+d  마력 %+d",
 	"(Not better: it will go to your bag)": "(더 약함: 가방으로 들어갑니다)",
+	"Monsters grow stronger as you go. Buy Life Earrings and gear from the shop (B)!": "갈수록 몬스터가 강해집니다! 생명의 귀걸이와 장비를 상점(B)에서 구매하세요!",
+	"Stuck? You MUST buy Life Earrings (shop B) - monsters are much stronger now!": "막히셨나요? 생명의 귀걸이를 반드시 구매하세요 (상점 B) - 몬스터가 훨씬 강해졌습니다!",
 	"Retry this wave": "이 웨이브 다시 하기",
 	"Restart this wave": "이 웨이브 처음부터",
 	"Only during a wave": "웨이브 중에만 가능",

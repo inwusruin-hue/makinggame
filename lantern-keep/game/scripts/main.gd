@@ -92,7 +92,14 @@ const WEAPONS := {
 const SHOP_ITEMS := {"potion": ["Potion (castle +25%, you +50%)", 80], "bomb": ["Bomb (hits all)", 150], "haste": ["Haste (8s fast attacks)", 120], "shield": ["Aegis (8s half damage)", 130], "freeze": ["Frost Bomb (freeze all)", 160], "elixir": ["Elixir (reset cooldowns)", 200], "mega": ["Mega Potion (full heal)", 300]}
 const NECKLACE_COST := 1000
 const ELEM_NECK_COST := 400
-const EARRING_COST := 800
+const EARRING_COST := 40000
+var tip_text := ""
+var tip_t := 0.0
+
+func show_tip(t: String) -> void:
+	tip_text = t
+	tip_t = 9.0
+	sfx("note", -2.0, 1.4)
 var earrings := 0
 var elem_pick := ""
 var neck_owned: Array = []
@@ -2658,6 +2665,8 @@ func gain_xp(n: int) -> void:
 		atk_bonus += 1
 		mag_bonus += 1
 		pending_cards += 1
+		if level % 10 == 0:
+			show_tip(L("Monsters grow stronger as you go. Buy Life Earrings and gear from the shop (B)!"))
 		if level == 30 and earrings < 2:
 			Fx.popup_text(self, player_pos + Vector2(0, -110), L("Life Earring now available! Visit the shop (B)"), Color(1.0, 0.5, 0.6))
 		refresh_power()
@@ -2841,6 +2850,8 @@ func start_night() -> void:
 		Fx.popup_text(self, player_pos + Vector2(0, -110), L("ZONE: %s") % L(THEMES[cur_theme].name), Color(1.0, 0.9, 0.5))
 		flash_t = 0.2
 		cam_punch = 0.06
+	if wave % 10 == 0 and wave > 0:
+		show_tip(L("Monsters grow stronger as you go. Buy Life Earrings and gear from the shop (B)!"))
 	music_pen = 0.0
 	var old_max := lantern_max
 	lantern_max = castle_max(wave)
@@ -5420,6 +5431,16 @@ func _draw_hud() -> void:
 	var nb := (wave / 10 + 1) * 10
 	var btxt := "BOSS WAVE!" if (wave % 10 == 0 and wave > 0) else L("Boss in %d wave%s") % [nb - wave, "" if (nb - wave == 1 or Fx.lang == "ko") else "s"]
 	hds(font, Vector2(850, 82), btxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1.0, 0.55, 0.4))
+	if tip_t > 0.0:
+		tip_t -= 0.016
+		var ta: float = clampf(tip_t / 1.0, 0.0, 1.0)
+		hudc.draw_rect(Rect2(250, 170, 780, 40), Color(0.25, 0.18, 0.02, 0.95 * ta))
+		hudc.draw_rect(Rect2(250, 170, 780, 40), Color(1.0, 0.8, 0.25, ta), false, 3.0)
+		hds(font, Vector2(270, 197), tip_text, HORIZONTAL_ALIGNMENT_LEFT, 740, 20, Color(1.0, 0.95, 0.6, ta))
+	elif wave >= 35 and earrings < 2:
+		hudc.draw_rect(Rect2(250, 170, 780, 34), Color(0.3, 0.05, 0.05, 0.92))
+		hudc.draw_rect(Rect2(250, 170, 780, 34), Color(1.0, 0.3, 0.3), false, 3.0)
+		hds(font, Vector2(270, 194), L("Stuck? You MUST buy Life Earrings (shop B) - monsters are much stronger now!"), HORIZONTAL_ALIGNMENT_LEFT, 740, 18, Color(1.0, 0.8, 0.7))
 	hds(font, Vector2(520, 92), L("ATK +%d    MAG +%d") % [atk_bonus, mag_bonus], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 0.9, 0.6))
 	if boss_ref != null and is_instance_valid(boss_ref) and not boss_ref.dead:
 		var br := clampf(float(boss_ref.hp) / boss_ref.max_hp, 0.0, 1.0)
