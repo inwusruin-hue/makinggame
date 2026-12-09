@@ -352,6 +352,8 @@ const D := {
 	"Crimson": "진홍",
 	"Jade": "비취",
 	"Retry this wave": "이 웨이브 다시 하기",
+	"Restart this wave": "이 웨이브 처음부터",
+	"Only during a wave": "웨이브 중에만 가능",
 	"Restart from wave 1": "1웨이브부터 다시 시작",
 	"Pause (P)": "일시정지 (P)",
 	"Save": "저장",

@@ -813,6 +813,11 @@ func _ready() -> void:
 	pq.add_theme_font_size_override("font_size", 22)
 	pq.pressed.connect(func(): get_tree().reload_current_scene())
 	pvb.add_child(pq)
+	var prw := Button.new()
+	prw.text = L("Restart this wave")
+	prw.add_theme_font_size_override("font_size", 22)
+	prw.pressed.connect(restart_wave_from_pause)
+	pvb.add_child(prw)
 	var plang := Button.new()
 	plang.text = "Language: 한국어 / English"
 	plang.add_theme_font_size_override("font_size", 22)
@@ -2602,7 +2607,18 @@ func pick_kind() -> String:
 	if wave >= 7 and randf() < 0.35: return "ogre"
 	return kinds[randi() % kinds.size()]
 
+func restart_wave_from_pause() -> void:
+	if phase != "night":
+		Fx.popup_text(self, player_pos + Vector2(0, -60), L("Only during a wave"), Color(1.0, 0.7, 0.5))
+		return
+	paused = false
+	pause_box.visible = false
+	retry_wave()
+
 func retry_wave() -> void:
+	ult_shows.clear()
+	quakes.clear()
+	shocks.clear()
 	Fx.halt = false
 	for e in enemies: if is_instance_valid(e): e.queue_free()
 	enemies.clear()
