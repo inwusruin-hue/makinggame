@@ -29,6 +29,8 @@ const D := {
 	"Storm Cataclysm!": "폭풍의 대재앙!",
 	"Ravage!": "유린!",
 	"Ultimate OFF": "필살기 끔",
+	"Auto ON": "자동 켬",
+	"Auto OFF": "자동 끔",
 	"Ultimate ON": "필살기 켬",
 	"Not enough HP": "체력이 부족하다",
 	"Starfall Doom": "별의 종말",
