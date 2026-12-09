@@ -2364,6 +2364,7 @@ func _process(delta: float) -> void:
 	for gsl in gear:
 		gt[str(gsl).to_lower().replace(" ", "")] = 2 if gear[gsl].epic else 1
 	Fx.gear_tier = gt
+	Fx.rage_aura = passive_on and job == "knight"
 	if atk_cd > last_atk_cd + 0.01:
 		atk_anim = 0.3
 		Fx.atk_side = 1 - Fx.atk_side

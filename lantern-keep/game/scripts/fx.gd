@@ -42,6 +42,7 @@ static func shadow(ci: CanvasItem, pos: Vector2, r: float, a: float) -> void:
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 static var gear_tier := {}
+static var rage_aura := false
 static var hero_rank := 0
 const GEAR_SLOTS_FX := ["cape", "armor", "helm", "gloves", "boots"]
 const KO := preload("res://scripts/ko.gd")
@@ -79,6 +80,14 @@ static func ai_hero(ci: CanvasItem, p: Vector2, fx: float, style: String, pose: 
 		for k in 3 + 2 * hero_rank:
 			var an := tm * (1.2 + 0.2 * k) + k * TAU / float(3 + 2 * hero_rank)
 			ci.draw_circle(p + Vector2(cos(an) * (ar + 6.0), sin(an) * (ar * 0.5) + 8.0), 2.5 + hero_rank, Color(1.0, 0.95, 0.7, 0.8 * a))
+	if rage_aura:
+		var rp := 0.5 + 0.5 * sin(tm * 7.0)
+		for ri in 5:
+			ci.draw_circle(p + Vector2(0, 6), 62.0 - ri * 9.0 + 4.0 * rp, Color(1.0, 0.08 + 0.05 * ri, 0.03, (0.07 + 0.035 * ri) * a))
+		ci.draw_arc(p + Vector2(0, 6), 58.0 + 5.0 * rp, 0.0, TAU, 40, Color(1.0, 0.25, 0.1, 0.55 * a), 3.0)
+		for ei in 12:
+			var ph3 := fmod(tm * 1.1 + ei * 0.31, 1.0)
+			ci.draw_circle(p + Vector2(sin(ei * 2.7 + tm * 2.0) * 26.0, 30.0 - ph3 * 90.0), 3.0 * (1.0 - ph3) + 0.8, Color(1.0, 0.45 + 0.3 * ph3, 0.1, (1.0 - ph3) * a))
 	shadow(ci, feet, 24.0 + 3.0 * hero_tier, a)
 	var bob := 0.0
 	var tilt := 0.0
@@ -112,6 +121,10 @@ static func ai_hero(ci: CanvasItem, p: Vector2, fx: float, style: String, pose: 
 	var gfeet := feet + off + Vector2(0, bob)
 	var gview: String = name.substr(("ai_" + style).length())
 	gear_overlay(ci, gfeet, gh, flip, a, gview, true)
+	if rage_aura:
+		var rg := Color(1.0, 0.1, 0.05, (0.35 + 0.2 * pulse) * a)
+		for d in [Vector2(3, 0), Vector2(-3, 0), Vector2(0, 3), Vector2(0, -3)]:
+			ai_draw(ci, name, feet, flip, rg, sc * 1.04, bob, tilt, sx, sy, off + d)
 	ai_draw(ci, name, feet, flip, col, sc, bob, tilt, sx, sy, off)
 	gear_overlay(ci, gfeet, gh, flip, a, gview, false)
 	ai_parts(ci, style, name.substr(("ai_" + style).length()), feet + off, flip, col, sc, bob, tilt, sx, sy, a)
