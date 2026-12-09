@@ -2518,7 +2518,7 @@ func sfx(kind: String, db := 0.0, pitch := 1.0) -> void:
 	p.finished.connect(p.queue_free)
 
 func castle_max(w: int) -> int:
-	return int(minf(50.0 * pow(1.5, mini(maxi(w - 1, 0), 120)) * castle_mult * keep_hp_mult(), 4.0e18))
+	return maxi(10, int(minf(50.0 * 0.3 * pow(1.5, mini(maxi(w - 1, 0), 120)) * castle_mult * keep_hp_mult(), 4.0e18)))
 
 func start_night() -> void:
 	phase = "night"
