@@ -1311,7 +1311,16 @@ func build_equip() -> void:
 	hl.text = L(L("EQUIPMENT      ATK +%d   MAG +%d      Gold %d      [I] close") % [atk_bonus, mag_bonus, gold])
 	hl.add_theme_font_size_override("font_size", 24)
 	hl.add_theme_color_override("font_color", Color(0.7, 0.9, 1.0))
-	equip_list.add_child(hl)
+	hl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var ehr := HBoxContainer.new()
+	equip_list.add_child(ehr)
+	ehr.add_child(hl)
+	var ehx := Button.new()
+	ehx.text = "  X 닫기  "
+	ehx.focus_mode = Control.FOCUS_NONE
+	ehx.add_theme_font_size_override("font_size", 20)
+	ehx.pressed.connect(toggle_equip)
+	ehr.add_child(ehx)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 24)
 	equip_list.add_child(row)
@@ -1577,7 +1586,20 @@ func skill_cost(i: int) -> int:
 
 func build_shop() -> void:
 	for ch in shop_list.get_children(): ch.queue_free()
-	shop_label(L("SHOP      Gold: %d      Items %d/%d      [B] close") % [gold, inv.size(), inv_cap()], 24, Color(1, 0.9, 0.4))
+	var shr := HBoxContainer.new()
+	shop_list.add_child(shr)
+	var shl := Label.new()
+	shl.text = L("SHOP      Gold: %d      Items %d/%d      [B] close") % [gold, inv.size(), inv_cap()]
+	shl.add_theme_font_size_override("font_size", 24)
+	shl.add_theme_color_override("font_color", Color(1, 0.9, 0.4))
+	shl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	shr.add_child(shl)
+	var shx := Button.new()
+	shx.text = "  X 닫기  "
+	shx.focus_mode = Control.FOCUS_NONE
+	shx.add_theme_font_size_override("font_size", 20)
+	shx.pressed.connect(toggle_shop)
+	shr.add_child(shx)
 	shop_label(L("Weapon: %s     Rank: %s") % [L(WEAPONS[job][weapon_tier()]), L(["Novice", "Class Change", "Promoted"][rank])], 15, Color(0.8, 0.9, 1.0))
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 8)
@@ -3531,44 +3553,24 @@ func _draw() -> void:
 	var gy0 := maxi(int(vr.position.y / 64.0), 0)
 	var gy1 := mini(int(vr.end.y / 64.0) + 1, int(WORLD.y / 64.0))
 	var th: Dictionary = THEMES[theme_idx()]
-	# stone floor
-	for gx in range(gx0, gx1):
-		for gy in range(gy0, gy1):
-			var hsh := absi((gx * 73856093) ^ (gy * 19349663))
-			var tp := Vector2(gx * 64, gy * 64)
-			var plaza := (tp + Vector2(32, 32)).distance_to(lantern_pos) < 330.0
-			var base := 0.20 + (hsh % 5) * 0.006
-			var tcol: Color = th.tile
-			var kk: float = base / 0.2
-			var col := Color(tcol.r * kk, tcol.g * kk, tcol.b * kk)
-			if plaza: col = Color(th.plaza).lightened((hsh % 5) * 0.012)
-			col = Color(col.r * dim, col.g * dim, col.b * dim)
-			draw_rect(Rect2(tp, Vector2(64, 64)), col)
-			draw_rect(Rect2(tp + Vector2(0, 63), Vector2(64, 1)), col.darkened(0.28))
-			draw_rect(Rect2(tp + Vector2(63, 0), Vector2(1, 64)), col.darkened(0.22))
-			if hsh % 23 == 0:
-				draw_line(tp + Vector2(10, 14), tp + Vector2(30, 30), col.darkened(0.45), 2)
-				draw_line(tp + Vector2(30, 30), tp + Vector2(26, 52), col.darkened(0.45), 2)
-			if hsh % 13 == 0 and not plaza:
-				draw_circle(tp + Vector2(20 + hsh % 30, 20 + hsh % 23), 11, Color(th.moss.r * dim, th.moss.g * dim, th.moss.b * dim, 0.3))
-			theme_decor(tp, hsh, theme_idx(), dim)
-			if hsh % 17 == 0:
-				draw_circle(tp + Vector2(40, 18), 3, col.lightened(0.15))
-				draw_circle(tp + Vector2(18, 44), 2, col.darkened(0.3))
-	# red carpets leading to the castle
-	var carp := Color(0.5 * dim, 0.1 * dim, 0.12 * dim)
-	var gold := Color(0.85 * dim, 0.65 * dim, 0.2 * dim)
-	for hz in [true, false]:
-		var length := WORLD.x if hz else WORLD.y
-		var cx := vr.position.x if hz else lantern_pos.x - 40.0
-		if hz:
-			draw_rect(Rect2(64, lantern_pos.y - 40, length - 128, 80), carp)
-			draw_rect(Rect2(64, lantern_pos.y - 40, length - 128, 6), gold)
-			draw_rect(Rect2(64, lantern_pos.y + 34, length - 128, 6), gold)
-		else:
-			draw_rect(Rect2(lantern_pos.x - 40, 64, 80, length - 128), carp)
-			draw_rect(Rect2(lantern_pos.x - 40, 64, 6, length - 128), gold)
-			draw_rect(Rect2(lantern_pos.x + 34, 64, 6, length - 128), gold)
+	# painted ground: stone / moss / sand / ice / magma by zone, baked road + plaza + walls
+	var gt = Fx.tex("ground_%d" % theme_idx())
+	var gdim := 0.58 if night else 1.0
+	if gt != null:
+		draw_texture_rect(gt, Rect2(Vector2.ZERO, WORLD), false, Color(gdim, gdim, gdim * (1.04 if night else 1.0)))
+	else:
+		draw_rect(Rect2(Vector2.ZERO, WORLD), Color(0.15, 0.15, 0.18))
+	# drifting motes (embers / spores / snow / dust by zone)
+	var mt := Time.get_ticks_msec() * 0.001
+	for mi in 46:
+		var mh := float((mi * 7919) % 1000) / 1000.0
+		var mh2 := float((mi * 104729) % 997) / 997.0
+		var mp := Vector2(fposmod(mh * 1840.0 + mt * (8.0 + 14.0 * mh2) * (1.0 if theme_idx() != 4 else 0.4), 1840.0), fposmod(mh2 * 1060.0 - mt * (5.0 + 10.0 * mh) * (-1.0 if theme_idx() == 3 else (1.0 if theme_idx() == 4 else 0.3)), 1060.0)) + vr.position
+		var mc: Color = Color(th.part.r, th.part.g, th.part.b, (0.18 + 0.25 * mh2) * (1.0 if night else 0.7))
+		draw_circle(mp, 1.6 + 2.2 * mh, mc)
+		draw_circle(mp, 4.0 + 3.0 * mh, Color(mc.r, mc.g, mc.b, mc.a * 0.18))
+	var carp := Color.WHITE
+	var gold := Color.WHITE
 	# rune circle on the plaza
 	var glow := 0.35 + 0.15 * sin(Time.get_ticks_msec() * 0.003)
 	draw_arc(lantern_pos, 300, 0, TAU, 72, Color(0.5, 0.7, 1.0, glow * (1.6 if night else 0.8)), 4)
@@ -3615,12 +3617,6 @@ func _draw() -> void:
 			draw_circle(pp2 + Vector2(-6, -6), 12, Color(0.4 * dim, 0.4 * dim, 0.46 * dim))
 	# outer walls + torches
 	var wallc := Color(th.wall.r * dim, th.wall.g * dim, th.wall.b * dim)
-	draw_rect(Rect2(0, 0, WORLD.x, 64), wallc)
-	draw_rect(Rect2(0, WORLD.y - 64, WORLD.x, 64), wallc)
-	draw_rect(Rect2(0, 0, 64, WORLD.y), wallc)
-	draw_rect(Rect2(WORLD.x - 64, 0, 64, WORLD.y), wallc)
-	for wi in range(0, int(WORLD.x / 64.0)):
-		if vr.position.y < 70: draw_line(Vector2(wi * 64, 32), Vector2(wi * 64 + 64, 32), wallc.darkened(0.4), 2)
 	for ti in 10:
 		var tx := 160.0 + ti * 256.0
 		var fl := 0.7 + 0.3 * sin(Time.get_ticks_msec() * 0.012 + ti)

@@ -23,6 +23,7 @@ static var hero_moving := false
 static func tex(n: String):
 	if not _tex.has(n):
 		var path := "res://art/%s.png" % n
+		if not ResourceLoader.exists(path): path = "res://art/%s.jpg" % n
 		_tex[n] = load(path) if ResourceLoader.exists(path) else null
 	return _tex[n]
 
