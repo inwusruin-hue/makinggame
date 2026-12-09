@@ -1260,7 +1260,7 @@ func refresh_power() -> void:
 	Fx.crit_chance = minf(0.8, (0.30 if job == "ranger" else 0.05) + 0.005 * stats.dex)
 	Fx.dmg_mult += 0.01 * keep_tot
 	Fx.dmg_mult *= 1.0 + 0.02 * float(char_lv() - 1)
-	if job == "ranger": Fx.dmg_mult *= 1.3
+	if job == "ranger": Fx.dmg_mult *= 1.12
 	Fx.int_mult = 1.0 + main_pow + 0.015 * stats.int + 0.01 * keep_tot
 	player_max = int((100 + 30 * level + 8 * stats.con + 100 * rank) * (1.5 if job == "ranger" else 1.0) * (1.0 + 0.03 * float(char_lv() - 1)))
 
@@ -2760,12 +2760,12 @@ func attack() -> void:
 		"cleric": shoot("note")
 		"ranger": attack_stab()
 		"wizard": shoot("fire")
-		_: attack_melee(1.0, 0.0)
+		_: attack_melee(1.15, 0.0)
 
 func shoot(kind: String) -> void:
 	swing_len = 0.25
 	swing = 0.25
-	atk_cd = 0.5 if kind == "note" else (0.55 if kind == "fire" else 0.3)
+	atk_cd = 0.5 if kind == "note" else (0.5 if kind == "fire" else 0.3)
 	var f := facing.normalized()
 	var best = null
 	var best_d := 700.0
@@ -2779,20 +2779,20 @@ func shoot(kind: String) -> void:
 	if kind == "note":
 		for i in 3:
 			var ang := f.angle() + (i - 1) * 0.28
-			bolts.append({"pos": player_pos + Vector2.from_angle(ang) * 24.0, "dir": Vector2.from_angle(ang), "dmg": 7 + mag_bonus, "kind": "note", "life": 1.0, "ph": randf() * 6.0, "pierce": level >= 20, "hits": [], "sz": (1.2 + 0.1 * float((level - 20) / 10)) if level >= 20 else 1.0})
+			bolts.append({"pos": player_pos + Vector2.from_angle(ang) * 24.0, "dir": Vector2.from_angle(ang), "dmg": 11 + mag_bonus, "kind": "note", "life": 1.0, "ph": randf() * 6.0, "pierce": level >= 20, "hits": [], "sz": (1.2 + 0.1 * float((level - 20) / 10)) if level >= 20 else 1.0})
 		sfx("harp", -4.0, randf_range(0.8, 1.6))
 		sfx("harp", -9.0, randf_range(1.6, 2.2))
 	elif kind == "fire":
 		var sgn := 1.0 if face_x >= 0.0 else -1.0
 		var src := player_pos + Vector2(sgn * 19.0, -34.0)
-		bolts.append({"pos": src, "dir": (f * 700.0 + player_pos - src).normalized() if best == null else (best.position - src).normalized(), "dmg": 12 + mag_bonus, "kind": "fire", "life": 1.1, "ph": 0.0})
+		bolts.append({"pos": src, "dir": (f * 700.0 + player_pos - src).normalized() if best == null else (best.position - src).normalized(), "dmg": 24 + int(mag_bonus * 2.0), "kind": "fire", "life": 1.1, "ph": 0.0})
 		sfx("fireball", -2.0, randf_range(0.9, 1.2))
 	else:
 		bolts.append({"pos": player_pos + f * 20.0, "dir": f, "dmg": 9 + atk_bonus, "kind": "arrow", "life": 0.9, "ph": 0.0})
 		sfx("whoosh", -6.0, 1.3)
 
 func attack_stab() -> void:
-	atk_cd = 0.32
+	atk_cd = 0.4
 	swing_len = 0.2
 	var tgt = null
 	var bd := 170.0
@@ -2811,8 +2811,8 @@ func attack_stab() -> void:
 		player_pos = behind.clamp(Vector2(80, 90), WORLD - Vector2(80, 80))
 		facing = (tgt.position - player_pos).normalized()
 		if absf(facing.x) > 0.1: face_x = signf(facing.x)
-		var dmg := (14 + atk_bonus) * 2
-		if stealth_t > 0.0: dmg = int(dmg * 1.5)
+		var dmg := (11 + atk_bonus) * 2
+		if stealth_t > 0.0: dmg = int(dmg * 1.3)
 		if tgt.kind == "boss": dmg *= 2
 		stab_t = 0.2
 		hit_enemy(tgt, dmg, facing, 260.0, Color(0.8, 0.5, 1.0))

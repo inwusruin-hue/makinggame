@@ -17,7 +17,7 @@ func _init() -> void:
 	e.position = m.player_pos + Vector2(40, 0)
 	m.facing = Vector2.RIGHT
 	m.attack()
-	if e.hp != 30 - (10 - e.ac): fails += 1; print("FAIL hit dmg ", e.hp)
+	if e.hp != 30 - (12 - e.ac): fails += 1; print("FAIL hit dmg ", e.hp)
 	if e.knock.x <= 0: fails += 1; print("FAIL knockback")
 	if m.combo_i != 1: fails += 1; print("FAIL combo")
 	if m.shake <= 0: fails += 1; print("FAIL shake")
@@ -83,6 +83,9 @@ func _init() -> void:
 	for i in 3:
 		m.spawn_enemy()
 	var cs: Array = m.enemies.duplicate()
+	for c0 in cs:
+		c0.max_hp = 60
+		c0.hp = 60
 	m.skill_single()
 	for i in 30: m.update_q(0.05)
 	var dead_n := 0
