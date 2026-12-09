@@ -4190,8 +4190,8 @@ func _draw_hud() -> void:
 	if keep_report_t > 0.0 and keep_report.size() > 0:
 		keep_report_t -= get_process_delta_time()
 		var ra := clampf(keep_report_t, 0.0, 1.0)
-		var rp := Vector2(500, 420)
-		hudc.draw_rect(Rect2(rp, Vector2(300, 130)), Color(0.08, 0.07, 0.04, 0.85 * ra))
+		var rp := Vector2(490, 154)
+		hudc.draw_rect(Rect2(rp, Vector2(300, 130)), Color(0.08, 0.07, 0.04, 0.72 * ra))
 		hudc.draw_rect(Rect2(rp, Vector2(300, 130)), Color(1.0, 0.85, 0.35, ra), false, 2.0)
 		for ri in keep_report.size():
 			hds(font, rp + Vector2(14, 30 + ri * 30), str(keep_report[ri]), HORIZONTAL_ALIGNMENT_LEFT, 280, 22 if ri == 0 else 17, Color(1.0, 0.92 if ri == 0 else 0.8, 0.5, ra))
