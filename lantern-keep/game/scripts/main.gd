@@ -3305,6 +3305,79 @@ func draw_vfx() -> void:
 				for smi in 7:
 					var sma: float = smi * TAU / 7.0 + v.seed
 					draw_circle(v.pos + Vector2.from_angle(sma) * (20.0 + 70.0 * u), 14.0 + 26.0 * u, Color(0.4, 0.25, 0.55, 0.4 * sfd))
+			"fist_hit":
+				var ffa: float = 1.0 - u
+				var fk3: float = clampf(u * 3.0, 0.0, 1.0)
+				for fxi in 2:
+					var fxd := Vector2.from_angle(PI / 4.0 + fxi * PI / 2.0)
+					draw_line(v.pos - fxd * 70.0 * pw * fk3, v.pos + fxd * 70.0 * pw * fk3, Color(1.0, 0.45, 0.1, ffa), 9.0)
+					draw_line(v.pos - fxd * 55.0 * pw * fk3, v.pos + fxd * 55.0 * pw * fk3, Color(1, 0.95, 0.7, ffa), 3.0)
+				draw_arc(v.pos, 30.0 + 90.0 * pw * fk3, 0, TAU, 28, Color(1.0, 0.6, 0.2, ffa), 6.0)
+				draw_circle(v.pos, 26.0 * ffa, Color(1, 0.9, 0.6, 0.8 * ffa))
+			"tornado":
+				var tfa: float = 1.0 - clampf((u - 0.6) / 0.4, 0.0, 1.0)
+				for tl in 5:
+					var ty: float = -10.0 + tl * 24.0
+					var tr: float = (36.0 + tl * 26.0) * pw
+					var tph: float = v.t * 14.0 + tl * 0.9
+					draw_set_transform(v.pos + Vector2(0, -ty * 0.4 + 30.0), 0.0, Vector2(1.0, 0.35))
+					draw_arc(Vector2.ZERO, tr, tph, tph + PI * 1.3, 20, Color(1.0, 0.75 - tl * 0.08, 0.25, 0.85 * tfa), 7.0 - tl)
+					draw_arc(Vector2.ZERO, tr * 0.8, tph + PI, tph + PI * 2.1, 16, Color(1, 1, 0.85, 0.6 * tfa), 3.0)
+				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			"x_slash":
+				var xfa: float = 1.0 - clampf((u - 0.3) / 0.7, 0.0, 1.0)
+				var xk: float = clampf(u * 4.0, 0.0, 1.0)
+				for xi in 3:
+					var xd := Vector2.from_angle(-0.7 + xi * 0.55 + v.seed * 0.01)
+					var xp := Vector2(-xd.y, xd.x) * (xi - 1) * 14.0
+					draw_line(v.pos + xp - xd * 90.0 * pw * xk, v.pos + xp + xd * 90.0 * pw * xk, Color(0.55, 0.2, 0.85, xfa), 7.0)
+					draw_line(v.pos + xp - xd * 80.0 * pw * xk, v.pos + xp + xd * 80.0 * pw * xk, Color(0.95, 0.9, 1.0, xfa), 2.5)
+				draw_circle(v.pos, 20.0 * xfa, Color(0.1, 0.0, 0.2, 0.7 * xfa))
+			"volley":
+				var vfa: float = 1.0 - u
+				var vk: float = clampf(u * 2.5, 0.0, 1.0)
+				for vi in 9:
+					var va: float = v.dir.angle() + (vi - 4) * 0.12
+					var vd := Vector2.from_angle(va)
+					draw_line(v.pos + vd * 30.0, v.pos + vd * (60.0 + 330.0 * vk), Color(0.5, 1.0, 0.6, 0.8 * vfa), 3.0)
+					draw_circle(v.pos + vd * (60.0 + 330.0 * vk), 5.0, Color(0.9, 1.0, 0.8, vfa))
+				draw_arc(v.pos, 80.0 * vk, v.dir.angle() - 0.6, v.dir.angle() + 0.6, 14, Color(0.6, 1.0, 0.7, vfa), 5.0)
+			"vanish":
+				var nfa: float = 1.0 - u
+				for ni in 10:
+					var na: float = ni * TAU / 10.0 + v.seed
+					var np2: Vector2 = v.pos + Vector2.from_angle(na) * (10.0 + 80.0 * u)
+					draw_colored_polygon(PackedVector2Array([np2 + Vector2(0, -16.0 * nfa), np2 + Vector2(8.0 * nfa, 0), np2 + Vector2(0, 16.0 * nfa), np2 + Vector2(-8.0 * nfa, 0)]), Color(0.4, 0.15, 0.7, 0.8 * nfa))
+				draw_circle(v.pos, 34.0 * nfa, Color(0.05, 0.0, 0.12, 0.6 * nfa))
+			"pillar":
+				var pla: float = 1.0 - clampf((u - 0.5) / 0.5, 0.0, 1.0)
+				var plk: float = clampf(u * 4.0, 0.0, 1.0)
+				draw_rect(Rect2(v.pos.x - 22.0 * pw, v.pos.y - 600.0 * plk, 44.0 * pw, 600.0 * plk), Color(1.0, 0.95, 0.6, 0.35 * pla))
+				draw_rect(Rect2(v.pos.x - 8.0 * pw, v.pos.y - 600.0 * plk, 16.0 * pw, 600.0 * plk), Color(1, 1, 0.95, 0.9 * pla))
+				draw_set_transform(v.pos, 0.0, Vector2(1.0, 0.4))
+				draw_arc(Vector2.ZERO, 50.0 * pw * plk, 0, TAU, 24, Color(1.0, 0.85, 0.3, pla), 5.0)
+				draw_arc(Vector2.ZERO, 30.0 * pw * plk, 0, TAU, 20, Color(1, 1, 0.9, pla), 3.0)
+				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			"sigil":
+				var sga: float = 1.0 - clampf((u - 0.5) / 0.5, 0.0, 1.0)
+				var sgk: float = clampf(u * 3.0, 0.0, 1.0)
+				var sr: float = 60.0 * pw * sgk
+				draw_arc(v.pos, sr, v.t * 6.0, v.t * 6.0 + TAU, 32, Color(0.4, 0.9, 1.0, sga), 4.0)
+				var tri := PackedVector2Array()
+				for ti in 3: tri.append(v.pos + Vector2.from_angle(ti * TAU / 3.0 - v.t * 5.0) * sr)
+				tri.append(tri[0])
+				draw_polyline(tri, Color(0.8, 0.5, 1.0, sga), 3.0)
+				draw_circle(v.pos, 8.0 * sga, Color(1, 1, 1, sga))
+			"curse_rune":
+				var cra: float = 1.0 - clampf((u - 0.4) / 0.6, 0.0, 1.0)
+				var crk: float = clampf(u * 2.0, 0.0, 1.0)
+				draw_set_transform(v.pos + Vector2(0, 30), 0.0, Vector2(1.0, 0.45))
+				for cri in 2:
+					draw_arc(Vector2.ZERO, (120.0 + cri * 90.0) * pw * crk, v.t * (3.0 - cri * 5.0), v.t * (3.0 - cri * 5.0) + TAU, 40, Color(0.85, 0.1, 0.3, 0.9 * cra), 5.0 - cri * 2.0)
+				for cgi in 8:
+					var cga: float = cgi * TAU / 8.0 + v.t * 2.0
+					draw_circle(Vector2.from_angle(cga) * 160.0 * pw * crk, 7.0, Color(1.0, 0.3, 0.4, cra))
+				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 var quakes: Array = []
 
@@ -4360,6 +4433,7 @@ func monk_whirl() -> void:
 		if d.length() <= 170.0:
 			e.stun_t = 0.8
 			hit_enemy(e, 40 + atk_bonus * 2, d.normalized(), 700.0, Color(1.0, 0.7, 0.3))
+	vfx_add("tornado", player_pos, facing, 0.8, true)
 	for si in 3:
 		slashes.append({"pos": player_pos, "dir": Vector2.from_angle(si * 2.1), "t": 0.0, "life": 0.35})
 	sfx("whoosh", 2.0, 0.9)
@@ -4464,7 +4538,7 @@ func cleric_judgment() -> void:
 	pool.shuffle()
 	for i in mini(6, pool.size()):
 		var e = pool[i]
-		beams.append({"a": e.position + Vector2(0, -500), "b": e.position, "t": 0.0, "life": 0.45})
+		vfx_add("pillar", e.position, Vector2.DOWN, 0.6)
 		hit_enemy(e, 80 + mag_bonus * 3, Vector2.DOWN, 150.0, Color(1.0, 0.95, 0.6))
 	sfx("crack", 4.0, 0.9)
 	sfx("boom", 0.0, 1.1)
@@ -4553,6 +4627,7 @@ func ranger_q() -> void:
 	beams.append({"a": player_pos, "b": tgt.position, "t": 0.0, "life": 0.4})
 	var adm := maxi(150 + atk_bonus * 3, int(tgt.max_hp * 0.6))
 	if tgt.kind == "boss": adm = int(tgt.max_hp * 0.03)
+	vfx_add("x_slash", tgt.position, (tgt.position - player_pos).normalized(), 0.55)
 	hit_enemy(tgt, adm, (tgt.position - player_pos).normalized(), 500.0, Color(1.0, 1.0, 1.0))
 	player_hp = mini(player_hp, maxi(1, int(player_max * 0.3)))
 	calm_t = 0.0
@@ -4568,6 +4643,7 @@ func ranger_e() -> void:
 	for i in 9:
 		var ang := facing.angle() + (i - 4) * 0.12
 		bolts.append({"pos": player_pos + Vector2.from_angle(ang) * 20.0, "dir": Vector2.from_angle(ang), "dmg": 12 + atk_bonus, "kind": "arrow", "life": 0.8})
+	vfx_add("volley", player_pos, facing.normalized(), 0.5)
 	sfx("stab", 0.0, 1.3)
 	sfx("stab", -2.0, 1.0)
 
@@ -4579,6 +4655,8 @@ func ranger_r() -> void:
 	player_pos = (player_pos + f * 230.0).clamp(Vector2(80, 90), WORLD - Vector2(80, 80))
 	for i in 5:
 		ghosts.append({"pos": start.lerp(player_pos, i / 5.0), "t": 0.0, "life": 0.35})
+	vfx_add("vanish", start, f, 0.6)
+	vfx_add("vanish", player_pos, f, 0.6)
 	move_buff_t = 2.0
 	stealth_t = 3.0
 	sfx("vanish", 2.0)
@@ -4642,6 +4720,7 @@ func wizard_r() -> void:
 	for hop in 6:
 		visited.append(cur)
 		pts.append(cur.position)
+		vfx_add("sigil", cur.position, Vector2.UP, 0.6)
 		hit_enemy(cur, 35 + mag_bonus * 2, (cur.position - player_pos).normalized(), 200.0, Color(0.8, 0.9, 1.0))
 		var nxt = null
 		for e in living():
@@ -4846,6 +4925,7 @@ func update_q(delta: float) -> void:
 	sfx("whoosh", 0.0, 1.4 + 0.1 * q_i)
 	sfx("crack", 5.0, 1.0 + 0.12 * q_i)
 	sfx("hit", 2.0, 0.9 + 0.1 * q_i)
+	vfx_add("fist_hit", best.position, dir, 0.45)
 	best.take_hit(999, dir, 700.0)
 	Fx.damage_number(self, best.position, 999, true)
 	Fx.sparks(self, best.position, dir, true)
@@ -4895,6 +4975,7 @@ func skill_curse() -> void:
 	if cds[1] > 0.0: return
 	cds[1] = 3.0 * cdm()
 	curse_wave = 0.7
+	vfx_add("curse_rune", player_pos, facing, 1.0, true)
 	sfx("curse", 2.0)
 	shake = maxf(shake, 8.0)
 	for e in enemies:

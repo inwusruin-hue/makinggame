@@ -47,7 +47,7 @@ var mskill_t := 3.0
 var big := false
 var swing_t := 0.0
 var swing_dir := Vector2.RIGHT
-const SWING_LIFE := 0.42
+const SWING_LIFE := 0.5
 const HAND := {"ogre": Vector2(18, -40), "boss": Vector2(30, -85), "spider": Vector2(10, -16), "archer": Vector2(12, -28), "slime": Vector2(8, -10), "bat": Vector2(6, -12)}
 
 func start_swing() -> void:
@@ -185,15 +185,15 @@ func draw_weapon_fx(flipped: bool, by: float, lunge: Vector2) -> void:
 	var wcol := Color(0.8, 0.85, 0.95)
 	var style := "none"
 	if kind == "ogre":
-		wlen = 66.0; style = "club"
+		wlen = 104.0; style = "club"
 	elif kind == "boss":
-		wlen = 125.0; style = "sword"; wcol = Color(0.85, 0.9, 1.0)
+		wlen = 190.0; style = "sword"; wcol = Color(0.85, 0.9, 1.0)
 	elif mutant and mtype == "melee":
-		wlen = 56.0; style = "sword"; wcol = Color(0.85, 0.6, 1.0)
+		wlen = 88.0; style = "sword" if get_instance_id() % 2 == 0 else "spear"; wcol = Color(0.85, 0.6, 1.0)
 	elif caster:
-		wlen = 50.0; style = "staff"
+		wlen = 74.0; style = "staff"
 	elif kind == "spider":
-		wlen = 30.0; style = "claw"
+		wlen = 42.0; style = "claw"
 	if kind == "archer" and swing_t > 0.0:
 		var ak: float = 1.0 - swing_t / SWING_LIFE
 		var ad := swing_dir
@@ -214,22 +214,32 @@ func draw_weapon_fx(flipped: bool, by: float, lunge: Vector2) -> void:
 		var kk: float = clampf(k / 0.7, 0.0, 1.0)
 		if style == "staff":
 			ang = lerpf(idle_ang, base_ang, minf(1.0, k * 3.0))
+		elif style == "spear":
+			ang = lerpf(idle_ang, base_ang, minf(1.0, k * 4.0))
+			var th: float = sin(clampf((k - 0.2) / 0.5, 0.0, 1.0) * PI)
+			hand += Vector2.from_angle(base_ang) * (-18.0 * minf(k * 5.0, 1.0) * (1.0 - th) + 50.0 * th)
+			if th > 0.1:
+				draw_line(hand + Vector2.from_angle(base_ang) * wlen, hand + Vector2.from_angle(base_ang) * (wlen + 70.0 * th), Color(1, 1, 1, 0.8 * th), 5.0)
 		else:
 			ang = lerpf(a0, a1, pow(kk, 0.6)) if k > 0.15 else lerpf(idle_ang, a0, k / 0.15)
 			if k > 0.15 and k < 0.75:
 				var tr_a: float = 0.6 * (1.0 - k)
-				draw_arc(hand, wlen * 0.9, minf(a0, ang), maxf(a0, ang), 16, Color(wcol.r, wcol.g, wcol.b, tr_a), 12.0)
+				draw_arc(hand, wlen * 0.9, minf(a0, ang), maxf(a0, ang), 20, Color(wcol.r, wcol.g, wcol.b, minf(1.0, tr_a * 1.5)), 24.0)
+				draw_arc(hand, wlen * 1.0, minf(a0, ang), maxf(a0, ang), 20, Color(1, 1, 1, tr_a), 5.0)
 	var dirv := Vector2.from_angle(ang)
 	var tip := hand + dirv * wlen
 	match style:
 		"club":
-			draw_line(hand, tip, Color(0.4, 0.27, 0.14), 9.0)
-			draw_circle(tip, 11.0, Color(0.34, 0.22, 0.11))
+			draw_line(hand, tip, Color(0.4, 0.27, 0.14), 13.0)
+			draw_circle(tip, 17.0, Color(0.34, 0.22, 0.11))
 			draw_circle(tip + Vector2(-3, -3), 3.0, Color(0.5, 0.36, 0.2))
+		"spear":
+			draw_line(hand - dirv * 24.0, tip, Color(0.45, 0.32, 0.2), 6.0)
+			draw_colored_polygon(PackedVector2Array([tip + dirv * 26.0, tip + dirv.orthogonal() * 8.0, tip - dirv.orthogonal() * 8.0]), wcol)
 		"sword":
 			draw_line(hand - dirv * 8.0, hand + dirv * 4.0, Color(0.4, 0.3, 0.2), 6.0)
 			draw_line(hand + dirv.orthogonal() * 8.0, hand - dirv.orthogonal() * 8.0, Color(0.9, 0.75, 0.3), 4.0)
-			draw_line(hand + dirv * 4.0, tip, wcol, 7.0 if kind != "boss" else 12.0)
+			draw_line(hand + dirv * 4.0, tip, wcol, 11.0 if kind != "boss" else 20.0)
 			draw_line(hand + dirv * 6.0, tip, Color(1, 1, 1, 0.85), 2.0)
 		"staff":
 			draw_line(hand - dirv * 10.0, tip, Color(0.4, 0.3, 0.2), 4.0)
