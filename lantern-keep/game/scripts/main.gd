@@ -3162,7 +3162,7 @@ func fx_power() -> float:
 	return clampf(float(level - 1) / 30.0 + 0.12 * rank + 0.05 * weapon_lv, 0.0, 1.0)
 
 func add_ring(pos: Vector2, col: Color, max_r: float, life: float) -> void:
-	if rings.size() > 160: return
+	if rings.size() > 90: return
 	if rank >= 2: max_r *= 1.5
 	var p := fx_power()
 	col = Color.from_hsv(col.h, clampf(col.s * lerpf(0.45, 1.15, p), 0.0, 1.0), clampf(col.v * lerpf(0.85, 1.0, p), 0.0, 1.0), col.a)
@@ -3210,14 +3210,14 @@ func impact_sound(pos: Vector2, dmg: int) -> void:
 
 func hit_juice(pos: Vector2, dmg: int, col: Color) -> void:
 	impact_sound(pos, dmg)
-	add_ring(pos, col, 36.0 + minf(float(dmg), 400.0) * 0.18, 0.22)
+	if rings.size() < 50: add_ring(pos, col, 36.0 + minf(float(dmg), 400.0) * 0.18, 0.22)
 	shake = maxf(shake, 3.0 + minf(float(dmg) * 0.02, 10.0))
 	if dmg >= 30:
 		cam_punch = maxf(cam_punch, minf(0.02 + dmg * 0.00008, 0.1))
 		if is_inside_tree() and dmg < 150: Fx.hitstop(get_tree(), 0.025)
 		# bright cross-slash flash at the impact
 		var an := randf() * TAU
-		beams.append({"a": pos - Vector2.from_angle(an) * (30.0 + minf(float(dmg), 300.0) * 0.12), "b": pos + Vector2.from_angle(an) * (30.0 + minf(float(dmg), 300.0) * 0.12), "t": 0.0, "life": 0.12})
+		if beams.size() < 24: beams.append({"a": pos - Vector2.from_angle(an) * (30.0 + minf(float(dmg), 300.0) * 0.12), "b": pos + Vector2.from_angle(an) * (30.0 + minf(float(dmg), 300.0) * 0.12), "t": 0.0, "life": 0.12})
 	if dmg >= 150:
 		flash_t = maxf(flash_t, 0.14)
 		if is_inside_tree(): Fx.hitstop(get_tree(), minf(0.06 + dmg * 0.0002, 0.14))

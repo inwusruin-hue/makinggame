@@ -408,7 +408,7 @@ static func fmt(n: int) -> String:
 static var dn_live := 0
 
 static func damage_number(parent: Node, pos: Vector2, amount: int, crit := false) -> void:
-	if dn_live > 70 and amount < 1000: return
+	if dn_live > 40 and amount < 1000: return
 	dn_live += 1
 	var l := Label.new()
 	amount = int(amount * last_mult)

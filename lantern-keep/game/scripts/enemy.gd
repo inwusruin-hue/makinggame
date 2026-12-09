@@ -85,7 +85,9 @@ func _process(delta: float) -> void:
 		var pl := pd.length()
 		var minr := 38.0 if kind != "boss" else 70.0
 		if pl < minr: position = Fx.player_pos + (pd / pl if pl > 0.5 else Vector2.RIGHT) * minr
-	queue_redraw()
+	var off: bool = absf(position.x - Fx.player_pos.x) > 920.0 or absf(position.y - Fx.player_pos.y) > 540.0
+	if visible == off: visible = not off
+	if not off: queue_redraw()
 
 func goal_reach(chase: bool) -> float:
 	if chase or kind == "archer" or Fx.barrier_r <= 0.0: return reach
