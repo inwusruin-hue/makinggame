@@ -204,6 +204,15 @@ func draw_building(st: int, dim: float) -> void:
 	var cx := lantern_pos.x
 	var by := lantern_pos.y + 14.0
 	var tms := Time.get_ticks_msec() * 0.001
+	var kt: Texture2D = Fx.tex("keep_%d" % mini(st, 5))
+	if kt != null:
+		var kw: float = [150.0, 210.0, 320.0, 340.0, 420.0, 470.0][mini(st, 5)]
+		var kh := kw * kt.get_height() / kt.get_width()
+		var kc := Color(dim, dim, dim, 1.0)
+		draw_circle(Vector2(cx, by + 30.0 + kh * 0.0), kw * 0.0, Color(0, 0, 0, 0.0))
+		draw_texture_rect(kt, Rect2(cx - kw * 0.5, by + 30.0 - kh * 0.78, kw, kh), false, kc)
+		if st >= 5: draw_circle(Vector2(cx, by - kh * 0.45), kw * 0.6, Color(1.0, 0.9, 0.5, 0.05 + 0.02 * sin(tms * 2.0)))
+		return
 	match mini(st, 5):
 		0:
 			draw_rect(Rect2(cx - 34, by - 34, 68, 34), c3(0.5, 0.36, 0.2))
@@ -2007,7 +2016,7 @@ func _process(delta: float) -> void:
 	if Time.get_ticks_msec() - last_save_ms > 10000 and wave > 0: save_game(true)
 	hurt_t = maxf(0.0, hurt_t - delta)
 	if stats.wis > 0 and player_hp > 0:
-		wis_acc += player_max * 0.002 * stats.wis * delta
+		wis_acc += player_max * 0.0008 * stats.wis * delta
 		if wis_acc >= 1.0:
 			player_hp = mini(player_max, player_hp + int(wis_acc))
 			wis_acc -= floor(wis_acc)
@@ -2018,7 +2027,7 @@ func _process(delta: float) -> void:
 			if randf() < 0.3: sfx("hit", -16.0, 2.8)
 	calm_t += delta
 	player_max = int((100 + 30 * level + 8 * stats.con + 100 * rank) * (1.5 if job == "ranger" else 1.0))
-	if calm_t > 3.0 and player_hp < player_max and int(calm_t * 4.0) != int((calm_t - delta) * 4.0): player_hp = mini(player_max, player_hp + maxi(1, player_max / 40))
+	if calm_t > 5.0 and player_hp < player_max and int(calm_t * 2.0) != int((calm_t - delta) * 2.0): player_hp = mini(player_max, player_hp + maxi(1, player_max / 150))
 	if bgm != null and (boss_ref != null) != bgm_boss:
 		bgm_boss = boss_ref != null
 		bgm.stream = bgm_streams["boss" if bgm_boss else "normal"]
@@ -2083,8 +2092,8 @@ func _process(delta: float) -> void:
 			# steady pace from all four sides in turn, never one big clump
 			var grp := mini(to_spawn, clampi(ceili(float(wave_total) / 20.0), 2, 40))
 			spawn_cd = 1.2 + minf(wave * 0.03, 0.6)
-			spawn_dir = (spawn_dir + 1 + (randi() % 2)) % 4
-			var gang := spawn_dir * PI / 2.0 + randf_range(-0.2, 0.2)
+			spawn_dir = (spawn_dir + 1 + (randi() % 3)) % 8
+			var gang := spawn_dir * PI / 4.0 + randf_range(-0.12, 0.12)
 			for gi in grp:
 				to_spawn -= 1
 				spawn_enemy(gang + randf_range(-0.3, 0.3))
@@ -2095,7 +2104,7 @@ func _process(delta: float) -> void:
 			Fx.popup_text(self, player_pos + Vector2(0, -50), L("WAVE CLEAR  +%dg") % bonus, Color(1.0, 0.9, 0.3))
 			pending_cards += 1
 			save_game()
-			lantern_hp = mini(lantern_max, lantern_hp + int(lantern_max * 0.1))
+			lantern_hp = mini(lantern_max, lantern_hp + int(lantern_max * 0.04))
 	if lantern_hp <= 0: end_game(false)
 	# shake
 	shake = move_toward(shake, 0.0, 40.0 * delta)
@@ -2163,7 +2172,7 @@ func on_enemy_died(e) -> void:
 		boss_ref = null
 		shake = 30.0
 		sfx("boom", 6.0, 0.7)
-		lantern_hp = mini(lantern_max, lantern_hp + int(lantern_max * 0.2))
+		lantern_hp = mini(lantern_max, lantern_hp + int(lantern_max * 0.08))
 		Fx.popup_text(self, e.position, "BOSS DOWN!", Color(1.0, 0.85, 0.3))
 		if randf() < 0.03: drop_gear(true, e.position)
 		var kinds2 := ["heal", "atk", "mag"]
@@ -2361,7 +2370,7 @@ func on_player_hit(d: int) -> void:
 		hurt_t = 0.3
 		Fx.popup_text(self, player_pos, "DODGE", Color(0.6, 1.0, 0.9))
 		return
-	var dmg := maxi(1, int(d * 0.5 * (0.5 if shield_t > 0.0 else 1.0) * (1.0 - minf(0.3, 0.005 * stats.str))))
+	var dmg := maxi(1, int(d * 0.95 * (0.5 if shield_t > 0.0 else 1.0) * (1.0 - minf(0.3, 0.005 * stats.str))))
 	player_hp -= dmg
 	hurt_t = 0.4
 	calm_t = 0.0
@@ -3643,23 +3652,26 @@ func _draw() -> void:
 	for oi in 8:
 		oct.append(lantern_pos + Vector2.from_angle(oi * TAU / 8.0 + TAU / 16.0) * 118 * cs)
 		oct2.append(lantern_pos + Vector2.from_angle(oi * TAU / 8.0 + TAU / 16.0) * 96 * cs)
-	draw_colored_polygon(oct, Color(0.28 * dim, 0.28 * dim, 0.33 * dim))
-	draw_colored_polygon(oct2, Color(0.42 * dim, 0.42 * dim, 0.48 * dim))
+	var has_kt: bool = Fx.tex("keep_0") != null
+	if not has_kt:
+		draw_colored_polygon(oct, Color(0.28 * dim, 0.28 * dim, 0.33 * dim))
+		draw_colored_polygon(oct2, Color(0.42 * dim, 0.42 * dim, 0.48 * dim))
 	draw_building(keep_stage, dim)
 	draw_keep_extras(cs, dim)
-	for oi in 8:
+	for oi in (0 if has_kt else 8):
 		draw_line(oct2[oi], oct2[(oi + 1) % 8], Color(0.6 * dim, 0.6 * dim, 0.68 * dim), 3)
-	for bpos in ([Vector2(-92, -92), Vector2(92, -92), Vector2(-92, 92), Vector2(92, 92)] if keep_stage >= 3 else []):
+	for bpos in ([Vector2(-92, -92), Vector2(92, -92), Vector2(-92, 92), Vector2(92, 92)] if keep_stage >= 3 and not has_kt else []):
 		var bp: Vector2 = lantern_pos + bpos * cs
 		draw_rect(Rect2(bp.x - 3, bp.y - 34, 6, 46), Color(0.4 * dim, 0.3 * dim, 0.2 * dim))
 		draw_colored_polygon(PackedVector2Array([bp + Vector2(3, -32), bp + Vector2(30, -26 + sin(Time.get_ticks_msec() * 0.006 + bp.x) * 3), bp + Vector2(3, -8)]), Color(0.7 * dim, 0.12 * dim, 0.15 * dim))
 	draw_rect(Rect2(lantern_pos.x - 31, lantern_pos.y + 118.0 * cs + 8.0, 62, 8), Color.BLACK)
 	draw_rect(Rect2(lantern_pos.x - 30, lantern_pos.y + 118.0 * cs + 9.0, 60.0 * clampf(float(lantern_hp) / float(lantern_max), 0.0, 1.0), 6), Color(0.3, 0.9, 0.4))
-	draw_rect(Rect2(lantern_pos.x - 16, lantern_pos.y + 44, 32, 12), Color(0.45, 0.45, 0.52))
-	draw_rect(Rect2(lantern_pos.x - 12, lantern_pos.y + 38, 24, 8), Color(0.36, 0.36, 0.43))
-	draw_circle(lantern_pos + Vector2(0, 30), 18 * fl2, Color(1, 0.55, 0.15))
-	draw_circle(lantern_pos + Vector2(0, 27), 11 * fl2, Color(1, 0.8, 0.3))
-	draw_circle(lantern_pos + Vector2(0, 25), 6 * fl2, Color(1, 0.97, 0.7))
+	if not has_kt:
+		draw_rect(Rect2(lantern_pos.x - 16, lantern_pos.y + 44, 32, 12), Color(0.45, 0.45, 0.52))
+		draw_rect(Rect2(lantern_pos.x - 12, lantern_pos.y + 38, 24, 8), Color(0.36, 0.36, 0.43))
+		draw_circle(lantern_pos + Vector2(0, 30), 18 * fl2, Color(1, 0.55, 0.15))
+		draw_circle(lantern_pos + Vector2(0, 27), 11 * fl2, Color(1, 0.8, 0.3))
+		draw_circle(lantern_pos + Vector2(0, 25), 6 * fl2, Color(1, 0.97, 0.7))
 	# torches around the castle circle + drifting embers
 	var tms := Time.get_ticks_msec() * 0.001
 	for ti in 10:
