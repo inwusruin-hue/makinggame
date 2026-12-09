@@ -1373,12 +1373,17 @@ func weapon_tier() -> int:
 	return weapon_lv
 
 var passive_on := false
-const PASSIVE_NAMES := {"monk": "Rhythm Rush", "knight": "Crusher Mode", "ranger": "Shadow Step", "cleric": "Holy Aura", "wizard": "Overcharge"}
-const PASSIVE_DESC := {"monk": "Attack speed x1.4, damage x0.8", "knight": "Damage x2, damage taken x1.5, lose 5% HP per second", "ranger": "Crit +25%, damage taken x1.3", "cleric": "Castle regen 1%/s, damage x0.7", "wizard": "Skill damage x1.6, cooldowns x1.3"}
+const PASSIVE_NAMES := {"monk": "Asura Mode", "knight": "Crusher Mode", "ranger": "Berserker Mode", "cleric": "Hymn Mode", "wizard": "Starburst Mode"}
+const PASSIVE_DESC := {"monk": "Attack speed x1.5, damage x1.1, damage taken x1.25, lose 2% HP per second", "knight": "Damage x2, damage taken x1.5, lose 5% HP per second", "ranger": "Damage x1.6, crit +25%, attack speed x1.4, damage taken x1.5, lose 3% HP per second", "cleric": "Castle regen 2%/s, you regen 1%/s, damage taken x0.8, damage x0.8", "wizard": "Skill damage x1.9, cooldowns x1.3, damage taken x1.3"}
 
 func passive_taken() -> float:
 	if not passive_on: return 1.0
-	return 1.5 if job == "knight" else (1.3 if job == "ranger" else 1.0)
+	match job:
+		"knight", "ranger": return 1.5
+		"monk": return 1.25
+		"wizard": return 1.3
+		"cleric": return 0.8
+	return 1.0
 
 func toggle_passive() -> void:
 	if not chosen or over: return
@@ -1402,10 +1407,12 @@ func refresh_power() -> void:
 	if passive_on:
 		match job:
 			"knight": Fx.dmg_mult *= 2.0
-			"monk": Fx.dmg_mult *= 0.8
-			"ranger": Fx.crit_chance = minf(0.9, Fx.crit_chance + 0.25)
-			"cleric": Fx.dmg_mult *= 0.7
-			"wizard": Fx.int_mult *= 1.6
+			"monk": Fx.dmg_mult *= 1.1
+			"ranger":
+				Fx.crit_chance = minf(0.9, Fx.crit_chance + 0.25)
+				Fx.dmg_mult *= 1.6
+			"cleric": Fx.dmg_mult *= 0.8
+			"wizard": Fx.int_mult *= 1.9
 	player_max = int((100 + 30 * level + 8 * stats.con + 100 * rank) * (1.5 if job == "ranger" else 1.0) * (1.0 + 0.03 * float(char_lv() - 1)) * pow(1.03, minf(float(level), 150.0)) * (1.0 + 0.2 * float(earrings)))
 
 func toggle_shop() -> void:
@@ -2496,7 +2503,7 @@ func _process(delta: float) -> void:
 	for gsl in gear:
 		gt[str(gsl).to_lower().replace(" ", "")] = 2 if gear[gsl].epic else 1
 	Fx.gear_tier = gt
-	Fx.rage_aura = passive_on and job == "knight"
+	Fx.rage_aura = passive_on and (job == "knight" or job == "ranger" or job == "monk")
 	if atk_cd > last_atk_cd + 0.01:
 		atk_anim = 0.3
 		Fx.atk_side = 1 - Fx.atk_side
@@ -2546,8 +2553,10 @@ func _process(delta: float) -> void:
 		player_pos += v * 276.0 * speed_mult * (1.5 if move_buff_t > 0.0 else 1.0) * delta
 	player_pos = player_pos.clamp(Vector2(80, 90), WORLD - Vector2(80, 80))
 	# attack
-	atk_cd -= delta * (1.4 if (passive_on and job == "monk") else 1.0)
-	if passive_on and job == "cleric" and phase == "night": lantern_hp = mini(lantern_max, lantern_hp + int(ceil(lantern_max * 0.01 * delta)))
+	atk_cd -= delta * (1.5 if (passive_on and job == "monk") else (1.4 if (passive_on and job == "ranger") else 1.0))
+	if passive_on and job == "cleric" and phase == "night":
+		lantern_hp = mini(lantern_max, lantern_hp + int(ceil(lantern_max * 0.02 * delta)))
+		player_hp = mini(player_max, player_hp + int(ceil(player_max * 0.01 * delta)))
 	combo_reset -= delta
 	swing = maxf(0.0, swing - delta)
 	if combo_reset <= 0.0: combo_i = 0
@@ -2582,8 +2591,8 @@ func _process(delta: float) -> void:
 			if randf() < 0.3: sfx("hit", -16.0, 2.8)
 	calm_t += delta
 	vamp_cd = maxf(0.0, vamp_cd - delta)
-	if passive_on and job == "knight" and chosen and not over and not paused and player_hp > 1:
-		crash_acc += float(player_max) * 0.05 * delta
+	if passive_on and (job == "knight" or job == "ranger" or job == "monk") and chosen and not over and not paused and player_hp > 1:
+		crash_acc += float(player_max) * (0.05 if job == "knight" else (0.03 if job == "ranger" else 0.02)) * delta
 		if crash_acc >= 1.0:
 			var lose: int = int(crash_acc)
 			crash_acc -= float(lose)
