@@ -46,8 +46,8 @@ var job := "monk"
 var level := 1
 var xp := 0
 var pending_cards := 0
-const SKILL_LEVELS := [1, 3, 5, 8]
-const WIZARD_LEVELS := [8, 1, 3, 5]  # Curse first, Meteor last
+const SKILL_LEVELS := [3, 10, 18, 26]
+const WIZARD_LEVELS := [26, 3, 10, 18]  # Curse first, Meteor last
 func skill_unlock(i: int) -> int:
 	return WIZARD_LEVELS[i] if job == "wizard" else SKILL_LEVELS[i]
 var speed_label: Label
@@ -56,7 +56,7 @@ var chosen := false
 var paused := false
 var choosing := false
 var cds := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
-const ADV_LEVELS := [12, 16]
+const ADV_LEVELS := [35, 45]
 const ADV_KEYS := ["Z", "X"]
 # max 6 skill slots (Q E R F Z X); each slot evolves with its skill level (tier 2 at Lv11, tier 3 at Lv21)
 const ADV := {
