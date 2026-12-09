@@ -177,6 +177,7 @@ func _init() -> void:
 	m.promote()
 	if m.rank != 2 or m.inv_cap() != 5: fails += 1; print("FAIL promote")
 	m.level = 50
+	for el in ["fire", "water", "wind", "earth"]: m.buy_elem_neck(el)
 	m.buy_necklace()
 	if not Fx.necklace: fails += 1; print("FAIL necklace")
 	m.items.append({"pos": m.player_pos, "kind": "coin", "val": 7, "t": 0.0})

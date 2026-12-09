@@ -108,7 +108,12 @@ static func ai_hero(ci: CanvasItem, p: Vector2, fx: float, style: String, pose: 
 		var gcol := Color(0.55, 0.8, 1.0, (0.22 + 0.12 * pulse) * a) if epics == 0 else Color(0.85, 0.55, 1.0, (0.30 + 0.15 * pulse) * a)
 		for d in [Vector2(2, 0), Vector2(-2, 0), Vector2(0, 2), Vector2(0, -2)]:
 			ai_draw(ci, name, feet, flip, gcol, sc * 1.03, bob, tilt, sx, sy, off + d)
+	var gh := 128.0 * sc
+	var gfeet := feet + off + Vector2(0, bob)
+	var gview: String = name.substr(("ai_" + style).length())
+	gear_overlay(ci, gfeet, gh, flip, a, gview, true)
 	ai_draw(ci, name, feet, flip, col, sc, bob, tilt, sx, sy, off)
+	gear_overlay(ci, gfeet, gh, flip, a, gview, false)
 	ai_parts(ci, style, name.substr(("ai_" + style).length()), feet + off, flip, col, sc, bob, tilt, sx, sy, a)
 	for k in epics * 2:
 		var ph2 := fmod(tm * 0.8 + k * 0.37, 1.0)
@@ -298,6 +303,93 @@ static func hero_sprite(ci: CanvasItem, p: Vector2, fx: float, style: String, po
 	for k in epics * 2:
 		var ph := fmod(tm * 0.8 + k * 0.37, 1.0)
 		ci.draw_circle(p + Vector2(sin(k * 2.3 + tm) * 18.0, 24.0 - ph * 70.0), 2.0 * (1.0 - ph) + 0.6, Color(0.85, 0.6, 1.0, (1.0 - ph) * a))
+
+
+# ---- worn equipment drawn as vector pieces (icons, equipment window and the field hero) ----
+static func gear_base_col(t: String) -> Color:
+	match t:
+		"helm", "armor", "gloves", "boots", "belt": return Color(0.72, 0.76, 0.84)
+		"crown", "ring", "earring", "anklet", "bracelet": return Color(1.0, 0.82, 0.3)
+		"necklace": return Color(0.9, 0.9, 1.0)
+		"cape": return Color(0.7, 0.15, 0.2)
+		"tabard": return Color(0.9, 0.88, 0.75)
+	return Color.WHITE
+
+static func gear_col_for(t: String, tier: int) -> Color:
+	var c := gear_base_col(t)
+	if tier >= 2: return c.lerp(Color(0.8, 0.4, 1.0), 0.45)
+	return c.lerp(Color(0.4, 0.7, 1.0), 0.3)
+
+static func gear_piece(ci: CanvasItem, t: String, c: Vector2, u: float, col: Color, a := 1.0) -> void:
+	var dk := col.darkened(0.45)
+	dk.a = a
+	col.a = a
+	var hi := col.lightened(0.5)
+	match t:
+		"helm":
+			ci.draw_arc(c + Vector2(0, 2) * u, 12.0 * u, PI, TAU, 14, col, 6.0 * u)
+			ci.draw_line(c + Vector2(-12, 3) * u, c + Vector2(12, 3) * u, dk, 3.0 * u)
+			ci.draw_line(c + Vector2(0, -10) * u, c + Vector2(0, -16) * u, hi, 3.0 * u)
+		"armor":
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-13, -10) * u, c + Vector2(13, -10) * u, c + Vector2(10, 12) * u, c + Vector2(-10, 12) * u]), col)
+			ci.draw_polyline(PackedVector2Array([c + Vector2(-13, -10) * u, c + Vector2(13, -10) * u, c + Vector2(10, 12) * u, c + Vector2(-10, 12) * u, c + Vector2(-13, -10) * u]), dk, 2.0 * u)
+			ci.draw_line(c + Vector2(0, -10) * u, c + Vector2(0, 12) * u, hi, 2.0 * u)
+		"gloves":
+			for sx in [-1.0, 1.0]:
+				ci.draw_circle(c + Vector2(sx * 8, 2) * u, 6.0 * u, col)
+				ci.draw_rect(Rect2(c + Vector2(sx * 8 - 4, -8) * u, Vector2(8, 6) * u), dk)
+		"boots":
+			for sx in [-1.0, 1.0]:
+				ci.draw_rect(Rect2(c + Vector2(sx * 8 - 4, -9) * u, Vector2(8, 12) * u), col)
+				ci.draw_rect(Rect2(c + Vector2(sx * 8 - (6 if sx < 0 else 3), 2) * u, Vector2(9, 5) * u), dk)
+		"cape":
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-8, -12) * u, c + Vector2(8, -12) * u, c + Vector2(15, 14) * u, c + Vector2(-15, 14) * u]), col)
+			ci.draw_line(c + Vector2(-8, -12) * u, c + Vector2(8, -12) * u, hi, 3.0 * u)
+		"belt":
+			ci.draw_rect(Rect2(c + Vector2(-15, -3) * u, Vector2(30, 6) * u), dk)
+			ci.draw_rect(Rect2(c + Vector2(-4, -5) * u, Vector2(8, 10) * u), Color(1.0, 0.85, 0.3, a))
+		"ring":
+			ci.draw_arc(c + Vector2(0, 3) * u, 8.0 * u, 0.0, TAU, 16, col, 3.0 * u)
+			ci.draw_circle(c + Vector2(0, -6) * u, 4.0 * u, hi)
+		"earring":
+			ci.draw_arc(c + Vector2(0, -6) * u, 4.0 * u, 0.0, TAU, 10, col, 2.0 * u)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -1) * u, c + Vector2(5, 7) * u, c + Vector2(0, 15) * u, c + Vector2(-5, 7) * u]), Color(1.0, 0.35, 0.45, a))
+		"necklace":
+			ci.draw_arc(c + Vector2(0, -8) * u, 13.0 * u, 0.4, PI - 0.4, 14, col, 2.5 * u)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0, 6) * u, c + Vector2(5, 11) * u, c + Vector2(0, 16) * u, c + Vector2(-5, 11) * u]), Color(0.4, 0.85, 1.0, a))
+		"crown":
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-13, 8) * u, c + Vector2(-13, -8) * u, c + Vector2(-6, 0) * u, c + Vector2(0, -12) * u, c + Vector2(6, 0) * u, c + Vector2(13, -8) * u, c + Vector2(13, 8) * u]), col)
+			ci.draw_circle(c + Vector2(0, 1) * u, 3.0 * u, Color(1.0, 0.3, 0.4, a))
+		"tabard":
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-7, -14) * u, c + Vector2(7, -14) * u, c + Vector2(7, 14) * u, c + Vector2(0, 9) * u, c + Vector2(-7, 14) * u]), col)
+			ci.draw_line(c + Vector2(0, -14) * u, c + Vector2(0, 10) * u, hi, 2.0 * u)
+		"anklet":
+			ci.draw_arc(c, 10.0 * u, PI * 0.1, PI * 0.9, 12, col, 3.0 * u)
+			ci.draw_circle(c + Vector2(0, 10) * u, 3.0 * u, hi)
+		"bracelet":
+			ci.draw_arc(c, 10.0 * u, 0.0, TAU, 16, col, 4.0 * u)
+			ci.draw_circle(c + Vector2(0, -10) * u, 3.0 * u, hi)
+
+# worn pieces on a hero: feet = bottom centre, h = sprite height in pixels, view = "" (side), "_front" or "_back"
+static func gear_overlay(ci: CanvasItem, feet: Vector2, h: float, flip: bool, a: float, view: String, behind: bool) -> void:
+	if gear_tier.is_empty(): return
+	var u: float = h / 128.0
+	var sgn := -1.0 if flip else 1.0
+	var wx := 1.0 if view == "_front" or view == "_back" else 0.55
+	var front: bool = view != "_back"
+	var us := 0.55 * u
+	if behind:
+		if gear_tier.has("cape"): gear_piece(ci, "cape", feet + Vector2((-8.0 if view == "" else 0.0) * sgn * u, -62.0 * u), us * 1.4, gear_col_for("cape", gear_tier["cape"]), 0.85 * a)
+		return
+	var items := [["boots", "boots", 0.0, 7.0, 0.9], ["anklet", "anklet", 0.0, 14.0, 0.8], ["armor", "armor", 0.0, 60.0, 1.1], ["belt", "belt", 0.0, 46.0, 1.0],
+		["gloves", "gloves", 0.0, 44.0, 1.2 if view != "" else 0.9], ["bracelet", "bracelet", 0.0, 52.0, 0.6], ["helm", "helm", 0.0, 104.0, 1.15], ["crown", "crown", 0.0, 118.0, 0.95]]
+	if front:
+		items.append_array([["tabard", "tabard", 0.0, 40.0, 1.2], ["necklace", "necklace", 0.0, 84.0, 0.8], ["earring", "earring", -13.0, 98.0, 0.6], ["earring", "earring2", 13.0, 98.0, 0.6],
+			["ring", "ring", -24.0, 38.0, 0.45], ["ring", "ring2", 24.0, 38.0, 0.45]])
+	for it in items:
+		var key: String = it[1]
+		if not gear_tier.has(key): continue
+		gear_piece(ci, str(it[0]), feet + Vector2(float(it[2]) * wx * sgn * u, -float(it[3]) * u), us * float(it[4]), gear_col_for(str(it[0]), gear_tier[key]), a)
 
 static func L(s: String) -> String:
 	if lang != "ko": return s

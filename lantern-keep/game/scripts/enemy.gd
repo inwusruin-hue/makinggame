@@ -74,7 +74,7 @@ func setup(k: String, wave: int) -> void:
 		"spider": hp_m = 0.9; sp_m = 1.25
 		"ogre": hp_m = 3.5; sp_m = 0.55; ac += 2; atk_dmg = 12; reach = 62.0
 		"archer": hp_m = 0.8; sp_m = 0.9; atk_dmg = 7; reach = 300.0
-		"boss": hp_m = 200.0; sp_m = 0.4; ac += 3; atk_dmg = 20; reach = 90.0
+		"boss": hp_m = 120.0; sp_m = 0.4; ac += 3; atk_dmg = 20; reach = 90.0
 	var early := exp(-float(wave - 1) / 4.5)  # tougher first waves that fade out, so power growth is felt
 	max_hp = int(minf(53.2 * grow(1.255, wave, 150, 6.0) * hp_m * (1.0 + 1.4 * early), 4.0e18))
 	hp = max_hp
