@@ -129,7 +129,7 @@ static func ai_hero(ci: CanvasItem, p: Vector2, fx: float, style: String, pose: 
 	var gh := 128.0 * gsc
 	var gfeet := feet + off + Vector2(0, bob)
 	var gview: String = name.substr(("ai_" + style).length())
-	gear_overlay(ci, gfeet, gh, flip, a, gview, true)
+	gear_overlay_t(ci, gfeet, gh, flip, a, gview, true, tilt, sx, sy)
 	if rage_aura:
 		# flame aura that hugs the body outline, like a super form: stacked tinted copies of the sprite that lick upward
 		var layers := [[1.20, Color(0.8, 0.02, 0.0, 0.28), 0.0], [1.13, Color(1.0, 0.1, 0.03, 0.38), 1.3], [1.08, Color(1.0, 0.35, 0.06, 0.5), 2.6], [1.04, Color(1.0, 0.7, 0.2, 0.55), 3.9]]
@@ -144,7 +144,7 @@ static func ai_hero(ci: CanvasItem, p: Vector2, fx: float, style: String, pose: 
 			var ph3 := fmod(tm * 1.3 + ei * 0.29, 1.0)
 			ci.draw_circle(p + Vector2(sin(ei * 2.7 + tm * 3.0) * 20.0, 28.0 - ph3 * 80.0), 3.2 * (1.0 - ph3) + 0.6, Color(1.0, 0.4 + 0.4 * ph3, 0.08, (1.0 - ph3) * a))
 	ai_draw(ci, name, feet, flip, col, sc, bob, tilt, sx, sy, off)
-	gear_overlay(ci, gfeet, gh, flip, a, gview, false)
+	gear_overlay_t(ci, gfeet, gh, flip, a, gview, false, tilt, sx, sy)
 	if not px: ai_parts(ci, style, name.substr(("ai_" + style).length()), feet + off, flip, col, sc, bob, tilt, sx, sy, a)
 	if px and punch_prog < 1.0: px_attack_fx(ci, style, feet + off + Vector2(0, bob), sgn, a)
 	for k in epics * 2:
@@ -430,6 +430,14 @@ static func gear_w(ci: CanvasItem, t: String, c: Vector2, w: float, a: float, ti
 	# draw a gear icon so that it is w pixels wide, centred on c
 	var sz: float = float(GEAR_TEX_SIZE.get(t, 24.0))
 	gear_piece(ci, t, c, w / sz, gear_col_for(t, tier), a, tier)
+
+static func gear_overlay_t(ci: CanvasItem, feet: Vector2, h: float, flip: bool, a: float, view: String, behind: bool, tilt: float, sx: float, sy: float) -> void:
+	# worn gear follows the body: same lean / squash as the sprite it is worn on
+	if gear_tier.is_empty(): return
+	var sgn := -1.0 if flip else 1.0
+	ci.draw_set_transform(feet, tilt * sgn, Vector2(sx, sy))
+	gear_overlay(ci, Vector2.ZERO, h, flip, a, view, behind)
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 static func gear_overlay(ci: CanvasItem, feet: Vector2, h: float, flip: bool, a: float, view: String, behind: bool) -> void:
 	if gear_tier.is_empty(): return
