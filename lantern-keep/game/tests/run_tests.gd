@@ -71,7 +71,7 @@ func _init() -> void:
 	for w in [1, 2, 3]:
 		var cnt := int(5.0 * pow(1.8, w - 1))
 		if w == 3 and cnt != 16: fails += 1; print("FAIL count ", cnt)
-	if m.castle_max(3) != 11: fails += 1; print("FAIL castle max ", m.castle_max(3))
+	if m.castle_max(3) != 75: fails += 1; print("FAIL castle max ", m.castle_max(3))
 	m.lantern_hp = 0
 	m.end_game(false)
 	if not m.over_box.visible: fails += 1; print("FAIL over box")

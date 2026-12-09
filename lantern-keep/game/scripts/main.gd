@@ -2938,7 +2938,10 @@ func castle_max(w: int) -> int:
 	# tracks monster damage growth (1.14/wave up to wave 150, then polynomial)
 	var gw: float = pow(1.14, mini(maxi(w - 1, 0), 150))
 	if w > 151: gw *= pow(float(w) / 151.0, 6.0)
-	return maxi(10, int(minf(15.0 * 0.3 * gw * castle_mult * keep_hp_mult() * (2.0 if w < 20 else 1.0), 4.0e18)))
+	# early waves: castle must survive at least ~6 enemy hits, fading out between wave 10 and 20
+	var est_hit: float = 10.5 * pow(1.095, float(maxi(w - 1, 0)))
+	var floor_hp: float = 6.0 * est_hit * clampf((20.0 - float(w)) / 10.0, 0.0, 1.0) * castle_mult * keep_hp_mult()
+	return maxi(10, int(minf(maxf(15.0 * 0.3 * gw * castle_mult * keep_hp_mult() * (2.0 if w < 20 else 1.0), floor_hp), 4.0e18)))
 
 func start_night() -> void:
 	phase = "night"
@@ -2955,7 +2958,7 @@ func start_night() -> void:
 	var old_max := lantern_max
 	lantern_max = castle_max(wave)
 	lantern_hp += lantern_max - old_max
-	to_spawn = int(minf(5.0 * pow(1.8, mini(wave - 1, 40)) * (1.0 + 1.5 * exp(-float(wave - 1) / 4.5)), 300.0 + 60.0 * sqrt(float(wave))))
+	to_spawn = int(minf(5.0 * pow(1.8, mini(wave - 1, 40)) * (1.0 + 0.3 * exp(-float(wave - 1) / 4.5)), 300.0 + 60.0 * sqrt(float(wave))))
 	wave_total = to_spawn
 	spawn_cd = 0.0
 	if wave % 10 == 0: spawn_boss()
@@ -3052,7 +3055,7 @@ func on_player_hit(d: int) -> void:
 		hurt_t = 0.3
 		Fx.popup_text(self, player_pos, "DODGE", Color(0.6, 1.0, 0.9))
 		return
-	var dmg := maxi(1, int(d * 0.95 * passive_taken() * (0.5 if shield_t > 0.0 else 1.0) * (1.0 - minf(0.3, 0.005 * stats.str))))
+	var dmg := maxi(1, int(d * 0.95 * lerpf(0.4, 1.0, clampf(float(wave - 1) / 12.0, 0.0, 1.0)) * passive_taken() * (0.5 if shield_t > 0.0 else 1.0) * (1.0 - minf(0.3, 0.005 * stats.str))))
 	player_hp -= dmg
 	hurt_t = 0.4
 	calm_t = 0.0
