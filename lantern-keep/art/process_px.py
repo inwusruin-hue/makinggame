@@ -17,8 +17,8 @@ def cut(im, THR=34):
     out = im.convert('RGBA'); out.putalpha(am); return out
 
 for name, (f, th) in JOBS.items():
-    for suf in ('', '_back'):
-        im = cut(Image.open(os.path.join(SRC, '%s%s.jpg' % (f, '_side' if suf == '' else '_back'))))
+    for suf in ('', '_back', '_front'):
+        im = cut(Image.open(os.path.join(SRC, '%s%s.jpg' % (f, '_side' if suf == '' else suf))))
         bb = im.getchannel('A').point(lambda v: 255 if v > 40 else 0).getbbox()
         im = im.crop(bb); s = th / im.height
         im = im.resize((max(1, round(im.width * s)), th), Image.BOX)

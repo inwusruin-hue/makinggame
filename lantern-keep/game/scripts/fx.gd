@@ -16,7 +16,7 @@ static var hero_tier := 0
 static var power := 0.0
 static var int_mult := 1.0
 static var use_sprites := true
-static var pixel_skin := false  # pixel skins lack front view + animated arms/weapons: off until those exist
+static var pixel_skin := true
 static var _tex := {}
 static var punch_prog := 1.0
 static var hero_moving := false
@@ -146,6 +146,7 @@ static func ai_hero(ci: CanvasItem, p: Vector2, fx: float, style: String, pose: 
 	ai_draw(ci, name, feet, flip, col, sc, bob, tilt, sx, sy, off)
 	gear_overlay(ci, gfeet, gh, flip, a, gview, false)
 	if not px: ai_parts(ci, style, name.substr(("ai_" + style).length()), feet + off, flip, col, sc, bob, tilt, sx, sy, a)
+	if px and punch_prog < 1.0: px_attack_fx(ci, style, feet + off + Vector2(0, bob), sgn, a)
 	for k in epics * 2:
 		var ph2 := fmod(tm * 0.8 + k * 0.37, 1.0)
 		ci.draw_circle(p + Vector2(sin(k * 2.3 + tm) * 14.0, 22.0 - ph2 * 56.0), 2.0 * (1.0 - ph2) + 0.6, Color(0.85, 0.6, 1.0, (1.0 - ph2) * a))
@@ -444,6 +445,46 @@ static func gear_overlay(ci: CanvasItem, feet: Vector2, h: float, flip: bool, a:
 			gear_piece(ci, pc, feet + Vector2(-0.3 * px, py), us * float(it[4]), col, a, tr)
 		else:
 			gear_piece(ci, pc, feet + Vector2(px, py), us * float(it[4]), col, a, tr)
+
+# attack effects for the pixel skins (their arms / weapons are part of the picture, so the blows are drawn on top)
+static func px_attack_fx(ci: CanvasItem, style: String, feet: Vector2, sgn: float, a: float) -> void:
+	var pr: float = punch_prog
+	var k := sin(pr * PI)
+	var d := Vector2(sgn, clampf(face_vy, -1.0, 1.0) * 0.8).normalized()
+	var perp := Vector2(-d.y, d.x)
+	var hand := feet + Vector2(sgn * 10.0, -44.0)
+	match style:
+		"monk":
+			for fi in 2:
+				var side: float = (1.0 if fi == 0 else -1.0)
+				var reach: float = (14.0 + 52.0 * k) if (fi == atk_side % 2) else (8.0 + 20.0 * k)
+				var fp: Vector2 = hand + d * reach + perp * side * 11.0
+				for ti in 4:
+					ci.draw_circle(fp - d * ti * 9.0, 12.0 - ti * 2.5, Color(1.0, 0.45 + 0.1 * ti, 0.1, (0.55 - ti * 0.12) * a))
+				ci.draw_circle(fp, 11.0, Color(1.0, 0.55, 0.12, 0.9 * a))
+				ci.draw_circle(fp, 6.0, Color(1.0, 0.95, 0.6, a))
+		"knight":
+			var c0 := feet + Vector2(0, -42.0)
+			var sw := lerpf(-1.5, 1.2, pr) * sgn
+			var base_a := d.angle()
+			ci.draw_arc(c0, 56.0, base_a + minf(sw, -1.5 * sgn), base_a + sw, 18, Color(1.0, 0.5, 0.15, 0.7 * k * a), 12.0)
+			ci.draw_arc(c0, 56.0, base_a + minf(sw, -1.5 * sgn), base_a + sw, 18, Color(1, 1, 1, 0.9 * k * a), 4.0)
+		"ranger":
+			for si in 2:
+				var ang := d.angle() + (-0.9 + si * 1.8) * sgn
+				var from := hand + Vector2.from_angle(ang) * 10.0
+				ci.draw_line(from, from + Vector2.from_angle(ang + 0.4 * sgn) * (46.0 * k + 8.0), Color(0.4, 1.0, 0.4, 0.9 * a), 6.0)
+				ci.draw_line(from, from + Vector2.from_angle(ang + 0.4 * sgn) * (46.0 * k + 8.0), Color(1, 1, 0.9, a), 2.0)
+		"cleric":
+			for ni in 3:
+				var np := hand + d * (18.0 + ni * 16.0 + 30.0 * pr) + Vector2(0, -10.0 - ni * 6.0 - pr * 14.0)
+				ci.draw_circle(np, 4.0, Color(1.0, 0.95, 0.5, (1.0 - pr) * a))
+				ci.draw_line(np + Vector2(3.5, 0), np + Vector2(3.5, -11), Color(1.0, 0.95, 0.5, (1.0 - pr) * a), 2.0)
+		"wizard", "bowman":
+			var tp := hand + d * (16.0 + 30.0 * pr)
+			var col := Color(0.5, 0.75, 1.0) if style == "wizard" else Color(0.5, 1.0, 0.9)
+			ci.draw_circle(tp, 10.0 + 12.0 * k, Color(col.r, col.g, col.b, 0.35 * a))
+			ci.draw_circle(tp, 5.0 + 4.0 * k, Color(1, 1, 1, 0.9 * a))
 
 static func L(s: String) -> String:
 	if lang != "ko": return s
