@@ -167,6 +167,7 @@ func _init() -> void:
 	if m.skill_lv[0] != 2: fails += 1; print("FAIL skill upgrade")
 	m.class_change("knight")
 	if m.rank != 1 or m.inv_cap() != 5: fails += 1; print("FAIL class change")
+	m.wave = 25
 	m.promote()
 	if m.rank != 2 or m.inv_cap() != 5: fails += 1; print("FAIL promote")
 	m.buy_necklace()

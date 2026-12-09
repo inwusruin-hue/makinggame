@@ -39,7 +39,7 @@ func setup(k: String, wave: int) -> void:
 		"archer": hp_m = 0.8; sp_m = 0.9; atk_dmg = 7; reach = 300.0
 		"boss": hp_m = 8.0; sp_m = 0.4; ac += 3; atk_dmg = 20; reach = 90.0
 	var early := exp(-float(wave - 1) / 4.5)  # tougher first waves that fade out, so power growth is felt
-	max_hp = int(30.0 * pow(1.245, wave - 1) * hp_m * (1.0 + 1.4 * early))
+	max_hp = int(38.0 * pow(1.245, wave - 1) * hp_m * (1.0 + 1.4 * early))
 	hp = max_hp
 	ac += int(wave * 0.5)
 	speed = (70.0 + minf(wave * 3.0, 60.0)) * sp_m * (1.0 + 0.3 * early)
@@ -65,9 +65,9 @@ func _process(delta: float) -> void:
 	else:
 		atk_cd -= delta
 		if atk_cd <= 0.0:
-			atk_cd = 1.0
+			atk_cd = 1.0 / 1.3
 			if kind == "archer":
-				atk_cd = 1.7
+				atk_cd = 1.7 / 1.3
 				shot.emit(position + Vector2(0, -10), (Fx.player_pos if chasing else target), atk_dmg)
 			elif chasing: hit_player.emit(atk_dmg)
 			else: hit_lantern.emit(atk_dmg)

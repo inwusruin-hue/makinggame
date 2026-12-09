@@ -168,7 +168,9 @@ func ds(font: Font, pos: Vector2, text: String, al := HORIZONTAL_ALIGNMENT_LEFT,
 
 func gname(g: Dictionary) -> String:
 	var parts := str(g.name).split(" ")
-	return ("%s %s" % [L(parts[0]), L(str(g.slot))]) if Fx.lang == "ko" else str(g.name)
+	var en: int = int(g.get("enh", 0))
+	var suf := (" +%d" % en) if en > 0 else ""
+	return (("%s %s" % [L(parts[0]), L(str(g.slot))]) if Fx.lang == "ko" else str(g.name)) + suf
 
 func c3(r: float, g: float, b: float) -> Color:
 	return Color(r * _dm, g * _dm, b * _dm)
@@ -334,6 +336,8 @@ const MAIN_STAT := {"monk": "con", "knight": "str", "ranger": "dex", "cleric": "
 var cur_cards: Array = []
 var auto_on := false
 var auto_btn: Button
+var slot_btn: Button
+var slot_ready := false
 var sound_btn: Button
 var sound_on := true
 
@@ -552,8 +556,8 @@ func buy_keep() -> void:
 	sfx("boom", 2.0, 0.8)
 	build_shop()
 const GEAR_SLOTS := ["Helm", "Armor", "Gloves", "Boots", "Cape", "Belt", "Ring", "Earring", "Necklace"]
-const GEAR_EPIC := ["Dragon", "Phoenix", "Abyss", "Titan"]
-const GEAR_RARE := ["Silver", "Azure", "Crimson", "Jade"]
+const GEAR_EPIC := ["Dragon", "Phoenix", "Abyss", "Titan", "Leviathan", "Griffin", "Eclipse", "Valkyrie", "Inferno", "Glacier", "Thunder", "Sovereign", "Starfall", "Reaper"]
+const GEAR_RARE := ["Silver", "Azure", "Crimson", "Jade", "Iron", "Bronze", "Frost", "Ember", "Storm", "Moss", "Amber", "Onyx", "Ivory", "Cobalt"]
 var select_box: Control
 var pause_box: Control
 var card_box: Control
@@ -791,6 +795,15 @@ func _ready() -> void:
 	auto_btn.focus_mode = Control.FOCUS_NONE
 	auto_btn.pressed.connect(toggle_auto)
 	cl.add_child(auto_btn)
+	slot_btn = Button.new()
+	slot_btn.text = L("SLOT (Y)")
+	slot_btn.position = Vector2(20, 318)
+	slot_btn.custom_minimum_size = Vector2(160, 40)
+	slot_btn.focus_mode = Control.FOCUS_NONE
+	slot_btn.add_theme_font_size_override("font_size", 20)
+	slot_btn.visible = false
+	slot_btn.pressed.connect(spin_slot)
+	cl.add_child(slot_btn)
 	sound_btn = Button.new()
 	sound_btn.text = L("Sound: ON")
 	sound_btn.position = Vector2(465, 8)
@@ -1089,7 +1102,7 @@ func click_skill(mp: Vector2) -> void:
 		if i < 2 and Rect2(Vector2(868 + (4 + i) * 72 - 32, 664 - 32), Vector2(64, 64)).has_point(mp):
 			use_adv(i)
 			return
-	if rank >= 1 and Rect2(Vector2(796 - 32, 664 - 32), Vector2(64, 64)).has_point(mp):
+	if rank >= 1 and sub_job != "" and Rect2(Vector2(796 - 32, 664 - 32), Vector2(64, 64)).has_point(mp):
 		use_sub()
 
 func touch_input(event: InputEvent) -> void:
@@ -1135,6 +1148,7 @@ func _input(event: InputEvent) -> void:
 			elif event.keycode == KEY_E: pick_card(2)
 			return
 		if event.keycode == KEY_V: toggle_auto()
+		if event.keycode == KEY_Y: spin_slot()
 		if event.keycode == KEY_M: toggle_sound()
 		if event.keycode == KEY_B: toggle_shop()
 		if event.keycode == KEY_H: toggle_help()
@@ -1153,6 +1167,28 @@ func open_catalog() -> void:
 	cat.m = self
 	get_node("CL").add_child(cat)
 	cat.open()
+
+func spin_slot() -> void:
+	if not slot_ready or over or not chosen: return
+	slot_ready = false
+	if slot_btn != null: slot_btn.visible = false
+	sfx("rise", 0.0, 1.4)
+	if randf() < 0.001:
+		drop_gear(true, player_pos + Vector2(0, -40))
+		Fx.popup_text(self, player_pos + Vector2(0, -110), L("JACKPOT!"), Color(1.0, 0.85, 0.3))
+		cam_punch = maxf(cam_punch, 0.12)
+		add_ring(player_pos, Color(1.0, 0.85, 0.3), 320.0, 0.8)
+		return
+	var keys: Array = ["potion", "potion", "bomb", "haste", "shield", "freeze", "elixir", "mega"]
+	var k: String = keys[randi() % keys.size()]
+	if inv.size() < inv_cap():
+		inv.append(k)
+		Fx.popup_text(self, player_pos + Vector2(0, -80), "SLOT: " + str(L(SHOP_ITEMS[k][0])).split(" (")[0], Color(0.6, 1.0, 0.8))
+	else:
+		var g2: int = int(SHOP_ITEMS[k][1]) / 2
+		gold += g2
+		Fx.popup_text(self, player_pos + Vector2(0, -80), L("Inventory full: +%dg") % g2, Color(1.0, 0.85, 0.3))
+	add_ring(player_pos, Color(0.6, 1.0, 0.8), 140.0, 0.4)
 
 func toggle_auto() -> void:
 	auto_on = not auto_on
@@ -1280,6 +1316,27 @@ func sell_bag(i: int) -> void:
 	sfx("note", -4.0, 1.2)
 	build_equip()
 
+func gear_enh_cost(g: Dictionary) -> int:
+	return int((40.0 + 0.5 * gear_score(g)) * pow(1.2, int(g.get("enh", 0))) * (1.0 + 0.04 * wave))
+
+func enhance_gear(slot: String) -> void:
+	if not gear.has(slot): return
+	var g: Dictionary = gear[slot]
+	var c := gear_enh_cost(g)
+	if gold < c: return
+	gold -= c
+	var da := maxi(1, int(float(g.get("ba", g.atk)) * 0.12))
+	var dm := maxi(1, int(float(g.get("bm", g.mag)) * 0.12))
+	g.atk = int(g.atk) + da
+	g.mag = int(g.mag) + dm
+	g.enh = int(g.get("enh", 0)) + 1
+	atk_bonus += da
+	mag_bonus += dm
+	var col := gear_col(g)
+	power_up_fx("%s +%d" % [L("Enhanced"), int(g.enh)], col, int(g.enh) % 5 == 0)
+	add_ring(player_pos, col, 90.0 + 12.0 * minf(float(g.enh), 20.0), 0.4)
+	build_equip()
+
 func sell_equipped(slot: String) -> void:
 	if not gear.has(slot): return
 	var g: Dictionary = gear[slot]
@@ -1387,6 +1444,13 @@ func build_equip() -> void:
 			cur.text = L(L("Equipped: %s\nATK +%d   MAG +%d") % [gname(g), g.atk, g.mag])
 			cur.add_theme_color_override("font_color", gear_col(g).lightened(0.3))
 			det.add_child(cur)
+			var ecb := Button.new()
+			ecb.text = L(L("Enhance +%d   (%dg)") % [int(g.get("enh", 0)) + 1, gear_enh_cost(g)])
+			ecb.disabled = gold < gear_enh_cost(g)
+			ecb.focus_mode = Control.FOCUS_NONE
+			ecb.add_theme_font_size_override("font_size", 18)
+			ecb.pressed.connect(enhance_gear.bind(equip_sel))
+			det.add_child(ecb)
 			var sb := Button.new()
 			sb.text = L(L("Sell equipped  (+%dg)") % sell_price(g))
 			sb.focus_mode = Control.FOCUS_NONE
@@ -1583,10 +1647,15 @@ func shop_label(text: String, size := 18, col := Color.WHITE) -> void:
 	l.add_theme_color_override("font_color", col)
 	shop_list.add_child(l)
 
+const TIER_PRE := ["Awakened", "Celestial", "Mythic"]
+const SKILL_MAX := 60
+
 func evo_name(i: int) -> String:
 	var base: String = str(JOBS[job].skills[i][0]) if i < 4 else str(ADV[job][i - 4][0])
-	var t := mini(skill_tier(i), 2)
-	return L(base if t == 0 else str(EVO[job][i][t - 1]))
+	var t := skill_tier(i)
+	if t == 0: return L(base)
+	if t <= 2: return L(str(EVO[job][i][t - 1]))
+	return L(TIER_PRE[mini(t - 3, 2)]) + " " + L(str(EVO[job][i][1]))
 
 func skill_tier(i: int) -> int:
 	return (skill_lv[i] - 1) / 10
@@ -1646,8 +1715,8 @@ func build_shop() -> void:
 				var req_lv: int = skill_unlock(i) if i < 4 else ADV_LEVELS[i - 4]
 				var desc: String = L(SKILL_DESC[job][i]) if i < 4 else L(ADV_DESC[job][i - 4])
 				var nxt := ""
-				if skill_lv[i] % 10 == 0 and skill_lv[i] < 30: nxt = L("  EVOLVES -> %s") % EVO[job][i][skill_lv[i] / 10 - 1]
-				shop_card("skill" + keys[mini(i, 3)], L("%s %s  Lv %d") % [keys[i], evo_name(i), skill_lv[i]], desc + nxt, L("%dg") % skill_cost(i) if level >= req_lv else L("Unlocks at Lv %d") % req_lv, gold >= skill_cost(i) and level >= req_lv and skill_lv[i] < 30, upgrade_skill.bind(i))
+				if skill_lv[i] % 10 == 0 and skill_lv[i] < SKILL_MAX: nxt = L("  EVOLVES -> %s") % (str(EVO[job][i][skill_lv[i] / 10 - 1]) if skill_lv[i] < 30 else L(TIER_PRE[mini(skill_lv[i] / 10 - 3, 2)]) + " " + str(EVO[job][i][1]))
+				shop_card("skill" + keys[mini(i, 3)], L("%s %s  Lv %d") % [keys[i], evo_name(i), skill_lv[i]], desc + nxt, L("%dg") % skill_cost(i) if level >= req_lv else L("Unlocks at Lv %d") % req_lv, gold >= skill_cost(i) and level >= req_lv and skill_lv[i] < SKILL_MAX, upgrade_skill.bind(i))
 		4:
 			shop_card("keep", L("Enhance %s +%d") % [L(KEEP_NAMES[keep_stage]), keep_enh + 1], L("Castle HP +2%, barrier up, attack +1%. Endless."), L("%dg") % enh_cost(), gold >= enh_cost(), shop_enh)
 			if keep_stage < KEEP_MAX:
@@ -1659,8 +1728,9 @@ func build_shop() -> void:
 			if rank == 0:
 				for jk in ["monk", "knight", "ranger", "cleric", "wizard"]:
 					if jk != job: shop_card("class", L("Learn %s") % JOBS[jk].skills[0][0], L("Class change: use %s's first skill (key T). Needs Lv 10.") % L(JOBS[jk].name), "400g", level >= 10 and gold >= 400, class_change.bind(jk))
-			elif rank == 1:
-				shop_card("promote", "PROMOTION", L("5 slots, +50% damage, +100 HP, stronger skills. Needs Lv 25."), "2000g", level >= 25 and gold >= 2000, promote)
+			if rank == 1: pass
+			if rank < 2:
+				shop_card("promote", "PROMOTION", L("Promotion: skill effects 1.5x bigger and flashier, basic attack range x2, +damage, +100 HP. Needs wave 25."), "2000g", wave >= 25 and gold >= 2000, promote)
 			else:
 				shop_card("promote", "Promoted", "You have reached the top rank.", "MAX", false, func(): pass)
 
@@ -1692,7 +1762,7 @@ func buy_necklace() -> void:
 	build_shop()
 
 func upgrade_skill(i: int) -> void:
-	if gold < skill_cost(i): return
+	if gold < skill_cost(i) or skill_lv[i] >= SKILL_MAX: return
 	gold -= skill_cost(i)
 	skill_lv[i] += 1
 	sfx("note", 0.0, 1.3)
@@ -1700,6 +1770,10 @@ func upgrade_skill(i: int) -> void:
 		sfx("boom", -4.0, 1.2)
 		Fx.popup_text(self, player_pos + Vector2(0, -70), L("EVOLVED: %s") % evo_name(i), Color(1.0, 0.9, 0.4))
 		add_ring(player_pos, JOBS[job].col, 220.0, 0.7)
+		for k in mini(skill_tier(i), 5):
+			add_ring(player_pos, Color.from_hsv(0.12 + 0.1 * k, 0.5, 1.0), 260.0 + 60.0 * k, 0.8 + 0.1 * k)
+		shake = maxf(shake, 16.0)
+		cam_punch = maxf(cam_punch, 0.1)
 	build_shop()
 
 func class_change(jk: String) -> void:
@@ -1721,7 +1795,7 @@ func power_up_fx(extra: String, col: Color, big := false) -> void:
 	if big: sfx("boom", -2.0, 1.2)
 
 func promote() -> void:
-	if gold < 2000 or level < 25: return
+	if gold < 2000 or wave < 25 or rank >= 2: return
 	gold -= 2000
 	rank = 2
 	refresh_power()
@@ -2103,6 +2177,8 @@ func _process(delta: float) -> void:
 			gold += bonus
 			Fx.popup_text(self, player_pos + Vector2(0, -50), L("WAVE CLEAR  +%dg") % bonus, Color(1.0, 0.9, 0.3))
 			pending_cards += 1
+			slot_ready = true
+			if slot_btn != null: slot_btn.visible = true
 			save_game()
 			lantern_hp = mini(lantern_max, lantern_hp + int(lantern_max * 0.04))
 	if lantern_hp <= 0: end_game(false)
@@ -2193,8 +2269,12 @@ func drop_gear(epic: bool, pos: Vector2) -> void:
 	var base: int = (24 if epic else 6) * 1
 	var a := int(base * tier_pow * randf_range(0.8, 1.2))
 	var m := int(base * tier_pow * randf_range(0.8, 1.2))
-	var nm: String = "%s %s" % [(GEAR_EPIC if epic else GEAR_RARE)[randi() % 4], slot]
-	var g := {"name": nm, "atk": a, "mag": m, "epic": epic, "slot": slot}
+	var pool: Array = GEAR_EPIC if epic else GEAR_RARE
+	var pi := randi() % pool.size()
+	if pi % 3 == 1: m = int(m * 0.6); a = int(a * 1.35)
+	elif pi % 3 == 2: a = int(a * 0.6); m = int(m * 1.35)
+	var nm: String = "%s %s" % [pool[pi], slot]
+	var g := {"name": nm, "atk": a, "mag": m, "epic": epic, "slot": slot, "enh": 0, "ba": a, "bm": m}
 	var col := Color(0.8, 0.4, 1.0) if epic else Color(0.4, 0.7, 1.0)
 	var old: Dictionary = gear.get(slot, {})
 	if old.is_empty() or gear_score(g) > gear_score(old):
@@ -2724,7 +2804,7 @@ func body_r(e) -> float:
 	return {"slime": 20.0, "bat": 18.0, "spider": 22.0, "archer": 18.0, "ogre": 34.0, "boss": 66.0}.get(e.kind, 18.0)
 
 func reach_mult() -> float:
-	return minf(1.7, 0.85 + 0.03 * (level - 1) + 0.10 * rank + 0.015 * gear.size() + 0.05 * weapon_lv)
+	return minf(1.7, 0.85 + 0.03 * (level - 1) + 0.10 * rank + 0.015 * gear.size() + 0.05 * weapon_lv) * (2.0 if rank >= 2 else 1.0)
 
 func attack_melee(mult: float, reach_add: float) -> void:
 	var c: Dictionary = COMBO[combo_i]
@@ -2787,7 +2867,11 @@ func use_skill(i: int) -> void:
 		cast_log[str(JOBS[job].skills[i][0])] = Time.get_ticks_msec() / 1000.0
 		if chained: Fx.popup_text(self, player_pos + Vector2(0, -80), "COMBO x1.5!", Color(1.0, 0.85, 0.3))
 	if cds[i] > before:
-		var fl := mini(wave / 3, 4) + tier * 2
+		var fl := mini(wave / 3, 4) + tier * 2 + (2 if rank >= 2 else 0)
+		if tier >= 3:
+			flash_t = maxf(flash_t, 0.1)
+			Fx.hitstop(get_tree(), 0.06)
+			for q in 12: Fx.sparks(self, player_pos + Vector2.from_angle(q * TAU / 12.0) * 90.0, Vector2.from_angle(q * TAU / 12.0), true, Color.from_hsv(fmod(0.1 + q * 0.07, 1.0), 0.6, 1.0))
 		for r in fl: add_ring(player_pos, JOBS[job].col, 120.0 + 70.0 * r, 0.4 + 0.1 * r)
 		if fl > 0:
 			shake = maxf(shake, minf(4.0 + fl * 2.0, 16.0))
@@ -2797,6 +2881,7 @@ func adv_base() -> int:
 	return int((50 + level * 8 + (mag_bonus if job == "wizard" or job == "cleric" else atk_bonus) * 2) * Fx.dmg_mult)
 
 func adv_aoe(center: Vector2, radius: float, dmg: int, col: Color, stun := 0.0, kb := 500.0) -> void:
+	if rank >= 2: radius *= 1.5
 	for e in living():
 		var d: Vector2 = e.position - center
 		if d.length() <= radius:
@@ -2810,6 +2895,9 @@ func adv_aoe(center: Vector2, radius: float, dmg: int, col: Color, stun := 0.0, 
 	sfx("boom", 0.0, 1.1)
 
 func adv_line(length: float, width: float, dmg: int, col: Color, stun := 0.0) -> void:
+	if rank >= 2:
+		length *= 1.5
+		width *= 1.5
 	var f := facing.normalized()
 	beams.append({"a": player_pos, "b": player_pos + f * length, "t": 0.0, "life": 0.35})
 	for e in living():
@@ -2980,6 +3068,7 @@ func fx_power() -> float:
 
 func add_ring(pos: Vector2, col: Color, max_r: float, life: float) -> void:
 	if rings.size() > 160: return
+	if rank >= 2: max_r *= 1.5
 	var p := fx_power()
 	col = Color.from_hsv(col.h, clampf(col.s * lerpf(0.45, 1.15, p), 0.0, 1.0), clampf(col.v * lerpf(0.85, 1.0, p), 0.0, 1.0), col.a)
 	max_r *= lerpf(0.7, 1.3, p)
@@ -3027,11 +3116,16 @@ func impact_sound(pos: Vector2, dmg: int) -> void:
 func hit_juice(pos: Vector2, dmg: int, col: Color) -> void:
 	impact_sound(pos, dmg)
 	add_ring(pos, col, 36.0 + minf(float(dmg), 400.0) * 0.18, 0.22)
-	if dmg >= 80:
-		cam_punch = maxf(cam_punch, minf(0.03 + dmg * 0.00008, 0.09))
+	shake = maxf(shake, 3.0 + minf(float(dmg) * 0.02, 10.0))
+	if dmg >= 30:
+		cam_punch = maxf(cam_punch, minf(0.02 + dmg * 0.00008, 0.1))
+		if is_inside_tree() and dmg < 150: Fx.hitstop(get_tree(), 0.025)
+		# bright cross-slash flash at the impact
+		var an := randf() * TAU
+		beams.append({"a": pos - Vector2.from_angle(an) * (30.0 + minf(float(dmg), 300.0) * 0.12), "b": pos + Vector2.from_angle(an) * (30.0 + minf(float(dmg), 300.0) * 0.12), "t": 0.0, "life": 0.12})
 	if dmg >= 150:
-		flash_t = maxf(flash_t, 0.12)
-		if is_inside_tree(): Fx.hitstop(get_tree(), minf(0.05 + dmg * 0.0002, 0.12))
+		flash_t = maxf(flash_t, 0.14)
+		if is_inside_tree(): Fx.hitstop(get_tree(), minf(0.06 + dmg * 0.0002, 0.14))
 
 var cam_punch := 0.0
 var flash_t := 0.0
@@ -4130,7 +4224,7 @@ func _draw_hud() -> void:
 			hds(font, sp + Vector2(2, 9), str(si + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(1, 1, 1, 0.9))
 	for i in 6:
 		hds(font, Vector2(868 + i * 72 + 2, 626), L("Lv%d") % skill_lv[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1.0, 0.9, 0.5))
-	if rank >= 1:
+	if rank >= 1 and sub_job != "":
 		var tc := Vector2(796, 664)
 		var tcd: float = cds[4]
 		hudc.draw_rect(Rect2(tc - Vector2(32, 32), Vector2(64, 64)), Color(0.08, 0.08, 0.12, 0.9))
@@ -4155,7 +4249,7 @@ func _draw_hud() -> void:
 			if req_name(ti) != "": tip.append(L("Needs %s cast within 10s (combo x1.5)") % L(req_name(ti)))
 	for si2 in inv.size():
 		if Rect2(20 + si2 * 34, 108, 30, 30).has_point(mp): tip = [str(inv[si2]).capitalize(), L(ITEM_DESC[inv[si2]])]
-	if rank >= 1:
+	if rank >= 1 and sub_job != "":
 		var ttc := Vector2(796, 664)
 		if Rect2(ttc - Vector2(32, 32), Vector2(64, 64)).has_point(mp): tip = ["T: " + str(JOBS[sub_job].skills[0][0]), L(SKILL_DESC[sub_job][0])]
 	if tip.size() > 0:
