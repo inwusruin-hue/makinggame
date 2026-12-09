@@ -135,7 +135,7 @@ func _init() -> void:
 	bs.setup("boss", 5)
 	var bhp: int = bs.hp
 	bs.take_hit(999, Vector2.RIGHT, 0.0)
-	if bs.dead or bs.hp != bhp - int(bhp * 0.15): fails += 1; print("FAIL boss instakill resist ", bs.hp)
+	if bs.dead or bs.hp < bhp - int(bhp * 0.04) - 1 or bs.hp >= bhp: fails += 1; print("FAIL boss instakill resist ", bs.hp)
 	bs.free()
 	m.apply_card("atk")
 	if m.atk_bonus < 3: fails += 1; print("FAIL card")

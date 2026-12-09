@@ -53,7 +53,7 @@ func setup(k: String, wave: int) -> void:
 		"spider": hp_m = 0.9; sp_m = 1.25
 		"ogre": hp_m = 3.5; sp_m = 0.55; ac += 2; atk_dmg = 12; reach = 62.0
 		"archer": hp_m = 0.8; sp_m = 0.9; atk_dmg = 7; reach = 300.0
-		"boss": hp_m = 40.0; sp_m = 0.4; ac += 3; atk_dmg = 20; reach = 90.0
+		"boss": hp_m = 200.0; sp_m = 0.4; ac += 3; atk_dmg = 20; reach = 90.0
 	var early := exp(-float(wave - 1) / 4.5)  # tougher first waves that fade out, so power growth is felt
 	max_hp = int(minf(53.2 * grow(1.255, wave, 150, 6.0) * hp_m * (1.0 + 1.4 * early), 4.0e18))
 	hp = max_hp
@@ -110,13 +110,13 @@ func cur_ac() -> int:
 
 func take_hit(dmg: int, dir: Vector2, force: float) -> void:
 	if dead: return
-	if kind == "boss" and dmg >= 900: dmg = int(max_hp * 0.15)
-	else:
+	if true:
 		var m := Fx.dmg_mult * Fx.elem_mult(element) * (Fx.skill_boost if Fx.skill_t > 0.0 else 1.0)
 		Fx.last_crit = randf() < Fx.crit_chance
 		if Fx.last_crit: m *= 2.0
 		Fx.last_mult = m
 		dmg = maxi(1, int(dmg * m) - cur_ac())
+	if kind == "boss": dmg = mini(dmg, maxi(1, int(max_hp * 0.04)))
 	hp -= dmg
 	flash = 0.12
 	knock = dir * force * (0.3 if kind == "ogre" else (0.08 if kind == "boss" else 1.0))

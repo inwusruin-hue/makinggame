@@ -2781,6 +2781,8 @@ func on_enemy_shot(origin: Vector2, dest: Vector2, dmg: int) -> void:
 var boss_bolts: Array = []
 var boss_mt := 4.0
 var boss_phase := 0
+var boss_ult_t := 14.0
+const BOSS_ULTS := ["Ravage", "Storm Cataclysm", "Iron Quake", "Hollow Nova", "Devour"]
 
 func boss_phase_of(e) -> int:
 	var r := float(e.hp) / float(maxi(e.max_hp, 1))
@@ -2795,6 +2797,7 @@ func update_boss_magic(delta: float) -> void:
 		boss_bolts.clear()
 		boss_phase = 0
 		boss_mt = 4.0
+		boss_ult_t = 14.0
 		return
 	var b = boss_ref
 	var ph := boss_phase_of(b)
@@ -2823,6 +2826,34 @@ func update_boss_magic(delta: float) -> void:
 		if ph >= 3:
 			for i in 8:
 				boss_strike(player_pos + Vector2.from_angle(randf() * TAU) * randf_range(40.0, 260.0), 80.0, 1.5 + 0.12 * i, bd * 2)
+	boss_ult_t -= delta
+	if ph >= 2 and boss_ult_t <= 0.0:
+		boss_ult_t = 18.0
+		var bi: int = (maxi(wave, 10) / 10 - 1) % 5
+		var un: String = BOSS_ULTS[bi]
+		Fx.popup_text(self, b.position + Vector2(0, -230), un + "!", Color(1.0, 0.4, 0.3))
+		sfx("roar_knight", 9.0, 0.55)
+		shake = maxf(shake, 14.0)
+		flash_t = maxf(flash_t, 0.2)
+		var ud := bd * 6
+		match bi:
+			0:
+				boss_strike(b.position, 460.0, 2.2, ud)
+				boss_strike(player_pos, 140.0, 1.8, ud)
+			1:
+				for i in 16: boss_strike(lantern_pos + Vector2.from_angle(randf() * TAU) * randf_range(40.0, 420.0), 85.0, 1.4 + 0.1 * i, ud)
+				boss_strike(player_pos, 100.0, 2.0, ud)
+			2:
+				for i in 12: boss_strike(lantern_pos + Vector2.from_angle(i * TAU / 12.0) * 200.0, 90.0, 1.6, ud)
+				for i in 16: boss_strike(lantern_pos + Vector2.from_angle(i * TAU / 16.0 + 0.2) * 340.0, 90.0, 2.2, ud)
+			3:
+				boss_strike(lantern_pos, 380.0, 2.4, ud)
+				boss_strike(player_pos, 160.0, 2.0, ud)
+			4:
+				boss_strike(player_pos, 150.0, 1.6, ud)
+				boss_strike(player_pos + Vector2(120, 0), 120.0, 2.0, ud)
+				boss_strike(player_pos + Vector2(-120, 0), 120.0, 2.4, ud)
+				b.hp = mini(b.max_hp, b.hp + int(b.max_hp * 0.03))
 	for bb in boss_bolts.duplicate():
 		bb.t += delta
 		if bb.t >= bb.warn:
@@ -3173,7 +3204,7 @@ func adv_strike(n: int, dmg: int, col: Color, strongest := false, pct := 0.0) ->
 	for i in mini(n, cands.size()):
 		var e = cands[i]
 		var dd := dmg
-		if pct > 0.0: dd = maxi(dmg, int(e.max_hp * (0.12 if e.kind == "boss" else pct)))
+		if pct > 0.0: dd = maxi(dmg, int(e.max_hp * (0.03 if e.kind == "boss" else pct)))
 		beams.append({"a": e.position + Vector2(0, -420), "b": e.position, "t": 0.0, "life": 0.3})
 		hit_enemy(e, dd, Vector2.DOWN, 300.0, col)
 		add_ring(e.position, col, 70.0, 0.35)
@@ -3642,7 +3673,7 @@ func ranger_q() -> void:
 	cds[0] = 6.0 * cdm()
 	beams.append({"a": player_pos, "b": tgt.position, "t": 0.0, "life": 0.4})
 	var adm := maxi(150 + atk_bonus * 3, int(tgt.max_hp * 0.6))
-	if tgt.kind == "boss": adm = int(tgt.max_hp * 0.15)
+	if tgt.kind == "boss": adm = int(tgt.max_hp * 0.03)
 	hit_enemy(tgt, adm, (tgt.position - player_pos).normalized(), 500.0, Color(1.0, 1.0, 1.0))
 	player_hp = mini(player_hp, maxi(1, int(player_max * 0.3)))
 	calm_t = 0.0

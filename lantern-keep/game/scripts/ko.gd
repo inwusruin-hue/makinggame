@@ -1,6 +1,11 @@
 extends RefCounted
 # Korean strings keyed by the exact English text
 const D := {
+	"Devour!": "포식!",
+	"Hollow Nova!": "공허의 신성!",
+	"Iron Quake!": "강철 지진!",
+	"Storm Cataclysm!": "폭풍의 대재앙!",
+	"Ravage!": "유린!",
 	"Ultimate OFF": "필살기 끔",
 	"Ultimate ON": "필살기 켬",
 	"Not enough HP": "체력이 부족하다",
