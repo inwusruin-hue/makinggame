@@ -2180,7 +2180,7 @@ func _process(delta: float) -> void:
 		elif diag_t <= 0.0 or auto_on:
 			facing = v.normalized()
 			if absf(v.x) > 0.1: face_x = signf(v.x)
-		player_pos += v * 230.0 * speed_mult * (1.5 if move_buff_t > 0.0 else 1.0) * delta
+		player_pos += v * 276.0 * speed_mult * (1.5 if move_buff_t > 0.0 else 1.0) * delta
 	player_pos = player_pos.clamp(Vector2(80, 90), WORLD - Vector2(80, 80))
 	# attack
 	atk_cd -= delta
@@ -2542,7 +2542,7 @@ func pick_kind() -> String:
 	var kinds := ["slime"]
 	if wave >= 3: kinds.append("bat")
 	if wave >= 5: kinds.append("spider")
-	if wave >= 10 and randf() < 0.2: return "archer"
+	if wave >= 6 and randf() < 0.4: return "archer"
 	if wave >= 7 and randf() < 0.35: return "ogre"
 	return kinds[randi() % kinds.size()]
 
