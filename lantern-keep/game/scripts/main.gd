@@ -120,7 +120,10 @@ const THEMES := [
 ]
 
 func theme_idx() -> int:
-	return ((maxi(wave, 1) - 1) / 5) % 5
+	return act_idx() % 5
+
+func act_idx() -> int:
+	return (maxi(wave, 1) - 1) / Data.ACT_LEN
 
 func theme_decor(tp: Vector2, hsh: int, th_i: int, dim: float) -> void:
 	if hsh % 9 != 0: return
@@ -405,7 +408,7 @@ func draw_castle_stage() -> void:
 var stats := {"str": 0, "dex": 0, "con": 0, "int": 0, "wis": 0}
 const MAIN_STAT := {"monk": "con", "knight": "str", "ranger": "dex", "bowman": "dex", "cleric": "wis", "wizard": "int"}
 var cur_cards: Array = []
-var auto_on := false
+var auto_on := true
 var auto_btn: Button
 var slot_btn: Button
 var keep_auto_btn: Button
@@ -484,7 +487,11 @@ var bgm_streams := {}
 var bgm_boss := false
 var cd_mult := 1.0
 func cdm() -> float:
-	return cd_mult * (1.0 - minf(0.3, 0.006 * stats.wis)) * (1.3 if (passive_on and job == "wizard") else 1.0)
+	return cd_mult * (1.0 - minf(0.3, 0.006 * stats.wis)) * (1.3 if (passive_on and job == "wizard") else 1.0) * (1.15 if act_fx() == "heat" else 1.0)
+
+func act_fx() -> String:
+	if wave < 1: return "none"
+	return str(Data.ACTS[act_idx() % Data.ACTS.size()].fx)
 var speed_mult := 1.0
 var drop_rate := 0.3
 var castle_mult := 1.0
@@ -627,6 +634,9 @@ func buy_keep() -> void:
 	Fx.popup_text(self, lantern_pos + Vector2(0, -150), L("YOUR KEEP GROWS: %s  (Castle HP x%.1f)") % [L(KEEP_NAMES[keep_stage]), keep_hp_mult()], Color(1.0, 0.85, 0.35))
 	barrier_max = barrier_cap()
 	barrier_hp = barrier_max
+	if keep_stage == 2: Fx.popup_text(self, lantern_pos + Vector2(0, -190), L("Keep skill: ARROW TOWER"), Color(0.7, 1.0, 0.7))
+	if keep_stage == 5: Fx.popup_text(self, lantern_pos + Vector2(0, -190), L("Keep skill: LANTERN WARD"), Color(0.6, 0.85, 1.0))
+	if keep_stage == 9: Fx.popup_text(self, lantern_pos + Vector2(0, -190), L("Keep skill: DRAGON NEST"), Color(1.0, 0.5, 0.2))
 	refresh_power()
 	flash_t = 0.3
 	cam_punch = maxf(cam_punch, 0.05)
@@ -720,6 +730,9 @@ func _ready() -> void:
 		kth.default_font = kfont
 		if is_inside_tree(): get_tree().root.theme = kth
 	for k in ["roar_monk", "roar_knight", "roar_ranger", "roar_cleric", "roar_wizard", "boom", "whistle", "hit", "whoosh", "thump", "curse", "note", "punch", "slash", "stab", "fireball", "harp", "crack", "rise", "crasher", "assassin", "warcry", "vanish", "clang", "thwip", "chime", "zap", "bassboom", "crunch", "bignum", "heavy"]: sounds[k] = Fx.synth(k)
+	for jk2 in ["monk", "knight", "ranger", "cleric", "wizard", "bowman"]:
+		var sg = load("res://sfx/hit_%s.wav" % jk2)
+		if sg is AudioStream: sounds["sig_" + jk2] = sg
 	cam = Camera2D.new()
 	cam.position = player_pos
 	cam.limit_left = 0
@@ -797,6 +810,8 @@ func _ready() -> void:
 	card_mode_btn.focus_mode = Control.FOCUS_NONE
 	card_mode_btn.pressed.connect(cycle_card_mode)
 	cl.add_child(card_mode_btn)
+	card_mode = (card_mode + 4) % 5
+	cycle_card_mode()
 	prio_box = VBoxContainer.new()
 	prio_hide_btn = Button.new()
 	prio_hide_btn.text = L("Hide list")
@@ -888,7 +903,7 @@ func _ready() -> void:
 	pause_box.visible = false
 	cl.add_child(pause_box)
 	auto_btn = Button.new()
-	auto_btn.text = L("Auto: OFF (V)")
+	auto_btn.text = L("Auto: ON (V)")
 	auto_btn.position = Vector2(340, 8)
 	auto_btn.custom_minimum_size = Vector2(120, 34)
 	auto_btn.focus_mode = Control.FOCUS_NONE
@@ -1411,6 +1426,7 @@ func refresh_power() -> void:
 	if job == "monk": main_pow += 0.03 * 0.8 * float(stats.str)
 	Fx.dmg_mult = (1.0 + 0.2 * weapon_tier() + [0.0, 0.25, 0.75][rank] + main_pow) * (1.0 + 0.05 * float(weapon_enh))
 	Fx.dmg_mult *= pow(1.0 + Data.CARD_POW / 100.0, float(card_pow_n))
+	Fx.dmg_mult *= 1.0 + Data.EARLY_BONUS * exp(-float(maxi(wave, 1) - 1) / 6.0)
 	if job == "cleric" and song == 0: Fx.dmg_mult *= 1.2
 	Fx.crit_chance = minf(0.8, (0.30 if job == "ranger" else (0.2 if job == "bowman" else 0.05)) + 0.005 * stats.dex)
 	Fx.dmg_mult += 0.01 * keep_tot
@@ -1582,10 +1598,14 @@ func auto_equip_best() -> int:
 		for g in bag.duplicate():
 			if level < int(g.get("req", 1)): continue
 			var worst := 1 << 60
+			var wold: Dictionary = {}
 			for k in slot_keys(str(g.slot)):
 				var o: Dictionary = gear.get(k, {})
-				worst = mini(worst, -1 if o.is_empty() else gear_score(o))
-			if gear_score(g) > worst:
+				var osc: int = -1 if o.is_empty() else gear_score(o)
+				if osc < worst:
+					worst = osc
+					wold = o
+			if gear_better(g, wold):
 				bag.erase(g)
 				place_gear(g, player_pos + Vector2(0, -40), bool(g.get("epic", false)))
 				n += 1
@@ -2073,7 +2093,7 @@ func build_shop() -> void:
 		3:
 			if rank == 0:
 				for jk in ["monk", "knight", "ranger", "bowman", "cleric", "wizard"]:
-					if jk != job: shop_card("class", L("Learn %s") % JOBS[jk].skills[0][0], L("Class change: use %s's first skill (key T). Needs Lv 10.") % L(JOBS[jk].name), "400g", level >= 10 and gold >= 400, class_change.bind(jk))
+					if jk != job: shop_card("class", L("Learn %s") % JOBS[jk].skills[0][0], L("Class change: use %s's first skill (key T). Needs Lv 10 and act 2 cleared (wave 20).") % L(JOBS[jk].name), "400g", wave >= Data.CHANGE_WAVE and level >= 10 and gold >= 400, class_change.bind(jk))
 			if rank == 1: pass
 			if rank < 2:
 				shop_card("promote", "PROMOTION", L("Promotion: skill effects 1.5x bigger and flashier, basic attack range x2, +damage, +100 HP. Needs wave 25 and Lv 20."), "2000g", wave >= 25 and level >= 20 and gold >= 2000, promote)
@@ -2334,6 +2354,7 @@ func save_game(silent := false, snapshot_name := "") -> void:
 	c.set_value("s", "kills", total_kills)
 	c.set_value("s", "prio", prio)
 	c.set_value("s", "card_mode", card_mode)
+	c.set_value("s", "auto_v2", true)
 	c.set_value("s", "vcards", vcards)
 	c.set_value("s", "card_pow_n", card_pow_n)
 	c.set_value("s", "song", song)
@@ -2419,7 +2440,8 @@ func load_game(path: String) -> void:
 	total_kills = int(c.get_value("s", "kills", 0))
 	prio = Array(c.get_value("s", "prio", prio))
 	if not prio.has("wis"): prio.append("wis")
-	card_mode = int(c.get_value("s", "card_mode", 0))
+	card_mode = int(c.get_value("s", "card_mode", 4))
+	if not bool(c.get_value("s", "auto_v2", false)): card_mode = 4
 	vcards = Dictionary(c.get_value("s", "vcards", {}))
 	card_pow_n = int(c.get_value("s", "card_pow_n", 0))
 	song = int(c.get_value("s", "song", 0))
@@ -2552,7 +2574,7 @@ func _process(delta: float) -> void:
 		if ne != null:
 			var dv: Vector2 = ne.position - player_pos
 			var ranged: bool = job == "wizard" or job == "cleric" or job == "bowman"
-			if dv.length() < (480.0 if ranged else 150.0):
+			if dv.length() < (480.0 if ranged else 62.0 * reach_mult() + 28.0):
 				auto_near = true
 			if dv.length() < 560.0:
 				facing = dv.normalized()
@@ -2585,7 +2607,7 @@ func _process(delta: float) -> void:
 		elif diag_t <= 0.0 or auto_on:
 			facing = v.normalized()
 			if absf(v.x) > 0.1: face_x = signf(v.x)
-		player_pos += v * 276.0 * speed_mult * (1.5 if move_buff_t > 0.0 else 1.0) * delta
+		player_pos += v * 276.0 * speed_mult * (1.5 if move_buff_t > 0.0 else 1.0) * (0.88 if act_fx() == "ice" else 1.0) * delta
 	player_pos = player_pos.clamp(Vector2(80, 90), WORLD - Vector2(80, 80))
 	# attack
 	atk_cd -= delta * combo_speed() * (1.5 if rapid_t > 0.0 else 1.0) * (1.5 if (passive_on and job == "monk") else (1.4 if (passive_on and job == "ranger") else (1.3 if (passive_on and job == "bowman") else 1.0)))
@@ -2717,7 +2739,7 @@ func _process(delta: float) -> void:
 		if timer <= 0.0: start_night()
 	else:
 		spawn_cd -= delta
-		if to_spawn > 0 and spawn_cd <= 0.0 and enemies.size() < 160:
+		if to_spawn > 0 and spawn_cd <= 0.0 and enemies.size() < Data.MAX_ALIVE:
 			# steady pace from all four sides in turn, never one big clump
 			var grp := mini(to_spawn, clampi(ceili(float(wave_total) / 20.0), 2, 40))
 			spawn_cd = 1.2 + minf(wave * 0.03, 0.6)
@@ -2734,6 +2756,12 @@ func _process(delta: float) -> void:
 			pending_cards += 1
 			slot_ready = true
 			if slot_btn != null: slot_btn.visible = true
+			if wave % Data.ACT_LEN == 0:
+				gold += bonus * 4
+				timer = 45.0
+				Fx.popup_text(self, player_pos + Vector2(0, -110), L("ACT %d CLEARED!  +%dg") % [act_idx() + 1, bonus * 4], Color(1.0, 0.9, 0.3))
+				show_tip(L("Rest stop: shop, gear and castle upgrades. The next act starts in 45 seconds."))
+				if not shop_open: toggle_shop()
 			save_game()
 			lantern_hp = mini(lantern_max, lantern_hp + int(lantern_max * 0.04))
 	if lantern_hp <= 0: end_game(false)
@@ -2808,6 +2836,20 @@ func gain_xp(n: int) -> void:
 
 func on_enemy_died(e) -> void:
 	enemies.erase(e)
+	if e.trait_name == "split" and enemies.size() < Data.MAX_ALIVE + 20:
+		for sp in 2:
+			var ch := Enemy.new()
+			ch.position = e.position + Vector2(randf_range(-30, 30), randf_range(-30, 30))
+			ch.target = lantern_pos
+			ch.setup("slime", wave)
+			ch.max_hp = maxi(1, e.max_hp / 4)
+			ch.hp = ch.max_hp
+			ch.size_mult = 0.7
+			ch.died.connect(on_enemy_died)
+			ch.hit_lantern.connect(on_lantern_hit)
+			ch.hit_player.connect(on_player_hit)
+			add_child(ch)
+			enemies.append(ch)
 	var nowk := Time.get_ticks_msec()
 	if e.kind == "boss":
 		sfx("heavy", 4.0, 0.7)
@@ -2848,6 +2890,7 @@ func on_enemy_died(e) -> void:
 		lantern_hp = mini(lantern_max, lantern_hp + int(lantern_max * 0.08))
 		Fx.popup_text(self, e.position, "BOSS DOWN!", Color(1.0, 0.85, 0.3))
 		if randf() < 0.03: drop_gear(true, e.position)
+		if e.kind == "boss" and wave % Data.ACT_LEN == 0 and randf() < 0.3: drop_gear(true, e.position, true)
 		var kinds2 := ["heal", "atk", "mag"]
 		for bi in 3:
 			apply_drop(kinds2[bi], e.position + Vector2(randf_range(-60, 60), randf_range(-40, 40)))
@@ -2860,7 +2903,51 @@ func on_enemy_died(e) -> void:
 func gear_score(g: Dictionary) -> int:
 	return int(g.atk) + int(g.mag)
 
-func drop_gear(epic: bool, pos: Vector2) -> void:
+func set_count(k: String) -> int:
+	var n := 0
+	for gk in gear:
+		if str(gear[gk].get("set", "")) == k: n += 1
+	return n
+
+func has_legend() -> bool:
+	for gk in gear:
+		if bool(gear[gk].get("legend", false)): return true
+	return false
+
+# auto-equip rule: a better number is not enough if it would break a set or a legendary piece
+func gear_better(g: Dictionary, old: Dictionary) -> bool:
+	if old.is_empty(): return true
+	var bonus := 0
+	var gs := str(g.get("set", ""))
+	var os := str(old.get("set", ""))
+	if gs != "" and gs != os and set_count(gs) == 2: bonus += 1000000
+	if os != "" and os != gs and set_count(os) == 3: bonus -= 1000000
+	if bool(g.get("legend", false)) and not bool(old.get("legend", false)): bonus += 1000000
+	if bool(old.get("legend", false)) and not bool(g.get("legend", false)): bonus -= 1000000
+	return gear_score(g) + bonus > gear_score(old)
+
+func on_skill_cast() -> void:
+	# set / legendary effects change the shape of every skill
+	if set_count("ember") >= 3: add_zone(player_pos + facing.normalized() * 90.0, 120.0, 3.0, int(adv_base() * 0.25), Color(1.0, 0.5, 0.15))
+	if set_count("frost") >= 3:
+		for e in living():
+			if e.position.distance_to(player_pos) <= 280.0:
+				e.stun_t = maxf(e.stun_t, 0.8)
+				e.frozen = true
+		add_ring(player_pos, Color(0.6, 0.9, 1.0), 280.0, 0.4)
+	if set_count("storm") >= 3:
+		var sl: Array = living()
+		sl.sort_custom(func(a, c): return a.position.distance_to(player_pos) < c.position.distance_to(player_pos))
+		for i in mini(3, sl.size()):
+			beams.append({"a": player_pos + Vector2(0, -30), "b": sl[i].position, "t": 0.0, "life": 0.3})
+			hit_enemy(sl[i], int(adv_base() * 0.5), (sl[i].position - player_pos).normalized(), 200.0, Color(0.6, 0.8, 1.0))
+	if has_legend():
+		var lp: Array = living()
+		lp.shuffle()
+		for i in mini(3, lp.size()):
+			meteors.append({"e": lp[i], "t": -0.1 * i, "pos": lp[i].position, "mini": true})
+
+func drop_gear(epic: bool, pos: Vector2, legend := false) -> void:
 	# rare every 3rd wave, epic from bosses (3%): auto-equipped if better than the current piece in that slot
 	var slot: String = GEAR_SLOTS[randi() % GEAR_SLOTS.size()]
 	var tier_pow := 1.0 + 0.15 * wave
@@ -2872,7 +2959,21 @@ func drop_gear(epic: bool, pos: Vector2) -> void:
 	if pi % 3 == 1: m = int(m * 0.6); a = int(a * 1.35)
 	elif pi % 3 == 2: a = int(a * 0.6); m = int(m * 1.35)
 	var nm: String = "%s %s" % [pool[pi], slot]
+	var gset := ""
+	if epic:
+		var sk: Array = Data.SETS.keys()
+		gset = str(sk[randi() % sk.size()])
+		nm = "%s %s" % [str(Data.SETS[gset].name).split(" ")[0], slot]
 	var g := {"name": nm, "atk": a, "mag": m, "epic": epic, "slot": slot, "enh": 0, "ba": a, "bm": m, "req": maxi(1, int(wave * (1.1 if epic else 0.8)))}
+	if gset != "": g["set"] = gset
+	if legend:
+		g["legend"] = true
+		g["name"] = "Sovereign %s" % slot
+		g["atk"] = int(a * 2.5)
+		g["mag"] = int(m * 2.5)
+		g["ba"] = g["atk"]
+		g["bm"] = g["mag"]
+		g.erase("set")
 	place_gear(g, pos, epic)
 
 func place_gear(g: Dictionary, pos: Vector2, epic: bool) -> void:
@@ -2888,13 +2989,16 @@ func place_gear(g: Dictionary, pos: Vector2, epic: bool) -> void:
 			worst = sc2
 			key = str(k)
 	var old: Dictionary = gear.get(key, {})
-	if level >= int(g.get("req", 1)) and (old.is_empty() or gear_score(g) > gear_score(old)):
+	if level >= int(g.get("req", 1)) and (old.is_empty() or gear_better(g, old)):
 		if not old.is_empty():
 			atk_bonus -= int(old.atk)
 			mag_bonus -= int(old.mag)
 		gear[key] = g
 		atk_bonus += a
 		mag_bonus += int(g.mag)
+		var sset := str(g.get("set", ""))
+		if sset != "" and set_count(sset) == 3: Fx.popup_text(self, pos + Vector2(0, -40), L(str(Data.SETS[sset].name)) + " " + L("complete!"), Color(1.0, 0.85, 0.3))
+		if bool(g.get("legend", false)): Fx.popup_text(self, pos + Vector2(0, -60), L("LEGENDARY!"), Color(1.0, 0.6, 0.1))
 		Fx.popup_text(self, pos, L("%s %s equipped! ATK+%d MAG+%d") % [L("EPIC") if epic else L("RARE"), gname(g), a, int(g.mag)], col)
 		cam_punch = maxf(cam_punch, 0.05 if epic else 0.02)
 		add_ring(pos, col, 120.0 if epic else 70.0, 0.5)
@@ -2967,7 +3071,7 @@ func castle_max(w: int) -> int:
 	if w > 151: gw *= pow(float(w) / 151.0, 6.0)
 	# early waves: castle must survive at least ~6 enemy hits, fading out between wave 10 and 20
 	var est_hit: float = 10.5 * pow(1.095, float(maxi(w - 1, 0)))
-	var floor_hp: float = 6.0 * est_hit * clampf((20.0 - float(w)) / 10.0, 0.0, 1.0) * castle_mult * keep_hp_mult()
+	var floor_hp: float = 14.0 * est_hit * clampf((20.0 - float(w)) / 10.0, 0.0, 1.0) * castle_mult * keep_hp_mult()
 	return maxi(10, int(minf(maxf(15.0 * 0.3 * gw * castle_mult * keep_hp_mult() * (2.0 if w < 20 else 1.0), floor_hp), 4.0e18)))
 
 func start_night() -> void:
@@ -2982,10 +3086,16 @@ func start_night() -> void:
 	if wave % 10 == 0 and wave > 0:
 		show_tip(L("Monsters grow stronger as you go. Buy Life Earrings and gear from the shop (B)!"))
 	music_pen = 0.0
+	refresh_power()
 	var old_max := lantern_max
 	lantern_max = castle_max(wave)
 	lantern_hp += lantern_max - old_max
-	to_spawn = int(minf(5.0 * pow(1.8, mini(wave - 1, 40)) * (1.0 + 0.3 * exp(-float(wave - 1) / 4.5)), 300.0 + 60.0 * sqrt(float(wave))))
+	to_spawn = int(minf(Data.COUNT_BASE * pow(Data.COUNT_GROW, mini(wave - 1, 120)) * (1.0 + 0.3 * exp(-float(wave - 1) / 4.5)), 300.0 + 60.0 * sqrt(float(wave))))
+	if (wave - 1) % Data.ACT_LEN == 0:
+		var ai_: Dictionary = Data.ACTS[act_idx() % Data.ACTS.size()]
+		Fx.popup_text(self, player_pos + Vector2(0, -150), L("ACT %d: %s") % [act_idx() + 1, L(str(ai_.name))], Color(1.0, 0.85, 0.4))
+		Fx.popup_text(self, player_pos + Vector2(0, -122), L(str(ai_.new)), Color(0.9, 0.9, 1.0))
+		show_tip(L(str(ai_.new)))
 	wave_total = to_spawn
 	spawn_cd = 0.0
 	if wave % 10 == 0: spawn_boss()
@@ -2996,9 +3106,24 @@ func pick_kind() -> String:
 	var kinds := ["slime"]
 	if wave >= 3: kinds.append("bat")
 	if wave >= 5: kinds.append("spider")
-	if wave >= 6 and randf() < 0.4: return "archer"
+	if wave >= 11 and randf() < 0.35: return "archer"
+	if wave >= 21 and randf() < 0.25: return "bomber"
 	if wave >= 7 and randf() < 0.35: return "ogre"
 	return kinds[randi() % kinds.size()]
+
+func apply_act_traits(e) -> void:
+	if e.kind == "boss": return
+	var ai_n := act_idx()
+	if act_fx() == "swift": e.speed *= 1.12
+	# from act 4 on, new monster traits are mixed in (and kept in later acts)
+	var pool: Array = []
+	if ai_n >= 3: pool.append("split")
+	if ai_n >= 4: pool.append("shield")
+	if ai_n >= 5: pool.append("blink")
+	if pool.is_empty() or randf() > 0.3 + 0.05 * minf(float(ai_n), 6.0): return
+	e.trait_name = str(pool[randi() % pool.size()])
+	match e.trait_name:
+		"shield": e.shield_hp = int(e.max_hp * 0.8)
 
 func restart_wave_from_pause() -> void:
 	if phase != "night":
@@ -3736,6 +3861,7 @@ func spawn_enemy(ang := -99.0) -> void:
 	e.target = lantern_pos
 	e.setup(pick_kind(), wave)
 	if wave >= 3 and randf() < 0.15: e.make_big()
+	apply_act_traits(e)
 	e.died.connect(on_enemy_died)
 	e.hit_lantern.connect(on_lantern_hit)
 	e.hit_player.connect(on_player_hit)
@@ -3752,6 +3878,8 @@ var chorus_t := 0.0
 var rapid_t := 0.0
 var vcards: Dictionary = {}
 var card_pow_n := 0
+var lava_t := 6.0
+var lava_marks: Array = []
 var zones: Array = []
 var kills_marked := 0
 
@@ -3801,6 +3929,53 @@ func update_zones(delta: float) -> void:
 					e.take_hit(z.dmg, (e.position - z.pos).normalized(), 40.0)
 					Fx.damage_number(self, e.position, z.dmg)
 
+var tower_t := 1.5
+var ward_t := 6.0
+var nest_t := 12.0
+
+func update_keep_skills(delta: float) -> void:
+	if phase != "night" or not chosen or over: return
+	if keep_stage >= 2:
+		tower_t -= delta
+		if tower_t <= 0.0:
+			tower_t = 1.5
+			var tg = nearest_enemy(false)
+			if tg != null:
+				var dv: Vector2 = (tg.position - lantern_pos).normalized()
+				bolts.append({"pos": lantern_pos + dv * 60.0, "dir": dv, "dmg": maxi(1, int(adv_base() * 0.3)), "kind": "arrow", "life": 1.0, "ph": 0.0})
+	if keep_stage >= 5:
+		ward_t -= delta
+		if ward_t <= 0.0:
+			ward_t = 6.0
+			if barrier_hp < barrier_cap():
+				barrier_hp = mini(barrier_cap(), barrier_hp + int(barrier_cap() * 0.2))
+				add_ring(lantern_pos, Color(0.6, 0.85, 1.0), 200.0, 0.4)
+	if keep_stage >= 9:
+		nest_t -= delta
+		if nest_t <= 0.0 and not enemies.is_empty():
+			nest_t = 12.0
+			var best_dir := Vector2.RIGHT
+			var best_n := -1
+			for k in 8:
+				var dv2 := Vector2.from_angle(k * TAU / 8.0)
+				var cnt := 0
+				for e in living():
+					var rel: Vector2 = e.position - lantern_pos
+					var pr := rel.dot(dv2)
+					if pr > 0.0 and pr < 800.0 and absf(rel.cross(dv2)) < 90.0: cnt += 1
+				if cnt > best_n:
+					best_n = cnt
+					best_dir = dv2
+			beams.append({"a": lantern_pos, "b": lantern_pos + best_dir * 800.0, "t": 0.0, "life": 0.6})
+			add_ring(lantern_pos, Color(1.0, 0.5, 0.2), 160.0, 0.5)
+			for e in living():
+				var rel2: Vector2 = e.position - lantern_pos
+				var pr2 := rel2.dot(best_dir)
+				if pr2 > 0.0 and pr2 < 800.0 and absf(rel2.cross(best_dir)) < 90.0:
+					hit_enemy(e, int(adv_base() * 1.5), best_dir, 600.0, Color(1.0, 0.5, 0.2))
+			shake = maxf(shake, 12.0)
+			sfx("roar_monk", -4.0, 0.7)
+
 func update_gimmicks(delta: float) -> void:
 	if job == "monk":
 		if combo_hold > 0.0:
@@ -3822,6 +3997,22 @@ func update_gimmicks(delta: float) -> void:
 	if job == "knight" and gim >= 100.0: tm *= 1.25
 	Fx.temp_mult = tm
 	update_zones(delta)
+	update_keep_skills(delta)
+	if act_fx() == "lava" and phase == "night" and chosen and not over:
+		lava_t -= delta
+		if lava_t <= 0.0:
+			lava_t = 9.0
+			for li in 3:
+				var lp := player_pos + Vector2.from_angle(randf() * TAU) * randf_range(60.0, 380.0)
+				lava_marks.append({"pos": lp.clamp(Vector2(100, 110), WORLD - Vector2(100, 100)), "t": 1.2})
+		for lm in lava_marks.duplicate():
+			lm.t -= delta
+			if lm.t <= 0.0:
+				lava_marks.erase(lm)
+				add_zone(lm.pos, 85.0, 2.5, int(30 + wave * 3), Color(1.0, 0.35, 0.05))
+				add_ring(lm.pos, Color(1.0, 0.4, 0.1), 100.0, 0.4)
+				shake = maxf(shake, 6.0)
+				if lm.pos.distance_to(player_pos) < 85.0: on_player_hit(maxi(1, int(player_max * 0.06)))
 
 func attack() -> void:
 	match job:
@@ -4005,7 +4196,7 @@ func update_bolts(delta: float) -> void:
 						e.take_hit(pd, b.dir, 160.0)
 						Fx.damage_number(self, e.position, pd)
 						Fx.sparks(self, e.position, b.dir, nh == 0, Color(1.0, 0.95, 0.5))
-						sfx("hit", -6.0, 1.1 + 0.15 * nh)
+						impact_sound(e.position, pd)
 						add_ring(e.position, Color(1.0, 0.95, 0.5), 50.0 - 8.0 * nh, 0.25)
 						if b.get("freeze", false):
 							e.stun_t = maxf(e.stun_t, 1.2)
@@ -4033,7 +4224,7 @@ func update_bolts(delta: float) -> void:
 								var sd := int(b.dmg * 0.6)
 								e2.take_hit(sd, (e2.position - b.pos).normalized(), 140.0)
 								Fx.damage_number(self, e2.position, sd)
-					sfx("hit", -4.0, randf_range(1.0, 1.3))
+					impact_sound(e.position, int(b.dmg))
 					done = true
 					break
 		if done: bolts.erase(b)
@@ -4104,6 +4295,7 @@ func use_skill(i: int) -> void:
 	var before: float = cds[i]
 	cast(job, i)
 	if cds[i] > before:
+		on_skill_cast()
 		cast_log[str(JOBS[job].skills[i][0])] = Time.get_ticks_msec() / 1000.0
 		if chained: Fx.popup_text(self, player_pos + Vector2(0, -80), "COMBO x1.5!", Color(1.0, 0.85, 0.3))
 	if cds[i] > before:
@@ -4177,6 +4369,7 @@ func use_adv(e: int) -> void:
 	var b := adv_base()
 	var f := facing.normalized()
 	Fx.popup_text(self, player_pos + Vector2(0, -60), evo_name(4 + e), col)
+	on_skill_cast()
 	match str(ADV[job][e][0]):
 		"Palm Quake":
 			adv_aoe(player_pos, 210.0, b, col, 0.6)
@@ -4632,8 +4825,31 @@ func use_sub() -> void:
 	Fx.skill_boost = 1.5 + 0.5 * rank
 	Fx.skill_t = 2.5
 	cast(sub_job, 0)
+	if cds[0] > 0.0: link_bonus()
 	cds[4] = cds[0]
 	cds[0] = c0
+
+func link_bonus() -> void:
+	# the borrowed skill feeds your own class mechanic, so a class change is a new combo and not just one more skill
+	match job:
+		"knight": gim_add(25.0)
+		"monk":
+			combo_add(10)
+		"ranger":
+			var nl: Array = living()
+			nl.sort_custom(func(a, c): return a.position.distance_to(player_pos) < c.position.distance_to(player_pos))
+			for i in mini(3, nl.size()): mark_enemy(nl[i])
+		"cleric":
+			shield_t = maxf(shield_t, 1.0)
+			lantern_hp = mini(lantern_max, lantern_hp + int(lantern_max * 0.03))
+		"wizard":
+			var wl: Array = living()
+			wl.sort_custom(func(a, c): return a.position.distance_to(player_pos) < c.position.distance_to(player_pos))
+			for i in mini(4, wl.size()):
+				wl[i].curse_t = maxf(wl[i].curse_t, 5.0)
+				wl[i].curse_fx = 0.8
+		"bowman": rapid_t = maxf(rapid_t, 3.0)
+	Fx.popup_text(self, player_pos + Vector2(0, -100), L("LINK!"), Color(0.6, 1.0, 0.9))
 
 func cast(j: String, i: int) -> void:
 	match j:
@@ -4772,8 +4988,11 @@ func impact_sound(pos: Vector2, dmg: int) -> void:
 	var base: String = CLASS_HIT.get(job, "hit")
 	var rp := randf_range(0.92, 1.1)
 	var vol := clampf(-6.0 + float(dmg) * 0.01, -6.0, 2.0)
-	sfx(base, vol, rp)
-	if job == "monk": sfx("thump", vol - 8.0, rp * 1.2)
+	if sounds.has("sig_" + job):
+		sfx("sig_" + job, (vol - 2.0) if job == "cleric" else vol, rp)
+	else:
+		sfx(base, vol, rp)
+	if job == "monk": sfx("thump", vol - 8.0, rp * 0.9)
 	if boss_ref != null and is_instance_valid(boss_ref) and not boss_ref.dead and boss_ref.position.distance_to(pos) < 90.0:
 		sfx("heavy", vol + 3.0, randf_range(0.9, 1.0))
 	if dmg >= 150:
@@ -5164,7 +5383,7 @@ func wizard_r() -> void:
 	sfx("hit", 0.0, 1.5)
 	shake = maxf(shake, 10.0)
 
-var card_mode := 0
+var card_mode := 4
 var card_mode_btn: Button
 
 var prio: Array = ["atk", "mag", "str", "dex", "con", "int", "wis", "cd", "castle", "speed", "drop", "restore"]
@@ -5250,8 +5469,7 @@ func show_cards() -> void:
 		cur_cards.append({"id": c.id, "val": val, "name": cname, "text": ctext, "rec": STAT_INFO.has(c.id) and MAIN_STAT[job] == c.id})
 	cur_cards.shuffle()
 	var num_idx: Array = []
-	for ci in cur_cards.size():
-		if not cur_cards[ci].get("variant", false): num_idx.append(ci)
+	for ci in cur_cards.size(): num_idx.append(ci)
 	if card_mode > 0 and not num_idx.is_empty():
 		var ai: int = num_idx[randi() % num_idx.size()] if card_mode == 3 else int(num_idx[mini(card_mode - 1, num_idx.size() - 1)])
 		if card_mode == 4:
@@ -5259,6 +5477,7 @@ func show_cards() -> void:
 			for ci in num_idx:
 				var pi: int = prio.find(cur_cards[ci].id)
 				if pi < 0: pi = 500
+				if cur_cards[ci].get("variant", false): pi = -1
 				if pi < bp:
 					bp = pi
 					ai = ci
@@ -5484,6 +5703,11 @@ func meteor_land(m: Dictionary) -> void:
 		boom_cd = 0.08
 		sfx("boom", 3.0, randf_range(0.9, 1.1))
 	var e = m.e
+	if m.get("mini", false) and is_instance_valid(e) and not e.dead:
+		e.take_hit(int(adv_base() * 0.8), Vector2.DOWN, 300.0)
+		Fx.damage_number(self, m.pos, int(adv_base() * 0.8), true)
+		Fx.sparks(self, m.pos, Vector2.UP, true)
+		return
 	if is_instance_valid(e) and not e.dead:
 		var mdmg: int
 		if e.curse_t > 0.0:
@@ -5768,6 +5992,10 @@ func _draw() -> void:
 			draw_line(pa, mid, Color(0.8, 0.9, 1.0, lk), 5)
 			draw_line(mid, pb, Color(0.8, 0.9, 1.0, lk), 5)
 			draw_line(pa, pb, Color(0.4, 0.6, 1.0, 0.5 * lk), 12)
+	for lm in lava_marks:
+		var lk: float = 1.0 - lm.t / 1.2
+		draw_arc(lm.pos, 85.0 * lk, 0, TAU, 24, Color(1.0, 0.4, 0.1, 0.8), 3.0)
+		draw_circle(lm.pos, 85.0, Color(1.0, 0.3, 0.05, 0.12 + 0.2 * lk))
 	for zn in zones:
 		var za: float = clampf(zn.t / 0.6, 0.0, 1.0) * 0.35
 		draw_circle(zn.pos, zn.r, Color(zn.col.r, zn.col.g, zn.col.b, za))
@@ -6202,9 +6430,9 @@ func _draw_hud() -> void:
 			for me in enemies: if is_instance_valid(me) and not me.dead and me.marked: mkn += 1
 			gl = L("MARKS %d") % mkn; gv = minf(1.0, float(mkn) / 8.0); gc = Color(0.75, 0.35, 1.0)
 	if gl != "":
-		hudc.draw_rect(Rect2(20, 236, 204, 16), Color.BLACK)
-		hudc.draw_rect(Rect2(22, 238, 200 * gv, 12), gc)
-		hds(font, Vector2(28, 249), gl, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.WHITE)
+		hudc.draw_rect(Rect2(440, 148, 404, 18), Color.BLACK)
+		hudc.draw_rect(Rect2(442, 150, 400 * gv, 14), gc)
+		hds(font, Vector2(450, 163), gl, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.WHITE)
 	hds(font, Vector2(20, 210), L("STR %d  DEX %d  CON %d  INT %d  WIS %d") % [stats.str, stats.dex, stats.con, stats.int, stats.wis], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.9, 0.9, 0.7))
 	# tooltips
 	var mp := hudc.get_local_mouse_position()

@@ -34,6 +34,12 @@ var blink_t := 3.0
 var shield_hp := 0
 
 # exponential growth up to wave `knee`, then polynomial, so waves up to 100000 never overflow
+static func act_grow(wave: int) -> float:
+	# stepped by act (10 waves): gentle growth inside an act, a big jump when a new act starts
+	if wave <= 150:
+		return pow(Data.HP_ACT_STEP, float((wave - 1) / Data.ACT_LEN)) * pow(Data.HP_WAVE_GROW, float((wave - 1) % Data.ACT_LEN))
+	return act_grow(150) * pow(float(wave) / 150.0, 6.0)
+
 static func grow(base: float, wave: int, knee: int, power: float) -> float:
 	if wave <= knee: return pow(base, wave - 1)
 	return pow(base, knee - 1) * pow(float(wave) / float(knee), power)
@@ -81,6 +87,7 @@ func setup(k: String, wave: int) -> void:
 	kind = k
 	element = Fx.force_elem if Fx.force_elem != "" else Fx.ELEMS[randi() % 4]
 	if k == "boss": mname = BOSS_NAMES[(maxi(wave, 10) / 10 - 1) % BOSS_NAMES.size()]
+	elif k == "bomber": mname = "Bomber"
 	else: mname = str(NAMES.get(k, {}).get(element, k))
 	var hp_m := 1.0
 	var sp_m := 1.0
@@ -90,8 +97,9 @@ func setup(k: String, wave: int) -> void:
 		"ogre": hp_m = 3.5; sp_m = 0.55; ac += 2; atk_dmg = 12; reach = 62.0
 		"archer": hp_m = 0.8; sp_m = 0.9; atk_dmg = 7; reach = 300.0
 		"boss": hp_m = 240.0; sp_m = 0.4; ac += 3; atk_dmg = 20; reach = 90.0
+		"bomber": hp_m = 0.7; sp_m = 1.7; atk_dmg = 18; reach = 40.0
 	var early := exp(-float(wave - 1) / 4.5)  # tougher first waves that fade out, so power growth is felt
-	max_hp = int(minf(53.2 * grow(1.255, wave, 150, 6.0) * hp_m * (1.0 + 0.5 * early), 4.0e18))
+	max_hp = int(minf(38.0 * act_grow(wave) * hp_m * (1.0 + 0.3 * early), 4.0e18))
 	hp = max_hp
 	ac += int(wave * 0.5)
 	speed = (70.0 + minf(wave * 3.0, 60.0)) * sp_m * (1.0 + 0.1 * early)
@@ -111,6 +119,11 @@ func _process(delta: float) -> void:
 		queue_redraw()
 		return
 	if curse_t > 0.0: curse_t -= delta
+	if trait_name == "blink":
+		blink_t -= delta
+		if blink_t <= 0.0:
+			blink_t = 4.0
+			position += ((Fx.player_pos if chasing else target) - position).normalized() * 220.0
 	chasing = Fx.player_visible and (mutant or position.distance_to(Fx.player_pos) < AGGRO)
 	var to := (Fx.player_pos if chasing else target) - position
 	if knock.length() > 5.0:
@@ -123,6 +136,13 @@ func _process(delta: float) -> void:
 		if atk_cd <= 0.0:
 			atk_cd = 1.0 / 1.3
 			start_swing()
+			if kind == "bomber":
+				if chasing: hit_player.emit(atk_dmg * 3)
+				else: hit_lantern.emit(atk_dmg * 4)
+				dead = true
+				died.emit(self)
+				queue_free()
+				return
 			if kind == "archer":
 				atk_cd = 1.7 / 1.3
 				shot.emit(position + Vector2(0, -10), (Fx.player_pos if chasing else target), atk_dmg)
@@ -190,6 +210,7 @@ const AI_CFG := {
 	"archer": {"y": 18.0, "sh": 18.0, "fly": 0.0, "bar": -66.0},
 	"ogre": {"y": 28.0, "sh": 34.0, "fly": 0.0, "bar": -86.0},
 	"boss": {"y": 40.0, "sh": 70.0, "fly": 0.0, "bar": -170.0},
+	"bomber": {"y": 4.0, "sh": 16.0, "fly": 8.0, "bar": -56.0},
 }
 
 func draw_weapon_fx(flipped: bool, by: float, lunge: Vector2) -> void:
@@ -363,7 +384,7 @@ func _draw() -> void:
 					var sh: float = sin(clampf(sk, 0.0, 1.0) * PI)
 					lunge = swing_dir * (14.0 if kind != "archer" else -8.0) * sh
 					wtilt = (0.22 if kind != "archer" else -0.1) * sh * (-1.0 if ft else 1.0)
-				Fx.ai_draw(self, "ai_" + kind, Vector2(0, by), ft, _col(Color.WHITE), 0.5, 0.0, (0.05 * sin(ai_t * 8.0) if kind == "spider" else 0.0) + wtilt, 2.0 - sq if kind == "slime" else 1.0, sq if kind == "slime" else 1.0 + (sq - 1.0) * 0.5, lunge)
+				Fx.ai_draw(self, "ai_" + ("bat" if kind == "bomber" else kind), Vector2(0, by), ft, _col(Color(1.0, 0.55, 0.3) if kind == "bomber" else Color.WHITE), 0.5, 0.0, (0.05 * sin(ai_t * 8.0) if kind == "spider" else 0.0) + wtilt, 2.0 - sq if kind == "slime" else 1.0, sq if kind == "slime" else 1.0 + (sq - 1.0) * 0.5, lunge)
 				draw_weapon_fx(ft, by, lunge)
 				bar_y = cfg.bar
 			else:
@@ -401,7 +422,7 @@ func _draw() -> void:
 		draw_circle(Vector2(0, bar_y + 40), 40.0, Color(0.7, 0.2, 1.0, pa))
 		draw_arc(Vector2(0, bar_y + 40), 40.0, 0, TAU, 24, Color(0.9, 0.5, 1.0, 0.8), 2.0)
 	var nmc := Color(1.0, 0.85, 0.4) if kind == "boss" else (Color(0.9, 0.5, 1.0) if mutant else Color(0.85, 0.9, 1.0, 0.8))
-	var ntxt: String = (Fx.L("Rare Mutant") + " " if mutant else "") + (Fx.L("Giant") + " " if big else "") + Fx.L(mname)
+	var ntxt: String = (Fx.L("Rare Mutant") + " " if mutant else "") + (Fx.L("Giant") + " " if big else "") + (Fx.L({"split": "Splitter", "shield": "Shielded", "blink": "Blinker"}.get(trait_name, trait_name)) + " " if trait_name != "" else "") + Fx.L(mname)
 	draw_string(ThemeDB.fallback_font, Vector2(-w / 2, bar_y - 18), ntxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15 if kind == "boss" else 11, nmc)
 	var acc := Color(1.0, 0.4, 0.4) if curse_t > 0.0 else Color(0.8, 0.85, 0.9)
 	draw_string(ThemeDB.fallback_font, Vector2(-14, bar_y - 4), "AC %d" % cur_ac(), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, acc)

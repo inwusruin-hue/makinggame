@@ -7,16 +7,17 @@ func _process(_d: float) -> bool:
 		m = load("res://scripts/main.gd").new()
 		root.add_child(m)
 		m._ready()
-		m.start_job("knight")
-		m.level = 12
+		m.start_job("monk")
+		m.level = 30
+		m.wave = 14
+		m.combo = 23
+		m.combo_t = 1.5
 		m.card_mode = 0
 		m.start_night()
-		for t in 30:
-			m.show_cards()
-			var hasrec := false
-			for c in m.cur_cards: if c.rec: hasrec = true
-			if hasrec: break
-	if f == 8:
-		root.get_texture().get_image().get_region(Rect2i(140, 150, 1000, 420)).save_png("/tmp/cards.png")
+		m.player_hp = m.player_max
+	if f == 20:
+		m.show_cards()
+	if f == 40:
+		root.get_texture().get_image().save_png("/tmp/card1.png")
 		quit()
 	return false

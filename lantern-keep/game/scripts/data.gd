@@ -7,9 +7,12 @@ const ACT_LEN := 10              # waves per act
 const COUNT_BASE := 6.0          # monsters in wave 1
 const COUNT_GROW := 1.15         # monsters x per wave inside the game (cap below)
 const MAX_ALIVE := 120
+const HP_ACT_STEP := 12.0       # monster HP x per act (big jump)
+const HP_WAVE_GROW := 1.18      # monster HP x per wave inside an act
 const COMBO_WINDOW := 2.0        # monk: seconds before the combo drops
 const RAGE_DECAY := 1.0          # knight: rage lost per second
-const CARD_POW := 15             # numeric card size, percent
+const CARD_POW := 15
+const EARLY_BONUS := 0.8        # extra damage in wave 1 that fades out by about wave 15             # numeric card size, percent
 const CHANGE_WAVE := 20          # class change opens after act 2
 const PROMOTE_WAVE := 25
 
