@@ -214,6 +214,14 @@ func draw_building(st: int, dim: float) -> void:
 		var kh := kw * kt.get_height() / kt.get_width()
 		var kc := Color(dim, dim, dim, 1.0)
 		draw_circle(Vector2(cx, by + 30.0 + kh * 0.0), kw * 0.0, Color(0, 0, 0, 0.0))
+		if barrier_hp > 0:
+			var br: float = clampf(float(barrier_hp) / float(maxi(barrier_max, 1)), 0.2, 1.0)
+			var pulse := 0.75 + 0.25 * sin(tms * 3.0)
+			for gr: float in [9.0, 5.0, 2.5]:
+				var ga: float = (0.3 if gr > 6.0 else (0.5 if gr > 3.0 else 0.8)) * br * pulse
+				for gi in 12:
+					var go: Vector2 = Vector2.from_angle(gi * TAU / 12.0) * gr
+					draw_texture_rect(kt, Rect2(cx - kw * 0.5 + go.x, by + 30.0 - kh * 0.78 + go.y, kw, kh), false, Color(0.5, 1.2, 4.0, ga * maxf(dim, 0.7)))
 		draw_texture_rect(kt, Rect2(cx - kw * 0.5, by + 30.0 - kh * 0.78, kw, kh), false, kc)
 		if st >= 5: draw_circle(Vector2(cx, by - kh * 0.45), kw * 0.6, Color(1.0, 0.9, 0.5, 0.05 + 0.02 * sin(tms * 2.0)))
 		return
@@ -2212,6 +2220,8 @@ func _process(delta: float) -> void:
 					use_adv(aj)
 					break
 			if rank >= 1: use_sub()
+	if chosen and not over and not catalog_on and "potion" in inv and (player_hp < player_max * 0.35 or lantern_hp < lantern_max * 0.35):
+		use_item(inv.find("potion"))
 	update_meteors(delta)
 	update_eshots(delta)
 	update_vfx(delta)
@@ -3294,6 +3304,13 @@ func knight_f() -> void:
 		if e.position.distance_to(pt) < 60.0:
 			hit_enemy(e, 70 + atk_bonus * 3, f, 900.0, Color(0.8, 0.9, 1.0))
 	slashes.append({"pos": player_pos, "dir": f, "t": 0.0, "life": 0.35})
+	slashes.append({"pos": player_pos - f * 60.0, "dir": f.rotated(0.4), "t": 0.0, "life": 0.35})
+	slashes.append({"pos": player_pos - f * 60.0, "dir": f.rotated(-0.4), "t": 0.0, "life": 0.35})
+	for bi in 7:
+		var bp := start.lerp(player_pos, bi / 6.0)
+		beams.append({"a": bp + f.orthogonal() * 40.0, "b": bp - f.orthogonal() * 40.0, "t": 0.0, "life": 0.3})
+	add_ring(player_pos, Color(0.8, 0.9, 1.0), 130.0, 0.4)
+	fx_burst(player_pos, Color(0.8, 0.9, 1.0), 8, 20.0, 120.0, f.angle())
 	sfx("whoosh", 3.0, 0.7)
 	sfx("thump", 4.0)
 	shake = maxf(shake, 14.0)
@@ -3338,11 +3355,25 @@ func cleric_sanctum() -> void:
 	sfx("note", 2.0, 1.2)
 	sfx("rise", -2.0, 1.0)
 
+func fx_burst(pos: Vector2, col: Color, n: int, r0: float, r1: float, rot := 0.0) -> void:
+	# radial light spokes + sparks; richer with fx power
+	var k := n + int(fx_power() * n)
+	for bi in k:
+		if beams.size() > 70: break
+		var an := rot + bi * TAU / float(k)
+		beams.append({"a": pos + Vector2.from_angle(an) * r0, "b": pos + Vector2.from_angle(an) * r1, "t": 0.0, "life": 0.28 + 0.1 * randf()})
+	for si in 3:
+		Fx.sparks(self, pos, Vector2.from_angle(rot + si * 2.1), true, col)
+
 func knight_q() -> void:
 	if cds[0] > 0.0: return
 	cds[0] = 5.0 * cdm()
 	var f := facing.normalized()
 	slashes.append({"pos": player_pos, "dir": f, "t": 0.0, "life": 0.35})
+	slashes.append({"pos": player_pos + f * 30.0, "dir": f.rotated(0.55), "t": 0.0, "life": 0.4})
+	slashes.append({"pos": player_pos + f * 30.0, "dir": f.rotated(-0.55), "t": 0.0, "life": 0.4})
+	fx_burst(player_pos + f * 150.0, Color(1.0, 0.6, 0.3), 8, 20.0, 150.0, f.angle())
+	for gi in 4: ghosts.append({"pos": player_pos + f * (gi * 40.0), "t": 0.0, "life": 0.3})
 	var hit := false
 	for e in living():
 		var d: Vector2 = e.position - player_pos
@@ -3366,6 +3397,9 @@ func knight_e() -> void:
 			e.stun_t = 1.5
 			e.knock = d.normalized() * 550.0
 	add_ring(player_pos, Color(1.0, 0.6, 0.2), 290.0, 0.5)
+	add_ring(player_pos, Color(1.0, 0.85, 0.4), 200.0, 0.4)
+	add_ring(player_pos, Color(1.0, 0.4, 0.15), 120.0, 0.3)
+	fx_burst(player_pos, Color(1.0, 0.7, 0.3), 12, 40.0, 290.0)
 	shake = maxf(shake, 14.0)
 	sfx("warcry", 3.0)
 	Fx.popup_text(self, player_pos, "WAR CRY!", Color(1.0, 0.6, 0.2))
@@ -3375,6 +3409,13 @@ func knight_r() -> void:
 	cds[2] = 15.0 * cdm()
 	shield_t = 6.0
 	add_ring(lantern_pos, Color(0.5, 0.8, 1.0), 150.0, 0.6)
+	add_ring(lantern_pos, Color(0.8, 0.95, 1.0), 240.0, 0.8)
+	add_ring(player_pos, Color(0.6, 0.85, 1.0), 110.0, 0.5)
+	for wi in 10:
+		var wx := lantern_pos + Vector2.from_angle(wi * TAU / 10.0) * 150.0
+		beams.append({"a": wx, "b": wx + Vector2(0, -150), "t": 0.0, "life": 0.6})
+	fx_burst(lantern_pos, Color(0.6, 0.85, 1.0), 8, 60.0, 160.0)
+	shake = maxf(shake, 8.0)
 	sfx("rise", 0.0, 0.8)
 	Fx.popup_text(self, lantern_pos, "IRON WALL", Color(0.6, 0.85, 1.0))
 
