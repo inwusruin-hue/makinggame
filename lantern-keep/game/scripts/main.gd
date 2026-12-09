@@ -2233,7 +2233,7 @@ func _process(delta: float) -> void:
 	kill_t -= delta
 	if kill_t <= 0.0: kill_streak = 0
 	cam.position = player_pos
-	hud.text = L(L("%s   Wave %d  [%s %d]") % [L(JOBS[job].name), wave, phase, int(maxf(timer, 0))])
+	hud.text = "LV.%d  " % level + L(L("%s   Wave %d  [%s %d]") % [L(JOBS[job].name), wave, phase, int(maxf(timer, 0))])
 	queue_redraw()
 	hudc.queue_redraw()
 
@@ -2773,7 +2773,7 @@ func shoot(kind: String) -> void:
 	if kind == "note":
 		for i in 3:
 			var ang := f.angle() + (i - 1) * 0.28
-			bolts.append({"pos": player_pos + Vector2.from_angle(ang) * 24.0, "dir": Vector2.from_angle(ang), "dmg": 7 + mag_bonus, "kind": "note", "life": 1.0, "ph": randf() * 6.0})
+			bolts.append({"pos": player_pos + Vector2.from_angle(ang) * 24.0, "dir": Vector2.from_angle(ang), "dmg": 7 + mag_bonus, "kind": "note", "life": 1.0, "ph": randf() * 6.0, "pierce": level >= 20, "hits": []})
 		sfx("harp", -4.0, randf_range(0.8, 1.6))
 		sfx("harp", -9.0, randf_range(1.6, 2.2))
 	elif kind == "fire":
@@ -2850,9 +2850,25 @@ func update_bolts(delta: float) -> void:
 		b.life -= delta
 		var done: bool = b.life <= 0.0
 		if not done:
+			var pierce: bool = b.kind == "note" and bool(b.get("pierce", false))
+			var rad := 28.0 if b.kind == "fire" else (40.0 if pierce else 24.0)
 			for e in enemies:
 				if e.dead: continue
-				if e.position.distance_to(Geometry2D.get_closest_point_to_segment(e.position, prevp, b.pos)) < (28.0 if b.kind == "fire" else 24.0):
+				if pierce and b.hits.has(e): continue
+				if e.position.distance_to(Geometry2D.get_closest_point_to_segment(e.position, prevp, b.pos)) < rad:
+					if pierce:
+						var nh: int = b.hits.size()
+						b.hits.append(e)
+						var pd: int = maxi(1, int(b.dmg * [1.0, 0.7, 0.5, 0.2][nh]))
+						e.take_hit(pd, b.dir, 160.0)
+						Fx.damage_number(self, e.position, pd)
+						Fx.sparks(self, e.position, b.dir, nh == 0, Color(1.0, 0.95, 0.5))
+						sfx("hit", -6.0, 1.1 + 0.15 * nh)
+						add_ring(e.position, Color(1.0, 0.95, 0.5), 50.0 - 8.0 * nh, 0.25)
+						if b.hits.size() >= 4:
+							done = true
+							break
+						continue
 					var col := Color(1.0, 0.9, 0.6)
 					if b.kind == "note": col = Color(1.0, 0.95, 0.5)
 					if b.kind == "fire": col = Color(1.0, 0.5, 0.15)
@@ -3979,10 +3995,13 @@ func _draw() -> void:
 				draw_circle(b.pos, 7, Color(1.0, 0.85, 0.4))
 				draw_circle(b.pos, 3, Color(1.0, 1.0, 0.9))
 			"note":
-				draw_circle(b.pos, 8, Color(1.0, 0.95, 0.5, 0.35))
-				draw_circle(b.pos, 5, Color(1.0, 0.95, 0.5))
-				draw_line(b.pos + Vector2(4, 0), b.pos + Vector2(4, -15), Color(1.0, 0.95, 0.5), 3)
-				draw_line(b.pos + Vector2(4, -15), b.pos + Vector2(11, -11), Color(1.0, 0.95, 0.5), 3)
+				var nsz: float = 2.0 if bool(b.get("pierce", false)) else 1.0
+				if nsz > 1.0:
+					for tr in 5: draw_circle(b.pos - b.dir * (tr * 12.0), (10.0 - tr * 1.6) * nsz, Color(1.0, 0.9, 0.4, 0.28 - tr * 0.04))
+				draw_circle(b.pos, 8 * nsz, Color(1.0, 0.95, 0.5, 0.35))
+				draw_circle(b.pos, 5 * nsz, Color(1.0, 0.95, 0.5))
+				draw_line(b.pos + Vector2(4, 0) * nsz, b.pos + Vector2(4, -15) * nsz, Color(1.0, 0.95, 0.5), 3 * nsz)
+				draw_line(b.pos + Vector2(4, -15) * nsz, b.pos + Vector2(11, -11) * nsz, Color(1.0, 0.95, 0.5), 3 * nsz)
 			_:
 				draw_circle(b.pos, 11, Color(0.4, 0.7, 1.0, 0.5))
 				draw_circle(b.pos, 6, Color(0.9, 0.97, 1.0))
