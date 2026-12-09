@@ -4693,13 +4693,27 @@ func show_cards() -> void:
 	for i in cur_cards.size():
 		var cc: Dictionary = cur_cards[i]
 		var b := Button.new()
-		b.text = L("[%s]  %s\n\n%s" % [["Q", "W", "E"][i], cc.name, cc.text])
+		b.text = ""
 		b.custom_minimum_size = Vector2(250, 170)
 		b.add_theme_font_size_override("font_size", 22)
 		b.pressed.connect(pick_card.bind(i))
-		if cc.get("rec", false):
-			for cn in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-				b.add_theme_color_override(cn, Color(1.0, 0.25, 0.25))
+		var rtl := RichTextLabel.new()
+		rtl.bbcode_enabled = true
+		rtl.fit_content = false
+		rtl.scroll_active = false
+		rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rtl.set_anchors_preset(Control.PRESET_FULL_RECT)
+		rtl.offset_left = 8
+		rtl.offset_right = -8
+		rtl.add_theme_font_size_override("normal_font_size", 22)
+		rtl.add_theme_color_override("default_color", Color.WHITE)
+		var rec_txt: String = L("(Recommended)")
+		var title: String = str(cc.name).replace("[", "(").replace("]", ")")
+		if cc.get("rec", false): title = title.replace(rec_txt, "[color=#ff3030]" + rec_txt + "[/color]")
+		var body: String = str(cc.text).replace("[", "(").replace("]", ")")
+		rtl.text = "[center][%s]  %s\n\n%s[/center]" % [["Q", "W", "E"][i], title, body]
+		rtl.text = rtl.text.replace("[Q]", "(Q)").replace("[W]", "(W)").replace("[E]", "(E)")
+		b.add_child(rtl)
 		card_row.add_child(b)
 	card_t = 5.0
 	card_box.visible = true
