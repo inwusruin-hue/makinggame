@@ -2555,7 +2555,7 @@ func _process(delta: float) -> void:
 		attack()
 	for ci in cds.size(): cds[ci] = maxf(0.0, cds[ci] - delta)
 	ult_cd = maxf(0.0, ult_cd - delta)
-	if auto_on and ult_on and ult_cd <= 0.0 and level >= 10 and player_hp >= int(player_max * 0.6):
+	if auto_on and ult_on and ult_cd <= 0.0 and level >= ULT_LEVEL and player_hp >= int(player_max * 0.6):
 		var ucount := 0
 		for ue in enemies:
 			if not ue.dead and ue.position.distance_to(player_pos) < 400.0: ucount += 1
@@ -4071,12 +4071,14 @@ var ult_cd := 0.0
 const ULT_POS := Vector2(1228, 580)
 const ULT_NAMES := {"monk": "Dragon's Wrath", "knight": "Heaven Splitter", "ranger": "Phantom Requiem", "cleric": "Final Hymn", "wizard": "Starfall Doom"}
 
+const ULT_LEVEL := 30
+
 func use_ult() -> void:
 	Fx.skill_t = maxf(Fx.skill_t, 3.0)
 	if not ult_on or over or not chosen: return
-	if level < 10:
+	if level < ULT_LEVEL:
 		if ult_cd <= 0.0:
-			Fx.popup_text(self, player_pos, L("Unlocks at Lv %d") % 10, Color(0.8, 0.8, 0.9))
+			Fx.popup_text(self, player_pos, L("Unlocks at Lv %d") % ULT_LEVEL, Color(0.8, 0.8, 0.9))
 			ult_cd = 1.0
 		return
 	if ult_cd > 0.0: return
@@ -5674,13 +5676,13 @@ func _draw_hud() -> void:
 	hudc.draw_circle(uc + Vector2(0, -4), 18, ucol.darkened(0.1) if ult_on else Color(0.3, 0.3, 0.33))
 	hudc.draw_arc(uc + Vector2(0, -4), 12, 0, TAU, 20, Color(1, 1, 1, 0.8), 2.0)
 	hds(font, uc + Vector2(-30, 28), L(str(ULT_NAMES[job])), HORIZONTAL_ALIGNMENT_LEFT, 60, 11, Color(1.0, 0.85, 0.7))
-	if level < 10:
+	if level < ULT_LEVEL:
 		hudc.draw_rect(Rect2(uc - Vector2(32, 32), Vector2(64, 64)), Color(0, 0, 0, 0.75))
-		hds(font, uc + Vector2(-17, 6), L("Lv %d") % 10, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.8, 0.8, 0.9))
+		hds(font, uc + Vector2(-17, 6), L("Lv %d") % ULT_LEVEL, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.8, 0.8, 0.9))
 	elif ult_cd > 0.0 or not ult_on:
 		hudc.draw_rect(Rect2(uc - Vector2(32, 32), Vector2(64, 64)), Color(0, 0, 0, 0.6))
 		if ult_cd > 0.0: hds(font, uc + Vector2(-8, 8), str(ceili(ult_cd)), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color.WHITE)
-	hudc.draw_rect(Rect2(uc - Vector2(32, 32), Vector2(64, 64)), Color(1.0, 0.45, 0.3) if (ult_on and ult_cd <= 0.0 and level >= 10) else Color(0.35, 0.35, 0.4), false, 3.0)
+	hudc.draw_rect(Rect2(uc - Vector2(32, 32), Vector2(64, 64)), Color(1.0, 0.45, 0.3) if (ult_on and ult_cd <= 0.0 and level >= ULT_LEVEL) else Color(0.35, 0.35, 0.4), false, 3.0)
 	hudc.draw_rect(Rect2(uc + Vector2(-32, -32), Vector2(18, 18)), Color(0.0, 0.0, 0.0, 0.85))
 	hds(font, uc + Vector2(-28, -18), "C", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1.0, 0.95, 0.6))
 	hudc.draw_rect(Rect2(uc + Vector2(-32, -58), Vector2(64, 20)), Color(0.1, 0.4, 0.2, 1.0) if ult_on else Color(0.3, 0.1, 0.1, 1.0))
