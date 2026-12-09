@@ -21,6 +21,19 @@ static var punch_prog := 1.0
 static var hero_moving := false
 
 static func tex(n: String):
+	if n.ends_with("_sil") and not _tex.has(n):
+		# solid-white silhouette of a sprite, tinted at draw time for glows and auras
+		var src = tex(n.substr(0, n.length() - 4))
+		if src == null:
+			_tex[n] = null
+		else:
+			var img: Image = src.get_image()
+			img.convert(Image.FORMAT_RGBA8)
+			for yy in img.get_height():
+				for xx in img.get_width():
+					var px := img.get_pixel(xx, yy)
+					img.set_pixel(xx, yy, Color(1, 1, 1, px.a))
+			_tex[n] = ImageTexture.create_from_image(img)
 	if not _tex.has(n):
 		var path := "res://art/%s.png" % n
 		if not ResourceLoader.exists(path): path = "res://art/%s.jpg" % n
@@ -80,14 +93,6 @@ static func ai_hero(ci: CanvasItem, p: Vector2, fx: float, style: String, pose: 
 		for k in 3 + 2 * hero_rank:
 			var an := tm * (1.2 + 0.2 * k) + k * TAU / float(3 + 2 * hero_rank)
 			ci.draw_circle(p + Vector2(cos(an) * (ar + 6.0), sin(an) * (ar * 0.5) + 8.0), 2.5 + hero_rank, Color(1.0, 0.95, 0.7, 0.8 * a))
-	if rage_aura:
-		var rp := 0.5 + 0.5 * sin(tm * 7.0)
-		for ri in 5:
-			ci.draw_circle(p + Vector2(0, 6), 62.0 - ri * 9.0 + 4.0 * rp, Color(1.0, 0.08 + 0.05 * ri, 0.03, (0.07 + 0.035 * ri) * a))
-		ci.draw_arc(p + Vector2(0, 6), 58.0 + 5.0 * rp, 0.0, TAU, 40, Color(1.0, 0.25, 0.1, 0.55 * a), 3.0)
-		for ei in 12:
-			var ph3 := fmod(tm * 1.1 + ei * 0.31, 1.0)
-			ci.draw_circle(p + Vector2(sin(ei * 2.7 + tm * 2.0) * 26.0, 30.0 - ph3 * 90.0), 3.0 * (1.0 - ph3) + 0.8, Color(1.0, 0.45 + 0.3 * ph3, 0.1, (1.0 - ph3) * a))
 	shadow(ci, feet, 24.0 + 3.0 * hero_tier, a)
 	var bob := 0.0
 	var tilt := 0.0
@@ -122,9 +127,18 @@ static func ai_hero(ci: CanvasItem, p: Vector2, fx: float, style: String, pose: 
 	var gview: String = name.substr(("ai_" + style).length())
 	gear_overlay(ci, gfeet, gh, flip, a, gview, true)
 	if rage_aura:
-		var rg := Color(1.0, 0.1, 0.05, (0.35 + 0.2 * pulse) * a)
-		for d in [Vector2(3, 0), Vector2(-3, 0), Vector2(0, 3), Vector2(0, -3)]:
-			ai_draw(ci, name, feet, flip, rg, sc * 1.04, bob, tilt, sx, sy, off + d)
+		# flame aura that hugs the body outline, like a super form: stacked tinted copies of the sprite that lick upward
+		var layers := [[1.20, Color(0.8, 0.02, 0.0, 0.28), 0.0], [1.13, Color(1.0, 0.1, 0.03, 0.38), 1.3], [1.08, Color(1.0, 0.35, 0.06, 0.5), 2.6], [1.04, Color(1.0, 0.7, 0.2, 0.55), 3.9]]
+		for ly in layers:
+			var wob: float = sin(tm * 11.0 + float(ly[2])) * 2.5
+			var rise: float = (3.0 + 4.0 * (0.5 + 0.5 * sin(tm * 8.0 + float(ly[2])))) * float(ly[0])
+			var lc: Color = ly[1]
+			lc.a *= a
+			ai_draw(ci, name + "_sil", feet, flip, lc, sc * float(ly[0]), bob - rise, tilt, sx, sy, off + Vector2(wob, 0.0))
+			ai_draw(ci, name + "_sil", feet, flip, Color(lc.r, lc.g, lc.b, lc.a * 0.6), sc * float(ly[0]) * 0.98, bob - rise * 1.8, tilt, sx, sy, off + Vector2(-wob, 0.0))
+		for ei in 14:
+			var ph3 := fmod(tm * 1.3 + ei * 0.29, 1.0)
+			ci.draw_circle(p + Vector2(sin(ei * 2.7 + tm * 3.0) * 20.0, 28.0 - ph3 * 80.0), 3.2 * (1.0 - ph3) + 0.6, Color(1.0, 0.4 + 0.4 * ph3, 0.08, (1.0 - ph3) * a))
 	ai_draw(ci, name, feet, flip, col, sc, bob, tilt, sx, sy, off)
 	gear_overlay(ci, gfeet, gh, flip, a, gview, false)
 	ai_parts(ci, style, name.substr(("ai_" + style).length()), feet + off, flip, col, sc, bob, tilt, sx, sy, a)
