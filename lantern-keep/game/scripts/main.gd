@@ -92,6 +92,8 @@ const WEAPONS := {
 const SHOP_ITEMS := {"potion": ["Potion (castle +25%, you +50%)", 80], "bomb": ["Bomb (hits all)", 150], "haste": ["Haste (8s fast attacks)", 120], "shield": ["Aegis (8s half damage)", 130], "freeze": ["Frost Bomb (freeze all)", 160], "elixir": ["Elixir (reset cooldowns)", 200], "mega": ["Mega Potion (full heal)", 300]}
 const NECKLACE_COST := 1000
 const ELEM_NECK_COST := 400
+const EARRING_COST := 800
+var earrings := 0
 var elem_pick := ""
 var weapon_lv := 0
 var cur_theme := 0
@@ -1333,7 +1335,7 @@ func refresh_power() -> void:
 			"ranger": Fx.crit_chance = minf(0.9, Fx.crit_chance + 0.25)
 			"cleric": Fx.dmg_mult *= 0.7
 			"wizard": Fx.int_mult *= 1.6
-	player_max = int((100 + 30 * level + 8 * stats.con + 100 * rank) * (1.5 if job == "ranger" else 1.0) * (1.0 + 0.03 * float(char_lv() - 1)) * pow(1.03, minf(float(level), 150.0)))
+	player_max = int((100 + 30 * level + 8 * stats.con + 100 * rank) * (1.5 if job == "ranger" else 1.0) * (1.0 + 0.03 * float(char_lv() - 1)) * pow(1.03, minf(float(level), 150.0)) * (1.0 + 0.2 * float(earrings)))
 
 func toggle_shop() -> void:
 	if not chosen or over: return
@@ -1651,7 +1653,7 @@ func shop_card(icon: String, title: String, desc: String, price: String, enabled
 	l1.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(l1)
 	var l2 := Label.new()
-	l2.text = L(wrap_text(desc, 34 if Fx.lang != "ko" else 19))
+	l2.text = wrap_text(L(desc), 34 if Fx.lang != "ko" else 19)
 	l2.position = Vector2(64, 32)
 	l2.custom_minimum_size = Vector2(212, 44)
 	l2.size = Vector2(212, 44)
@@ -1711,6 +1713,11 @@ func draw_shop_icon(c: Control, kind: String, enabled: bool) -> void:
 				var ge: String = Fx.ELEMS[gi]
 				c.draw_circle(p + Vector2(-12 + gi * 8, 4 + (6 if gi == 1 or gi == 2 else 0) - 6), 4, Fx.elem_color(ge))
 			c.draw_colored_polygon(PackedVector2Array([p + Vector2(0, 8), p + Vector2(7, 14), p + Vector2(0, 20), p + Vector2(-7, 14)]), Color(0.9, 0.95, 1.0, a))
+		"earring":
+			for ex in [-9.0, 9.0]:
+				c.draw_circle(p + Vector2(ex, -8), 3, Color(0.9, 0.85, 0.5, a))
+				c.draw_line(p + Vector2(ex, -6), p + Vector2(ex, 4), Color(0.9, 0.85, 0.5, a), 2)
+				c.draw_colored_polygon(PackedVector2Array([p + Vector2(ex, 3), p + Vector2(ex + 6, 11), p + Vector2(ex, 20), p + Vector2(ex - 6, 11)]), Color(1.0, 0.3, 0.4, a))
 		"weapon":
 			c.draw_line(p + Vector2(-12, 12), p + Vector2(11, -12), Color(0.9, 0.95, 1.0, a), 5)
 			c.draw_line(p + Vector2(-13, 4), p + Vector2(-4, 13), Color(0.85, 0.7, 0.25, a), 4)
@@ -1814,6 +1821,8 @@ func build_shop() -> void:
 			else:
 				shop_card("weapon", "Weapon maxed", "Best weapon equipped.", "MAX", false, func(): pass)
 			shop_card("weapon", "Gear Box", "Random gear for any of the 40 slots (5% epic).", L("%dg") % gear_box_cost(), gold >= gear_box_cost(), buy_gear_box)
+			var ear_txt := "Max HP +20%. Needs Lv 30." + ("  ★ Recommended!" if level >= 30 and earrings < 2 else "")
+			shop_card("earring", L("Life Earring") + " (%d/2)" % earrings, ear_txt, "MAX" if earrings >= 2 else L("%dg") % EARRING_COST, earrings < 2 and gold >= EARRING_COST and level >= 30, buy_earring)
 			shop_card("necklace", "Prism Necklace", "Beats all elements. Needs Lv 50.", "OWNED" if Fx.necklace else L("%dg") % NECKLACE_COST, not Fx.necklace and gold >= NECKLACE_COST and level >= 50, buy_necklace)
 			for el in ["fire", "water", "wind", "earth"]:
 				var on: bool = elem_pick == el or (elem_pick == "" and ELEM[job] == el)
@@ -1882,6 +1891,14 @@ func buy_gear_box() -> void:
 	if gold < gear_box_cost(): return
 	gold -= gear_box_cost()
 	drop_gear(randf() < 0.05, player_pos + Vector2(0, -40))
+	build_shop()
+
+func buy_earring() -> void:
+	if earrings >= 2 or gold < EARRING_COST or level < 30: return
+	gold -= EARRING_COST
+	earrings += 1
+	sfx("note", 2.0, 1.9)
+	Fx.popup_text(self, player_pos + Vector2(0, -60), L("Max HP +20%"), Color(1.0, 0.5, 0.6))
 	build_shop()
 
 func buy_necklace() -> void:
@@ -2022,6 +2039,7 @@ func save_game(silent := false, snapshot_name := "") -> void:
 	c.set_value("s", "drop", drop_rate)
 	c.set_value("s", "drop30", true)
 	c.set_value("s", "necklace", Fx.necklace)
+	c.set_value("s", "earrings", earrings)
 	c.set_value("s", "elem_pick", elem_pick)
 	c.set_value("s", "ult_on", ult_on)
 	c.set_value("s", "passive_on", passive_on)
@@ -2099,6 +2117,7 @@ func load_game(path: String) -> void:
 	drop_rate = float(c.get_value("s", "drop", 0.3))
 	if not bool(c.get_value("s", "drop30", false)): drop_rate = maxf(0.3, drop_rate - 0.1)
 	Fx.necklace = bool(c.get_value("s", "necklace", false))
+	earrings = int(c.get_value("s", "earrings", 0))
 	elem_pick = str(c.get_value("s", "elem_pick", ""))
 	ult_on = bool(c.get_value("s", "ult_on", true))
 	passive_on = bool(c.get_value("s", "passive_on", false))
@@ -2139,6 +2158,7 @@ func start_job(j: String) -> void:
 	Fx.crit_chance = 0.30 if j == "ranger" else 0.05
 	stats = {"str": 0, "dex": 0, "con": 0, "int": 0, "wis": 0}
 	Fx.necklace = false
+	earrings = 0
 	elem_pick = ""
 	Fx.dmg_mult = 1.0
 	Fx.skill_t = 0.0
@@ -2272,7 +2292,7 @@ func _process(delta: float) -> void:
 			coin_fx.erase(cf)
 			if randf() < 0.3: sfx("hit", -16.0, 2.8)
 	calm_t += delta
-	player_max = int((100 + 30 * level + 8 * stats.con + 100 * rank) * (1.5 if job == "ranger" else 1.0) * pow(1.03, minf(float(level), 150.0)))
+	player_max = int((100 + 30 * level + 8 * stats.con + 100 * rank) * (1.5 if job == "ranger" else 1.0) * pow(1.03, minf(float(level), 150.0)) * (1.0 + 0.2 * float(earrings)))
 	if calm_t > 5.0 and player_hp < player_max and int(calm_t * 2.0) != int((calm_t - delta) * 2.0): player_hp = mini(player_max, player_hp + maxi(1, player_max / 150))
 	if bgm != null and (boss_ref != null) != bgm_boss:
 		bgm_boss = boss_ref != null
@@ -2420,6 +2440,8 @@ func gain_xp(n: int) -> void:
 		atk_bonus += 1
 		mag_bonus += 1
 		pending_cards += 1
+		if level == 30 and earrings < 2:
+			Fx.popup_text(self, player_pos + Vector2(0, -110), L("Life Earring now available! Visit the shop (B)"), Color(1.0, 0.5, 0.6))
 		refresh_power()
 		stats[MAIN_STAT[job]] += 1
 		refresh_power()
