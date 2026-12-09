@@ -635,6 +635,7 @@ func _ready() -> void:
 	cam.position_smoothing_speed = 5.0
 	add_child(cam)
 	var cl := CanvasLayer.new()
+	cl.name = "CL"
 	hud = Label.new()
 	hud.position = Vector2(20, 10)
 	hud.add_theme_font_size_override("font_size", 22)
@@ -1023,6 +1024,11 @@ func _ready() -> void:
 		load_scroll.visible = not load_scroll.visible
 		build_load_list())
 	svb.add_child(lbtn)
+	var cbtn2 := Button.new()
+	cbtn2.text = "사운드·이펙트 번호표 / 스킬 이펙트 확인"
+	cbtn2.add_theme_font_size_override("font_size", 18)
+	cbtn2.pressed.connect(open_catalog)
+	svb.add_child(cbtn2)
 	load_scroll = ScrollContainer.new()
 	load_scroll.custom_minimum_size = Vector2(780, 190)
 	load_scroll.visible = false
@@ -1124,6 +1130,19 @@ func _input(event: InputEvent) -> void:
 		if event.keycode == KEY_H: toggle_help()
 		if event.keycode == KEY_I: toggle_equip()
 		elif event.keycode >= KEY_1 and event.keycode <= KEY_5 and not shop_open and not equip_open: use_item(event.keycode - KEY_1)
+
+const CatalogUI := preload("res://scripts/catalog.gd")
+func open_catalog() -> void:
+	if chosen: return
+	start_job("wizard")
+	catalog_on = true
+	auto_on = false
+	if bgm != null: bgm.stop()
+	if heart != null: heart.stop()
+	cat = CatalogUI.new()
+	cat.m = self
+	get_node("CL").add_child(cat)
+	cat.open()
 
 func toggle_auto() -> void:
 	auto_on = not auto_on
@@ -1731,6 +1750,7 @@ func new_slot() -> void:
 	slot_name = "%s  %s" % [L(JOBS[job].name), Time.get_datetime_string_from_system(false, true).replace("T", " ")]
 
 func save_game(silent := false, snapshot_name := "") -> void:
+	if catalog_on: return
 	last_save_ms = Time.get_ticks_msec()
 	if slot_id == "": new_slot()
 	DirAccess.make_dir_recursive_absolute(SAVE_DIR)
@@ -1908,6 +1928,7 @@ func _process(delta: float) -> void:
 	# movement
 	var v := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 	if stick_v.length() > 0.12: v = stick_v
+	if catalog_on: v = Vector2.ZERO
 	Fx.hero_moving = v.length() > 0.1
 	Fx.hero_rank = rank
 	var gt := {}
@@ -1948,7 +1969,7 @@ func _process(delta: float) -> void:
 	combo_reset -= delta
 	swing = maxf(0.0, swing - delta)
 	if combo_reset <= 0.0: combo_i = 0
-	if atk_cd <= 0.0 and (auto_near or atk_touch_id >= 0 or (touch_seen and atk_auto and enemy_in_reach()) or Input.is_key_pressed(KEY_SPACE) or Input.is_key_pressed(KEY_J)):
+	if atk_cd <= 0.0 and (auto_near or atk_touch_id >= 0 or (touch_seen and atk_auto and enemy_in_reach()) or Input.is_key_pressed(KEY_SPACE) or Input.is_key_pressed(KEY_J)) and not catalog_on:
 		attack()
 	for ci in cds.size(): cds[ci] = maxf(0.0, cds[ci] - delta)
 	Fx.skill_t = maxf(0.0, Fx.skill_t - delta)
@@ -1992,13 +2013,14 @@ func _process(delta: float) -> void:
 	update_fx(delta)
 	curse_wave = maxf(0.0, curse_wave - delta)
 	boom_cd = maxf(0.0, boom_cd - delta)
-	if Input.is_key_pressed(KEY_Q): use_skill(0)
-	if Input.is_key_pressed(KEY_E): use_skill(1)
-	if Input.is_key_pressed(KEY_R): use_skill(2)
-	if Input.is_key_pressed(KEY_F): use_skill(3)
-	if Input.is_key_pressed(KEY_T): use_sub()
-	if Input.is_key_pressed(KEY_Z): use_adv(0)
-	if Input.is_key_pressed(KEY_X): use_adv(1)
+	if catalog_on: pass
+	elif Input.is_key_pressed(KEY_Q): use_skill(0)
+	if not catalog_on and Input.is_key_pressed(KEY_E): use_skill(1)
+	if not catalog_on and Input.is_key_pressed(KEY_R): use_skill(2)
+	if not catalog_on and Input.is_key_pressed(KEY_F): use_skill(3)
+	if not catalog_on and Input.is_key_pressed(KEY_T): use_sub()
+	if not catalog_on and Input.is_key_pressed(KEY_Z): use_adv(0)
+	if not catalog_on and Input.is_key_pressed(KEY_X): use_adv(1)
 	if auto_on:
 		var an = nearest_enemy(true)
 		if an != null:
@@ -2047,7 +2069,7 @@ func _process(delta: float) -> void:
 	if lantern_hp <= 0: end_game(false)
 	# shake
 	shake = move_toward(shake, 0.0, 40.0 * delta)
-	cam.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake * 0.28
+	cam.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake * 0.28 + cam_shift
 	cam_punch = move_toward(cam_punch, 0.0, 0.5 * delta)
 	cam.zoom = Vector2.ONE * (CAM_ZOOM + cam_punch * 0.5)
 	flash_t = maxf(0.0, flash_t - delta)
@@ -3982,6 +4004,9 @@ func draw_weapon(a: float) -> void:
 				draw_circle(top, 7 * pul, Color(1.0, 0.95, 0.6, 0.8))
 
 var keep_badge: Label
+var catalog_on := false
+var cam_shift := Vector2.ZERO
+var cat
 var atk_anim := 0.0
 var last_atk_cd := 0.0
 
