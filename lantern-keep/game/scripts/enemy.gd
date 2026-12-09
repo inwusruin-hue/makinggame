@@ -26,6 +26,12 @@ signal hit_player(dmg)
 signal shot(origin, dest, dmg)
 const AGGRO := 340.0
 var chasing := false
+var marked := false
+var mark_t := 0.0
+var shred := 0
+var trait_name := ""
+var blink_t := 3.0
+var shield_hp := 0
 
 # exponential growth up to wave `knee`, then polynomial, so waves up to 100000 never overflow
 static func grow(base: float, wave: int, knee: int, power: float) -> float:
@@ -94,6 +100,9 @@ func setup(k: String, wave: int) -> void:
 func _process(delta: float) -> void:
 	if dead or Fx.halt: return
 	flash = maxf(0.0, flash - delta)
+	if marked:
+		mark_t -= delta
+		if mark_t <= 0.0: marked = false
 	swing_t = maxf(0.0, swing_t - delta)
 	curse_fx = maxf(0.0, curse_fx - delta)
 	if stun_t > 0.0:
@@ -138,17 +147,24 @@ func goal_reach(chase: bool) -> float:
 	return Fx.barrier_r + 10.0
 
 func cur_ac() -> int:
-	return ac - (CURSE_AC if curse_t > 0.0 else 0)
+	return ac - shred - (CURSE_AC if curse_t > 0.0 else 0)
 
 func take_hit(dmg: int, dir: Vector2, force: float) -> void:
 	if dead: return
 	if true:
-		var m := Fx.dmg_mult * Fx.elem_mult(element) * (Fx.skill_boost if Fx.skill_t > 0.0 else 1.0)
+		var m := Fx.dmg_mult * Fx.temp_mult * Fx.elem_mult(element) * (Fx.skill_boost if Fx.skill_t > 0.0 else 1.0)
 		Fx.last_crit = randf() < Fx.crit_chance
 		if Fx.last_crit: m *= 2.0
 		Fx.last_mult = m
 		dmg = maxi(1, int(dmg * m) - cur_ac())
 	if kind == "boss": dmg = mini(dmg, maxi(1, int(max_hp * 0.04)))
+	if shield_hp > 0:
+		var ab := mini(shield_hp, dmg)
+		shield_hp -= ab
+		dmg -= ab
+		if dmg <= 0:
+			flash = 0.06
+			return
 	hp -= dmg
 	flash = 0.12
 	knock = dir * force * (0.3 if kind == "ogre" else (0.08 if kind == "boss" else 1.0))
@@ -354,6 +370,13 @@ func _draw() -> void:
 				bar_y = _legacy_draw()
 		_:
 			bar_y = _legacy_draw()
+	if marked:
+		var mc := Vector2(0, bar_y - 40)
+		draw_line(mc + Vector2(-8, -8), mc + Vector2(8, 8), Color(0.75, 0.35, 1.0), 4)
+		draw_line(mc + Vector2(8, -8), mc + Vector2(-8, 8), Color(0.75, 0.35, 1.0), 4)
+		draw_arc(mc, 12.0, 0, TAU, 14, Color(0.9, 0.6, 1.0, 0.8), 2)
+	if shield_hp > 0:
+		draw_arc(Vector2(0, bar_y + 40), 36.0 * size_mult, 0, TAU, 24, Color(0.5, 0.8, 1.0, 0.8), 3)
 	if curse_fx > 0.0:
 		var k := 1.0 - curse_fx / 0.8
 		var cc := Vector2(0, bar_y - 20 - 18 * k)

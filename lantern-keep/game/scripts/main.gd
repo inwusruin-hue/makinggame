@@ -7,13 +7,13 @@ const JOBS := {
 	"monk": {"name": "Ironfist", "desc": "Punch combo\nChain kick, Dragon\nFocus, Whirl", "robe": Color(0.9, 0.55, 0.2), "hair": Color(0.1, 0.1, 0.1), "col": Color(1.0, 0.7, 0.2), "skills": [["Chain Kick", 4.0], ["Dragon", 6.0], ["Focus", 12.0], ["Whirl", 9.0]]},
 	"knight": {"name": "Bladeguard", "desc": "Sword swings\nSlayer, War cry\nIron wall, Charge", "robe": Color(0.55, 0.62, 0.75), "hair": Color(0.35, 0.25, 0.15), "col": Color(0.7, 0.8, 1.0), "skills": [["Slayer", 5.0], ["War Cry", 10.0], ["Iron Wall", 15.0], ["Charge", 9.0]]},
 	"ranger": {"name": "Nightstalker", "desc": "Stealth backstab\nExecute, Knives\nVanish, Shadow Clone", "robe": Color(0.25, 0.5, 0.3), "hair": Color(0.45, 0.3, 0.1), "col": Color(0.4, 0.9, 0.5), "skills": [["Execute", 6.0], ["Knives", 8.0], ["Vanish", 5.0], ["Shadow Clone", 12.0]]},
-	"cleric": {"name": "Hymnweaver", "desc": "Music attack\nPrayer, Holy light\nJudgment, Sanctum", "robe": Color(0.95, 0.95, 0.9), "hair": Color(0.9, 0.75, 0.2), "col": Color(1.0, 0.9, 0.5), "skills": [["Prayer", 12.0], ["Holy", 10.0], ["Judge", 12.0], ["Sanctum", 14.0]]},
+	"cleric": {"name": "Hymnweaver", "desc": "Music attack\nPrayer, Holy light\nJudgment, Sanctum", "robe": Color(0.95, 0.95, 0.9), "hair": Color(0.9, 0.75, 0.2), "col": Color(1.0, 0.9, 0.5), "skills": [["Song", 3.0], ["Prayer", 12.0], ["Holy", 10.0], ["Chorus", 14.0]]},
 	"bowman": {"name": "Galebow", "desc": "Bow shots\nPower shot, Arrow rain\nGale step, Sky barrage", "robe": Color(0.3, 0.6, 0.45), "hair": Color(0.85, 0.8, 0.5), "col": Color(0.5, 1.0, 0.75), "skills": [["Power Shot", 5.0], ["Arrow Rain", 8.0], ["Gale Step", 6.0], ["Sky Barrage", 10.0]]},
 	"wizard": {"name": "Starcaller", "desc": "Staff fireball\nMeteor, CURSE\nFrost, Lightning", "robe": Color(0.4, 0.3, 0.7), "hair": Color(0.8, 0.8, 0.9), "col": Color(0.5, 0.7, 1.0), "skills": [["Meteor", 15.0], ["Curse", 3.0], ["Frost", 9.0], ["Chain", 6.0]]},
 }
 const CARDS := [
-	{"id": "atk", "name": "Power", "desc": "ATK +%d", "lo": 2, "hi": 6},
-	{"id": "mag", "name": "Arcana", "desc": "MAG +%d", "lo": 2, "hi": 6},
+	{"id": "atk", "name": "Might", "desc": "All damage +%d%%", "lo": 15, "hi": 15},
+	{"id": "mag", "name": "Arcana", "desc": "All damage +%d%% (casters)", "lo": 15, "hi": 15},
 	{"id": "castle", "name": "Fortify", "desc": "Castle max HP +%d%%", "lo": 10, "hi": 30},
 	{"id": "speed", "name": "Swift Boots", "desc": "Move speed +%d%%", "lo": 5, "hi": 15},
 	{"id": "cd", "name": "Quick Hands", "desc": "Cooldowns -%d%%", "lo": 5, "hi": 15},
@@ -81,7 +81,7 @@ const EVO := {
 	"monk": [["Thunder Kick", "Dragon Barrage"], ["Twin Dragons", "Sky Dragon"], ["Inner Focus", "Enlightenment"], ["Cyclone", "Storm Fist"], ["Tiger Fury", "Tiger God"], ["Heaven Fist II", "Fist of Heaven"]],
 	"knight": [["Great Slayer", "Dawn Slayer"], ["Battle Roar", "Warlord Cry"], ["Steel Wall", "Bastion"], ["Lancer Charge", "Gallant Rush"], ["Tempest", "Blade Storm"], ["Judgment II", "Final Verdict"]],
 	"ranger": [["Sure Kill", "Reaper's Mark"], ["Blade Fan", "Blade Storm"], ["Shade", "Void Cloak"], ["Twin Shade", "Phantom Legion"], ["Venom Darts", "Plague Rain"], ["Death Mark II", "Doom Mark"]],
-	"cleric": [["Litany", "Hymn of Light"], ["Radiance", "Sunburst"], ["Gavel", "Divine Verdict"], ["Haven", "Holy Sanctuary"], ["Holy Lance", "Heaven's Spear"], ["Wrath II", "Judgment Day"]],
+	"cleric": [["Duet", "Chorale"], ["Litany", "Hymn of Light"], ["Radiance", "Sunburst"], ["Great Chorus", "Heaven's Chorus"], ["Holy Lance", "Heaven's Spear"], ["Wrath II", "Judgment Day"]],
 	"bowman": [["Heavy Shot", "Dragon Piercer"], ["Arrow Monsoon", "Arrow Tempest"], ["Gust Step", "Tempest Step"], ["Sky Volley", "Heaven Volley"], ["Fan Shot", "Hundred Arrows"], ["Storm II", "Storm of Ten Thousand"]],
 	"wizard": [["Meteor Swarm", "Starfall"], ["Hex", "Doom Curse"], ["Glacier", "Absolute Zero"], ["Storm Chain", "Thunder God"], ["Inferno Sphere", "Sun Orb"], ["Quake II", "World Breaker"]],
 }
@@ -427,12 +427,12 @@ func toggle_sound() -> void:
 	AudioServer.set_bus_mute(0, not sound_on)
 	if sound_btn != null: sound_btn.text = L("Sound: %s") % (L("ON") if sound_on else L("OFF"))
 const SKILL_DESC := {
-	"monk": ["Teleport-kick up to 3 enemies in a chain.", "Ground splits and a dragon surges forward in 3 waves.", "Punches get faster and stronger for a few seconds.", "Spin and hit everything around you."],
-	"knight": ["Heavy forward crash strike with shockwaves.", "Stun nearby enemies and knock them back.", "Castle takes half damage for 6 seconds.", "Dash forward through enemies."],
-	"ranger": ["Execute: 60% of one target's max HP (boss 15%). Your HP drops to 30%.", "Throw a fan of knives.", "Dash forward and turn invisible.", "Summon shadow clones that strike nearby enemies. Also smokes and stuns."],
-	"cleric": ["Channel a prayer that hurts enemies.", "Burst of holy light.", "Judgment strikes down on enemies.", "Sanctuary that protects the castle."],
+	"monk": ["Teleport-kick 3 enemies in a chain (5 at combo 30). The last kick hits twice as hard.", "Ground splits and a dragon surges forward in 3 waves (5 at combo 50).", "Punches get stronger for 5 seconds and your combo never drops.", "Spin and hit everything around you."],
+	"knight": ["Heavy forward crash strike. At full rage it hits 80% harder.", "Stun nearby enemies and knock them back. Builds rage.", "Castle takes half damage for 6 seconds. Builds rage.", "Dash forward through enemies. More rage = wider and stronger."],
+	"ranger": ["Strike a monster and mark it. A marked target takes 3x and dies at 40% HP. Your HP drops to 30%.", "Throw a fan of knives and mark the monsters ahead.", "Dash forward and turn invisible.", "Summon shadow clones that strike nearby enemies. Also smokes and stuns."],
+	"cleric": ["Swap song: Attack (damage +20%) or Guard (castle takes 30% less). A sound wave hits nearby monsters.", "Prayer heals the castle over 4 seconds (double in Guard song).", "A beam of holy light. Long and piercing in the Attack song.", "Grand Chorus: castle +30% HP and all damage x2 for 10 seconds."],
 	"bowman": ["A huge piercing arrow that punches through a whole line.", "A ring of arrows flies out from your bow in every direction.", "Leap back on the wind, shooting as you go. Move faster for 2 seconds.", "Arrows streak out of your bow and lock on to the nearest enemies."],
-	"wizard": ["Blue meteors fall on every enemy.", "Curse all enemies: lowers AC, no damage, red mark.", "Freeze nearby enemies.", "Chain lightning jumps between enemies."],
+	"wizard": ["Blue meteors fall on up to 8 enemies (cursed ones first). Cursed = one hit.", "Curse all enemies: lowers AC, no damage, red mark.", "Freeze nearby enemies.", "Chain lightning jumps between enemies."],
 }
 const ITEM_DESC := {"potion": "Heals castle 25% and you 50%.", "bomb": "Damages every enemy on screen.", "haste": "Faster attacks for 8 seconds.", "shield": "Castle and you take half damage for 8s.", "freeze": "Freezes every enemy for 4 seconds.", "elixir": "All skill cooldowns reset instantly.", "mega": "Castle and you fully healed."}
 var coin_fx: Array = []
@@ -681,6 +681,7 @@ var music_pen := 0.0
 var q_targets: Array = []
 var q_i := 0
 var q_timer := 0.0
+var thunder_n := 3
 var thunder_t := 0.0
 var thunder_stage := 0
 var thunder_dir := Vector2.RIGHT
@@ -1409,6 +1410,8 @@ func refresh_power() -> void:
 	var main_pow: float = 0.03 * float(stats[MAIN_STAT[job]])
 	if job == "monk": main_pow += 0.03 * 0.8 * float(stats.str)
 	Fx.dmg_mult = (1.0 + 0.2 * weapon_tier() + [0.0, 0.25, 0.75][rank] + main_pow) * (1.0 + 0.05 * float(weapon_enh))
+	Fx.dmg_mult *= pow(1.0 + Data.CARD_POW / 100.0, float(card_pow_n))
+	if job == "cleric" and song == 0: Fx.dmg_mult *= 1.2
 	Fx.crit_chance = minf(0.8, (0.30 if job == "ranger" else (0.2 if job == "bowman" else 0.05)) + 0.005 * stats.dex)
 	Fx.dmg_mult += 0.01 * keep_tot
 	Fx.dmg_mult *= 1.0 + 0.02 * float(char_lv() - 1)
@@ -2331,6 +2334,9 @@ func save_game(silent := false, snapshot_name := "") -> void:
 	c.set_value("s", "kills", total_kills)
 	c.set_value("s", "prio", prio)
 	c.set_value("s", "card_mode", card_mode)
+	c.set_value("s", "vcards", vcards)
+	c.set_value("s", "card_pow_n", card_pow_n)
+	c.set_value("s", "song", song)
 	c.set_value("s", "castle_mult", castle_mult)
 	c.set_value("s", "speed_mult", speed_mult)
 	c.set_value("s", "cd_mult", cd_mult)
@@ -2414,6 +2420,9 @@ func load_game(path: String) -> void:
 	prio = Array(c.get_value("s", "prio", prio))
 	if not prio.has("wis"): prio.append("wis")
 	card_mode = int(c.get_value("s", "card_mode", 0))
+	vcards = Dictionary(c.get_value("s", "vcards", {}))
+	card_pow_n = int(c.get_value("s", "card_pow_n", 0))
+	song = int(c.get_value("s", "song", 0))
 	if card_mode_btn != null:
 		card_mode = (card_mode + 4) % 5
 		cycle_card_mode()
@@ -2471,6 +2480,14 @@ func start_job(j: String) -> void:
 	neck_owned = []
 	weapon_enh = 0
 	elem_pick = ""
+	vcards = {}
+	card_pow_n = 0
+	gim = 0.0
+	combo = 0
+	song = 0
+	chorus_t = 0.0
+	rapid_t = 0.0
+	zones.clear()
 	Fx.dmg_mult = 1.0
 	Fx.skill_t = 0.0
 	bgm_streams = {"normal": Fx.synth_music(false), "boss": Fx.synth_music(true)}
@@ -2571,7 +2588,7 @@ func _process(delta: float) -> void:
 		player_pos += v * 276.0 * speed_mult * (1.5 if move_buff_t > 0.0 else 1.0) * delta
 	player_pos = player_pos.clamp(Vector2(80, 90), WORLD - Vector2(80, 80))
 	# attack
-	atk_cd -= delta * (1.5 if (passive_on and job == "monk") else (1.4 if (passive_on and job == "ranger") else (1.3 if (passive_on and job == "bowman") else 1.0)))
+	atk_cd -= delta * combo_speed() * (1.5 if rapid_t > 0.0 else 1.0) * (1.5 if (passive_on and job == "monk") else (1.4 if (passive_on and job == "ranger") else (1.3 if (passive_on and job == "bowman") else 1.0)))
 	if passive_on and job == "cleric" and phase == "night":
 		lantern_hp = mini(lantern_max, lantern_hp + int(ceil(lantern_max * 0.02 * delta)))
 		player_hp = mini(player_max, player_hp + int(ceil(player_max * 0.01 * delta)))
@@ -2682,6 +2699,7 @@ func _process(delta: float) -> void:
 			use_item(inv.find("mega"))
 	update_clones(delta)
 	update_whirl(delta)
+	update_gimmicks(delta)
 	update_boss_magic(delta)
 	update_meteors(delta)
 	update_eshots(delta)
@@ -3066,6 +3084,7 @@ func on_player_hit(d: int) -> void:
 		return
 	var dmg := maxi(1, int(d * 0.95 * lerpf(0.4, 1.0, clampf(float(wave - 1) / 12.0, 0.0, 1.0)) * passive_taken() * (0.5 if shield_t > 0.0 else 1.0) * (1.0 - minf(0.3, 0.005 * stats.str))))
 	player_hp -= dmg
+	gim_add(10.0)
 	hurt_t = 0.4
 	calm_t = 0.0
 	shake = maxf(shake, 6.0)
@@ -3678,7 +3697,7 @@ func update_eshots(delta: float) -> void:
 		if done: eshots.erase(sh)
 
 func on_lantern_hit(d: int) -> void:
-	var dd := int(d * (0.5 if shield_t > 0.0 else 1.0))
+	var dd := int(d * (0.5 if shield_t > 0.0 else 1.0) * (0.7 if (job == "cleric" and song == 1) else 1.0))
 	if barrier_hp > 0:
 		barrier_hp -= dd
 		barrier_flash = 0.25
@@ -3724,6 +3743,86 @@ func spawn_enemy(ang := -99.0) -> void:
 	add_child(e)
 	enemies.append(e)
 
+var gim := 0.0          # knight rage 0..100
+var combo := 0          # monk combo
+var combo_t := 0.0
+var combo_hold := 0.0
+var song := 0           # cleric: 0 attack song, 1 guard song
+var chorus_t := 0.0
+var rapid_t := 0.0
+var vcards: Dictionary = {}
+var card_pow_n := 0
+var zones: Array = []
+var kills_marked := 0
+
+func vc(id: String) -> bool:
+	return vcards.has(id)
+
+func gim_add(v: float) -> void:
+	if job != "knight": return
+	var was := gim
+	gim = minf(100.0, gim + v)
+	if was < 100.0 and gim >= 100.0:
+		Fx.popup_text(self, player_pos + Vector2(0, -90), L("RAGE FULL!"), Color(1.0, 0.3, 0.2))
+		add_ring(player_pos, Color(1.0, 0.3, 0.2), 120.0, 0.4)
+		sfx("rise", 0.0, 1.3)
+
+func combo_add(n := 1) -> void:
+	if job != "monk": return
+	combo += n
+	combo_t = Data.COMBO_WINDOW
+
+func combo_speed() -> float:
+	return 1.0 + minf(0.5, float(combo / 10) * 0.05) if job == "monk" else 1.0
+
+func mark_enemy(e) -> void:
+	if e.marked: return
+	e.marked = true
+	e.mark_t = 10.0
+	add_ring(e.position, Color(0.75, 0.35, 1.0), 40.0, 0.25)
+
+func meteor_cap() -> int:
+	return Data.METEOR_CAP + 4 * int(vcards.get("w_cap", 0))
+
+func add_zone(pos: Vector2, r: float, life: float, dmg: int, col: Color) -> void:
+	zones.append({"pos": pos, "r": r, "t": life, "life": life, "dmg": dmg, "tick": 0.0, "col": col})
+
+func update_zones(delta: float) -> void:
+	for z in zones.duplicate():
+		z.t -= delta
+		z.tick -= delta
+		if z.t <= 0.0:
+			zones.erase(z)
+			continue
+		if z.tick <= 0.0:
+			z.tick = 0.5
+			for e in living():
+				if e.position.distance_to(z.pos) <= z.r + body_r(e):
+					e.take_hit(z.dmg, (e.position - z.pos).normalized(), 40.0)
+					Fx.damage_number(self, e.position, z.dmg)
+
+func update_gimmicks(delta: float) -> void:
+	if job == "monk":
+		if combo_hold > 0.0:
+			combo_hold -= delta
+			combo_t = Data.COMBO_WINDOW
+		elif combo > 0:
+			combo_t -= delta
+			if combo_t <= 0.0:
+				combo = combo / 2 if vc("m_keep") else 0
+				combo_t = Data.COMBO_WINDOW
+	if job == "knight":
+		if gim < 100.0: gim = maxf(0.0, gim - Data.RAGE_DECAY * delta)
+		if vc("k_auto") and gim >= 100.0 and cds[0] <= 0.0 and level >= skill_unlock(0) and not enemies.is_empty():
+			knight_q()
+	chorus_t = maxf(0.0, chorus_t - delta)
+	rapid_t = maxf(0.0, rapid_t - delta)
+	var tm := 1.0
+	if chorus_t > 0.0: tm *= 2.0
+	if job == "knight" and gim >= 100.0: tm *= 1.25
+	Fx.temp_mult = tm
+	update_zones(delta)
+
 func attack() -> void:
 	match job:
 		"knight": attack_melee(1.3, 25.0)
@@ -3750,7 +3849,7 @@ func shoot(kind: String) -> void:
 	if kind == "note":
 		for i in 3:
 			var ang := f.angle() + (i - 1) * 0.28
-			bolts.append({"pos": player_pos + Vector2.from_angle(ang) * 24.0, "dir": Vector2.from_angle(ang), "dmg": 11 + mag_bonus, "kind": "note", "life": 1.0, "ph": randf() * 6.0, "pierce": level >= 20, "hits": [], "sz": (1.2 + 0.1 * float((level - 20) / 10)) if level >= 20 else 1.0})
+			bolts.append({"pos": player_pos + Vector2.from_angle(ang) * 24.0, "dir": Vector2.from_angle(ang), "dmg": 11 + mag_bonus, "kind": "note", "life": 1.0, "ph": randf() * 6.0, "pierce": level >= 20 or vc("c_bounce"), "hits": [], "sz": (1.2 + 0.1 * float((level - 20) / 10)) if level >= 20 else 1.0})
 		sfx("harp", -4.0, randf_range(0.8, 1.6))
 		sfx("harp", -9.0, randf_range(1.6, 2.2))
 	elif kind == "fire":
@@ -3773,9 +3872,9 @@ func bow_pos() -> Vector2:
 	var sgn := 1.0 if face_x >= 0.0 else -1.0
 	return player_pos + Vector2(sgn * 19.0, -24.0)
 
-func fire_arrow(ang: float, dmg: int, life: float, pierce_n: int, sz: float) -> void:
+func fire_arrow(ang: float, dmg: int, life: float, pierce_n: int, sz: float, freeze := false) -> void:
 	var dirv := Vector2.from_angle(ang)
-	bolts.append({"pos": bow_pos() + dirv * 14.0, "dir": dirv, "dmg": dmg, "kind": "arrow", "life": life, "ph": 0.0, "pierce": true, "pierce_n": pierce_n, "hits": [], "sz": sz})
+	bolts.append({"pos": bow_pos() + dirv * 14.0, "o": bow_pos(), "dir": dirv, "dmg": dmg, "kind": "arrow", "life": life, "ph": 0.0, "pierce": true, "pierce_n": pierce_n, "hits": [], "sz": sz, "freeze": freeze})
 
 func bow_power() -> void:
 	if cds[0] > 0.0: return
@@ -3795,7 +3894,7 @@ func bow_rain() -> void:
 	cds[1] = 8.0 * cdm()
 	var b := adv_base()
 	for wv in 2:
-		ult_q.append({"job": "bowman", "t": -0.3 * wv, "n": 14, "dmg": int(b * 0.7), "pierce": 3, "off": wv * 0.22 + randf() * 0.2, "fired": false, "sz": 1.3})
+		ult_q.append({"job": "bowman", "t": -0.3 * wv, "n": 14, "dmg": int(b * 0.7), "pierce": 3, "off": wv * 0.22 + randf() * 0.2, "fired": false, "sz": 1.3, "freeze": vc("b_ice")})
 	vfx_add("volley", player_pos, facing.normalized(), 0.5)
 	Fx.popup_text(self, player_pos + Vector2(0, -50), "ARROW RAIN", Color(0.6, 1.0, 0.8))
 
@@ -3810,6 +3909,7 @@ func bow_gale() -> void:
 	var b := adv_base()
 	for k in 3: fire_arrow(f.angle() + (k - 1) * 0.16, int(b * 0.8), 1.0, 3, 1.3)
 	move_buff_t = 2.0
+	if vc("b_rapid"): rapid_t = 3.0
 	sfx("vanish", 2.0)
 
 func bow_sky() -> void:
@@ -3847,6 +3947,8 @@ func attack_stab() -> void:
 		var dmg := (11 + atk_bonus) * 2
 		if stealth_t > 0.0: dmg = int(dmg * 1.3)
 		if tgt.kind == "boss": dmg *= 2
+		if tgt.marked: dmg *= 2
+		mark_enemy(tgt)
 		stab_t = 0.2
 		hit_enemy(tgt, dmg, facing, 260.0, Color(0.8, 0.5, 1.0))
 		for e2 in enemies.duplicate():
@@ -3898,13 +4000,21 @@ func update_bolts(delta: float) -> void:
 					if pierce:
 						var nh: int = b.hits.size()
 						b.hits.append(e)
-						var pd: int = maxi(1, int(b.dmg * [1.0, 0.8, 0.65, 0.5, 0.4, 0.35, 0.3, 0.25, 0.2, 0.2, 0.2, 0.2][mini(nh, 11)] if b.kind == "arrow" else b.dmg * [1.0, 0.7, 0.5, 0.2][mini(nh, 3)]))
+						var dist_m: float = 1.0 + minf(1.0, b.pos.distance_to(b.o) / 650.0) if b.has("o") else 1.0
+						var pd: int = maxi(1, int(dist_m * b.dmg * [1.0, 0.8, 0.65, 0.5, 0.4, 0.35, 0.3, 0.25, 0.2, 0.2, 0.2, 0.2][mini(nh, 11)] if b.kind == "arrow" else b.dmg * [1.0, 0.7, 0.5, 0.2][mini(nh, 3)]))
 						e.take_hit(pd, b.dir, 160.0)
 						Fx.damage_number(self, e.position, pd)
 						Fx.sparks(self, e.position, b.dir, nh == 0, Color(1.0, 0.95, 0.5))
 						sfx("hit", -6.0, 1.1 + 0.15 * nh)
 						add_ring(e.position, Color(1.0, 0.95, 0.5), 50.0 - 8.0 * nh, 0.25)
+						if b.get("freeze", false):
+							e.stun_t = maxf(e.stun_t, 1.2)
+							e.frozen = true
 						if b.hits.size() >= int(b.get("pierce_n", 4)):
+							if vc("b_rico") and not b.get("child", false):
+								for sa in [-0.7, 0.7]:
+									var cb := Vector2.from_angle(b.dir.angle() + sa)
+									bolts.append({"pos": b.pos, "o": b.pos, "dir": cb, "dmg": int(b.dmg * 0.5), "kind": "arrow", "life": 0.6, "ph": 0.0, "pierce": true, "pierce_n": 1, "hits": [e], "sz": 1.0, "child": true})
 							done = true
 							break
 						continue
@@ -3957,12 +4067,14 @@ func attack_melee(mult: float, reach_add: float) -> void:
 			Fx.sparks(self, e.position, dir, finisher)
 			hit_juice(e.position, dmgv * (3 if finisher else 1), Color(1.0, 0.9, 0.5))
 	if hit_any:
+		gim_add(4.0)
+		combo_add(1)
 		if finisher: sfx("thump", 2.0)
 		shake = maxf(shake, c.shake)
 		if is_inside_tree(): Fx.hitstop(get_tree(), c.stop * 1.4)
 	combo_i = (combo_i + 1) % 3
 
-const REQ := {"wizard:Meteor": "Curse", "knight:Charge": "Iron Wall", "monk:Whirl": "Focus", "ranger:Shadow Clone": "Vanish", "cleric:Sanctum": "Judge"}
+const REQ := {"wizard:Meteor": "Curse", "knight:Charge": "Iron Wall", "monk:Whirl": "Focus", "ranger:Shadow Clone": "Vanish"}
 var cast_log := {}
 
 func req_name(i: int) -> String:
@@ -4189,6 +4301,9 @@ func use_ult() -> void:
 		return
 	var main_stat: int = int(stats[MAIN_STAT[job]])
 	var dmg: int = player_hp + 2 * main_stat
+	if job == "knight":
+		dmg = int(dmg * (1.0 + gim / 100.0))
+		gim = 0.0
 	player_hp = maxi(1, int(player_max * 0.15))
 	calm_t = 0.0
 	ult_cd = 25.0 * cdm()
@@ -4208,13 +4323,19 @@ func use_ult() -> void:
 		for e in living():
 			if (e.position - player_pos).length() <= rad_u * 1.4: order.append(e)
 		order.sort_custom(func(a, b): return a.position.distance_to(player_pos) < b.position.distance_to(player_pos))
+		order = order.slice(0, maxi(6, combo / 5))
+		combo = 0
 		for qi in order.size():
 			ult_q.append({"job": "monk", "t": -(0.3 + minf(float(qi), 23.0) * 0.06), "dmg": dmg, "col": col, "e": order[qi], "fired": false})
 	else:
 		for e in living():
 			var d: Vector2 = e.position - player_pos
 			if d.length() <= rad_u:
-				hit_enemy(e, dmg, d.normalized() if d.length() > 1.0 else Vector2.RIGHT, 700.0, col.lightened(0.4))
+				var ud := dmg
+				if job == "ranger" and e.marked:
+					ud = dmg * 2
+					if e.hp <= e.max_hp * 0.4 and e.kind != "boss": ud = e.hp + 999
+				hit_enemy(e, ud, d.normalized() if d.length() > 1.0 else Vector2.RIGHT, 700.0, col.lightened(0.4))
 	start_ult_show(col)
 	Fx.popup_text(self, player_pos + Vector2(0, -80), L(str(ULT_NAMES[job])), Color(1.0, 0.9, 0.5))
 	Fx.popup_text(self, player_pos + Vector2(0, -40), "%s" % Fx.fmt(dmg), Color(1.0, 0.4, 0.3))
@@ -4238,7 +4359,7 @@ func update_ult_q(delta: float) -> void:
 						fire_arrow((q.tgt.position - bow_pos()).angle(), q.dmg, 1.2, q.pierce, q.sz)
 				else:
 					for ai in int(q.n):
-						fire_arrow(float(ai) * TAU / float(q.n) + float(q.off), q.dmg, 1.1, q.pierce, q.sz)
+						fire_arrow(float(ai) * TAU / float(q.n) + float(q.off), q.dmg, 1.1, q.pierce, q.sz, bool(q.get("freeze", false)))
 				sfx("whoosh", -2.0, randf_range(1.0, 1.5))
 				shake = maxf(shake, 6.0)
 			if q.t > 0.05: ult_q.erase(q)
@@ -4536,9 +4657,9 @@ func cast(j: String, i: int) -> void:
 				3: ranger_f()
 		"cleric":
 			match i:
-				0: cleric_q()
-				1: cleric_r()
-				2: cleric_judgment()
+				0: cleric_song()
+				1: cleric_q()
+				2: cleric_r()
 				3: cleric_sanctum()
 		"bowman":
 			match i:
@@ -4689,6 +4810,7 @@ func monk_focus() -> void:
 	if cds[2] > 0.0: return
 	cds[2] = 12.0 * cdm()
 	buff_t = 5.0
+	combo_hold = 5.0
 	sfx("rise", -2.0, 1.2)
 	vfx_add("focus", player_pos, facing, 0.9, true)
 	Fx.popup_text(self, player_pos, "FOCUS!", Color(1.0, 0.7, 0.3))
@@ -4718,8 +4840,9 @@ func knight_f() -> void:
 		ghosts.append({"pos": start.lerp(player_pos, i / 5.0), "t": 0.0, "life": 0.35})
 	for e in living():
 		var pt := Geometry2D.get_closest_point_to_segment(e.position, start, player_pos)
-		if e.position.distance_to(pt) < 60.0:
-			hit_enemy(e, 70 + atk_bonus * 3, f, 900.0, Color(0.8, 0.9, 1.0))
+		if e.position.distance_to(pt) < 60.0 + gim * 0.5:
+			hit_enemy(e, int((70 + atk_bonus * 3) * (1.0 + gim / 100.0)), f, 900.0, Color(0.8, 0.9, 1.0))
+			gim_add(3.0)
 	vfx_add("dash", start, f, 0.4)
 	sfx("whoosh", 3.0, 0.7)
 	sfx("thump", 4.0)
@@ -4781,7 +4904,7 @@ func update_clones(delta: float) -> void:
 		var bd := 320.0
 		for e in enemies:
 			if e.dead: continue
-			var dd: float = e.position.distance_to(c.pos)
+			var dd: float = e.position.distance_to(c.pos) * (0.3 if e.marked else 1.0)
 			if dd < bd:
 				bd = dd
 				tgt = e
@@ -4794,6 +4917,8 @@ func update_clones(delta: float) -> void:
 			c.cd = 0.45
 			var cd_dmg := int((11 + atk_bonus) * 2 * (0.5 + 0.03 * skill_lv[3]))
 			if tgt.kind == "boss": cd_dmg *= 2
+			if tgt.marked: cd_dmg = int(cd_dmg * 1.6)
+			if vc("r_venom"): mark_enemy(tgt)
 			hit_enemy(tgt, cd_dmg, (tgt.position - c.pos).normalized(), 200.0, Color(0.7, 0.4, 1.0))
 			ghosts.append({"pos": c.pos, "t": 0.0, "life": 0.25})
 			add_ring(tgt.position, Color(0.7, 0.4, 1.0), 50.0, 0.2)
@@ -4815,14 +4940,16 @@ func cleric_judgment() -> void:
 func cleric_sanctum() -> void:
 	if cds[3] > 0.0: return
 	cds[3] = 14.0 * cdm()
-	shield_t = 4.0
+	shield_t = maxf(shield_t, 1.5)
+	chorus_t = 10.0
 	for e in living():
 		var d: Vector2 = e.position - lantern_pos
 		if d.length() <= 290.0:
-			e.stun_t = 1.5
-			e.knock = d.normalized() * 500.0
-	lantern_hp = mini(lantern_max, lantern_hp + int(lantern_max * 0.05))
+			e.stun_t = 1.0
+			e.knock = d.normalized() * 400.0
+	lantern_hp = mini(lantern_max, lantern_hp + int(lantern_max * 0.3))
 	vfx_add("dome_gold", lantern_pos, Vector2(290.0, 0), 1.4)
+	Fx.popup_text(self, player_pos + Vector2(0, -60), L("GRAND CHORUS!"), Color(1.0, 0.9, 0.5))
 	sfx("note", 2.0, 1.2)
 	sfx("rise", -2.0, 1.0)
 
@@ -4856,10 +4983,16 @@ func knight_q() -> void:
 		var d: Vector2 = e.position - player_pos
 		if d.length() <= 175.0 and (d.length() < 30.0 or d.normalized().dot(f) > 0.0):
 			hit = true
-			hit_enemy(e, 120 + atk_bonus * 3, d.normalized(), 900.0, Color(1.0, 0.5, 0.3))
+			var kmul := 1.8 if gim >= 100.0 else 1.0
+			hit_enemy(e, int((120 + atk_bonus * 3) * kmul), d.normalized(), 900.0, Color(1.0, 0.5, 0.3))
+			gim_add(3.0)
 	shake = maxf(shake, 18.0)
 	sfx("crasher", 5.0)
 	Fx.popup_text(self, player_pos, "CRASHER!", Color(1.0, 0.5, 0.3))
+	if gim >= 100.0:
+		gim -= 50.0
+		add_ring(player_pos, Color(1.0, 0.3, 0.2), 200.0, 0.5)
+	if vc("k_flame"): add_zone(player_pos + f * 100.0, 130.0, 3.0, int((30 + atk_bonus) * 1.5), Color(1.0, 0.5, 0.15))
 	player_pos += f * 20.0
 	if hit and is_inside_tree(): Fx.hitstop(get_tree(), 0.12)
 
@@ -4870,7 +5003,8 @@ func knight_e() -> void:
 		var d: Vector2 = e.position - player_pos
 		if d.length() <= 290.0:
 			e.stun_t = 1.5
-			e.knock = d.normalized() * 550.0
+			e.knock = d.normalized() * (-450.0 if vc("k_pull") else 550.0)
+			gim_add(4.0)
 	vfx_add("warcry", player_pos, facing.normalized(), 0.8)
 	shake = maxf(shake, 14.0)
 	sfx("warcry", 3.0)
@@ -4880,6 +5014,7 @@ func knight_r() -> void:
 	if cds[2] > 0.0: return
 	cds[2] = 15.0 * cdm()
 	shield_t = 6.0
+	gim_add(20.0)
 	vfx_add("dome_blue", lantern_pos, Vector2(170.0, 0), 1.6)
 	shake = maxf(shake, 8.0)
 	sfx("rise", 0.0, 0.8)
@@ -4889,19 +5024,25 @@ func ranger_q() -> void:
 	if cds[0] > 0.0: return
 	var tgt = null
 	for e in living():
-		if tgt == null or e.max_hp > tgt.max_hp: tgt = e
+		if tgt == null or (e.marked and not tgt.marked) or (e.marked == tgt.marked and e.max_hp > tgt.max_hp): tgt = e
 	if tgt == null: return
 	cds[0] = 6.0 * cdm()
 	beams.append({"a": player_pos, "b": tgt.position, "t": 0.0, "life": 0.4})
-	var adm := maxi(150 + atk_bonus * 3, int(tgt.max_hp * 0.6))
-	if tgt.kind == "boss": adm = int(tgt.max_hp * 0.03)
+	var was_marked: bool = tgt.marked
+	var adm := (150 + atk_bonus * 3) * (3 if was_marked else 1)
+	var execute: bool = was_marked and tgt.hp <= tgt.max_hp * 0.4 and tgt.kind != "boss"
+	if execute: adm = tgt.hp + 999
+	mark_enemy(tgt)
 	vfx_add("x_slash", tgt.position, (tgt.position - player_pos).normalized(), 0.55)
 	hit_enemy(tgt, adm, (tgt.position - player_pos).normalized(), 500.0, Color(1.0, 1.0, 1.0))
+	if execute:
+		Fx.popup_text(self, tgt.position, L("EXECUTED!"), Color(0.9, 0.5, 1.0))
+		if vc("r_reset"): cds[0] = 0.0
 	player_hp = mini(player_hp, maxi(1, int(player_max * 0.3)))
 	calm_t = 0.0
 	sfx("assassin", 5.0)
 	for gi in 5: ghosts.append({"pos": player_pos.lerp(tgt.position, gi / 5.0), "t": 0.0, "life": 0.4})
-	Fx.popup_text(self, tgt.position, "ASSASSINATE!", Color(0.8, 0.4, 1.0))
+	Fx.popup_text(self, tgt.position, "ASSASSINATE!" if not was_marked else "MARK STRIKE!", Color(0.8, 0.4, 1.0))
 	shake = maxf(shake, 12.0)
 	if is_inside_tree(): Fx.hitstop(get_tree(), 0.1)
 
@@ -4912,6 +5053,14 @@ func ranger_e() -> void:
 		var ang := facing.angle() + (i - 4) * 0.12
 		bolts.append({"pos": player_pos + Vector2.from_angle(ang) * 20.0, "dir": Vector2.from_angle(ang), "dmg": 12 + atk_bonus, "kind": "arrow", "life": 0.8})
 	vfx_add("volley", player_pos, facing.normalized(), 0.5)
+	var mk := 0
+	var near: Array = living()
+	near.sort_custom(func(a, c): return a.position.distance_to(player_pos) < c.position.distance_to(player_pos))
+	for e in near:
+		if mk >= 4: break
+		if (e.position - player_pos).normalized().dot(facing.normalized()) > 0.5 and e.position.distance_to(player_pos) < 600.0:
+			mark_enemy(e)
+			mk += 1
 	sfx("stab", 0.0, 1.3)
 	sfx("stab", -2.0, 1.0)
 
@@ -4927,11 +5076,26 @@ func ranger_r() -> void:
 	vfx_add("vanish", player_pos, f, 0.6)
 	move_buff_t = 2.0
 	stealth_t = 3.0
+	if vc("r_smoke"): rapid_t = 4.0
 	sfx("vanish", 2.0)
 
-func cleric_q() -> void:
+func cleric_song() -> void:
 	if cds[0] > 0.0: return
-	cds[0] = 12.0 * cdm()
+	cds[0] = 3.0 * cdm()
+	song = 1 - song
+	refresh_power()
+	shield_t = maxf(shield_t, 1.0)
+	var big := vc("c_wave")
+	adv_aoe(player_pos, 330.0 if big else 220.0, int(adv_base() * (1.5 if big else 0.5)), Color(1.0, 0.9, 0.5), 0.4)
+	vfx_add("radiance", player_pos, facing, 0.7)
+	add_ring(player_pos, Color(1.0, 0.9, 0.5) if song == 0 else Color(0.5, 0.8, 1.0), 200.0, 0.5)
+	Fx.popup_text(self, player_pos + Vector2(0, -60), L("ATTACK SONG") if song == 0 else L("GUARD SONG"), Color(1.0, 0.9, 0.5) if song == 0 else Color(0.5, 0.8, 1.0))
+	sfx("note", 0.0, 1.5)
+
+func cleric_q() -> void:
+	if cds[1] > 0.0: return
+	cds[1] = 12.0 * cdm()
+	if vc("c_heal"): player_hp = mini(player_max, player_hp + int(player_max * 0.2))
 	prayer_t = 4.0
 	prayer_tick = 0.0
 	vfx_add("prayer", lantern_pos, Vector2.UP, 1.2)
@@ -4944,18 +5108,17 @@ func update_prayer(delta: float) -> void:
 	prayer_tick -= delta
 	if prayer_tick <= 0.0:
 		prayer_tick = 0.5
-		var h := maxi(1, int(lantern_max * 0.15 / 8.0))
+		var h := maxi(1, int(lantern_max * 0.15 / 8.0) * (2 if song == 1 else 1))
 		lantern_hp = mini(lantern_max, lantern_hp + h)
 		Fx.popup_text(self, lantern_pos + Vector2(randf_range(-20, 20), -10), "+%d" % h, Color(0.5, 1.0, 0.6))
 		sfx("note", -8.0, randf_range(1.4, 1.8))
 
 func cleric_r() -> void:
-	if cds[1] > 0.0: return
-	cds[1] = 10.0 * cdm()
-	for e in living():
-		var d: Vector2 = e.position - player_pos
-		if d.length() <= 175.0:
-			hit_enemy(e, 30 + mag_bonus * 2, d.normalized(), 600.0, Color(1.0, 1.0, 0.8))
+	if cds[2] > 0.0: return
+	cds[2] = 10.0 * cdm()
+	var cf := facing.normalized()
+	var blen := 700.0 if song == 0 else 360.0
+	adv_line(blen, 70.0, int(adv_base() * 0.8), Color(1.0, 1.0, 0.8))
 	vfx_add("radiance", player_pos, facing, 0.6)
 	meteor_flash = 0.1
 	sfx("note", 2.0, 2.0)
@@ -5062,10 +5225,19 @@ func show_cards() -> void:
 	pool.append(CARDS[7 + ["str", "dex", "con", "int", "wis"].find(MAIN_STAT[job])])
 	pool.shuffle()
 	cur_cards.clear()
+	var vpool: Array = []
+	for v in Data.VARIANTS[job]:
+		var vn: int = int(vcards.get(v.id, 0))
+		if vn == 0 or (v.id == "w_cap" and vn < 3): vpool.append(v)
+	vpool.shuffle()
+	for v in vpool.slice(0, 2):
+		cur_cards.append({"id": v.id, "val": 0, "name": "◆ " + L(v.name), "text": L(v.desc), "rec": false, "variant": true})
 	var seen: Array = []
 	for c in pool:
 		if seen.has(c.id): continue
 		seen.append(c.id)
+		if c.id == "mag" and not (job == "wizard" or job == "cleric"): continue
+		if c.id == "atk" and (job == "wizard" or job == "cleric"): continue
 		if cur_cards.size() >= 3: break
 		var val := randi_range(c.lo, c.hi) if c.hi > 0 else 0
 		var ctext: String = (L(c.desc) % val) if c.hi > 0 else L(c.desc)
@@ -5076,11 +5248,15 @@ func show_cards() -> void:
 			ctext = L("%s +%d") % [cname.split(" ")[0], val] + "\n" + L(si[1] if is_main else si[2]) + "\n" + L("Main stat of: %s") % L(JOBS[si[0]].name)
 			if is_main: cname = "★ " + cname + " " + L("(Recommended)")
 		cur_cards.append({"id": c.id, "val": val, "name": cname, "text": ctext, "rec": STAT_INFO.has(c.id) and MAIN_STAT[job] == c.id})
-	if card_mode > 0 and cur_cards.size() > 0:
-		var ai: int = randi() % cur_cards.size() if card_mode == 3 else mini(card_mode - 1, cur_cards.size() - 1)
+	cur_cards.shuffle()
+	var num_idx: Array = []
+	for ci in cur_cards.size():
+		if not cur_cards[ci].get("variant", false): num_idx.append(ci)
+	if card_mode > 0 and not num_idx.is_empty():
+		var ai: int = num_idx[randi() % num_idx.size()] if card_mode == 3 else int(num_idx[mini(card_mode - 1, num_idx.size() - 1)])
 		if card_mode == 4:
 			var bp := 999
-			for ci in cur_cards.size():
+			for ci in num_idx:
 				var pi: int = prio.find(cur_cards[ci].id)
 				if pi < 0: pi = 500
 				if pi < bp:
@@ -5111,7 +5287,7 @@ func show_cards() -> void:
 		var title: String = str(cc.name).replace("[", "(").replace("]", ")")
 		if cc.get("rec", false): title = title.replace(rec_txt, "[color=#ff3030]" + rec_txt + "[/color]")
 		var body: String = str(cc.text).replace("[", "(").replace("]", ")")
-		var ccol: String = CARD_COL.get(cc.id, "#ffffff")
+		var ccol: String = "#ffb050" if cc.get("variant", false) else CARD_COL.get(cc.id, "#ffffff")
 		rtl.text = "[center][color=%s][%s]  %s\n\n%s[/color][/center]" % [ccol, ["Q", "W", "E"][i], title, body]
 		rtl.text = rtl.text.replace("[Q]", "(Q)").replace("[W]", "(W)").replace("[E]", "(E)")
 		b.add_child(rtl)
@@ -5137,10 +5313,16 @@ func pick_card(i: int) -> void:
 	if i >= cur_cards.size() or not card_box.visible: return
 	apply_card(cur_cards[i].id, cur_cards[i].val)
 
+func vcards_has_def(id: String) -> bool:
+	for v in Data.VARIANTS[job]:
+		if v.id == id: return true
+	return false
+
 func apply_card(id: String, val := 3) -> void:
 	match id:
-		"atk": atk_bonus += val
-		"mag": mag_bonus += val
+		"atk", "mag":
+			card_pow_n += 1
+			refresh_power()
 		"str", "dex", "con", "int", "wis":
 			stats[id] += val
 			refresh_power()
@@ -5156,6 +5338,10 @@ func apply_card(id: String, val := 3) -> void:
 		"m_fire", "m_water", "m_wind", "m_earth":
 			var mel: String = id.substr(2)
 			Fx.mastery[mel] = int(Fx.mastery[mel]) + val
+	if vcards_has_def(id):
+		vcards[id] = int(vcards.get(id, 0)) + 1
+		Fx.popup_text(self, player_pos + Vector2(0, -80), L("Skill changed!"), Color(1.0, 0.7, 0.3))
+		add_ring(player_pos, Color(1.0, 0.7, 0.3), 150.0, 0.5)
 	choosing = false
 	card_box.visible = false
 	if phase == "day" and wave > 0: save_game()
@@ -5169,7 +5355,7 @@ func skill_single() -> void:
 	if cands.is_empty(): return
 	cands.sort_custom(func(a, b): return a.position.distance_to(player_pos) < b.position.distance_to(player_pos))
 	cds[0] = 4.0 * cdm()
-	q_targets = cands.slice(0, 3)
+	q_targets = cands.slice(0, 5 if combo >= 30 else 3)
 	q_i = 0
 	q_timer = 0.0
 	update_q(0.0)
@@ -5194,8 +5380,13 @@ func update_q(delta: float) -> void:
 	sfx("crack", 5.0, 1.0 + 0.12 * q_i)
 	sfx("hit", 2.0, 0.9 + 0.1 * q_i)
 	vfx_add("fist_hit", best.position, dir, 0.45)
-	best.take_hit(999, dir, 700.0)
-	Fx.damage_number(self, best.position, 999, true)
+	var kd := int((130 + atk_bonus * 3) * (1.0 + float(combo) / 30.0))
+	var last: bool = q_i >= q_targets.size()
+	if last: kd *= 2
+	combo_add(1)
+	best.take_hit(kd, dir, 700.0)
+	Fx.damage_number(self, best.position, kd, true)
+	if last and vc("m_blast"): adv_aoe(best.position, 140.0, int(kd * 0.8), Color(1.0, 0.6, 0.2), 0.4)
 	Fx.sparks(self, best.position, dir, true)
 	shake = maxf(shake, 14.0)
 	if is_inside_tree(): Fx.hitstop(get_tree(), 0.06)
@@ -5203,7 +5394,8 @@ func update_q(delta: float) -> void:
 func skill_thunder() -> void:
 	if cds[1] > 0.0 or thunder_t > 0.0: return
 	cds[1] = 6.0 * cdm()
-	thunder_t = 0.8
+	thunder_n = 5 if combo >= 50 else 3
+	thunder_t = 0.8 + 0.2 * (thunder_n - 3)
 	thunder_stage = 0
 	thunder_dir = facing.normalized()
 	sfx("whoosh", 0.0, 0.7)
@@ -5215,18 +5407,29 @@ func update_thunder(delta: float) -> void:
 			if s.t > 1.5: shocks.erase(s)
 		return
 	thunder_t = maxf(0.0, thunder_t - delta)
-	var el := 0.8 - thunder_t
-	while thunder_stage < 3 and el >= 0.12 + 0.2 * thunder_stage:
+	var el := 0.8 + 0.2 * (thunder_n - 3) - thunder_t
+	while thunder_stage < thunder_n and el >= 0.12 + 0.2 * thunder_stage:
 		var i := thunder_stage
 		thunder_stage += 1
 		var center := player_pos + thunder_dir * (100.0 + 100.0 * i)
 		shocks.append({"pos": center, "dir": thunder_dir, "t": 0.0, "seed": randf() * 10.0})
+		var centers: Array = [center]
+		if vc("m_wide"):
+			var pp := thunder_dir.orthogonal()
+			for sd in [-1.0, 1.0]:
+				var c2: Vector2 = center + pp * 120.0 * sd
+				centers.append(c2)
+				shocks.append({"pos": c2, "dir": thunder_dir, "t": 0.0, "seed": randf() * 10.0})
 		var hit_any := false
 		for e in enemies.duplicate():
 			if e.dead: continue
-			if e.position.distance_to(center) <= 90.0:
+			var near := false
+			for cc in centers:
+				if e.position.distance_to(cc) <= 90.0: near = true
+			if near:
 				hit_any = true
-				var dmg := 30 + atk_bonus * 2
+				combo_add(1)
+				var dmg := int((30 + atk_bonus * 2) * (1.0 + float(combo) / 50.0))
 				e.take_hit(dmg, thunder_dir, 700.0)
 				Fx.damage_number(self, e.position, dmg, true)
 				Fx.sparks(self, e.position, Vector2.UP, true, Color(0.4, 0.8, 1.0))
@@ -5248,7 +5451,7 @@ func skill_curse() -> void:
 	shake = maxf(shake, 8.0)
 	for e in enemies:
 		if not e.dead:
-			e.curse_t = 8.0
+			e.curse_t = 15.0 if vc("w_long") else 8.0
 			e.curse_fx = 0.8
 			pass
 
@@ -5257,8 +5460,10 @@ func skill_meteor() -> void:
 	cds[0] = 15.0 * cdm()
 	sfx("whistle", 0.0)
 	var i := 0
-	for e in enemies:
-		if e.dead: continue
+	var mpool: Array = living()
+	mpool.sort_custom(func(a, c): return (a.curse_t > 0.0 and c.curse_t <= 0.0) or ((a.curse_t > 0.0) == (c.curse_t > 0.0) and a.position.distance_to(player_pos) < c.position.distance_to(player_pos)))
+	for e in mpool:
+		if i >= meteor_cap(): break
 		meteors.append({"e": e, "t": -0.04 * i, "pos": e.position})
 		i += 1
 
@@ -5288,6 +5493,7 @@ func meteor_land(m: Dictionary) -> void:
 		e.take_hit(mdmg, (e.position - m.pos + Vector2(0.1, 0)).normalized(), 450.0)
 		Fx.damage_number(self, m.pos + Vector2(randf_range(-20, 20), randf_range(-10, 10)), randi_range(105000, 109999) + mag_bonus if e.curse_t > 0.0 else mdmg - e.cur_ac(), true)
 	Fx.sparks(self, m.pos, Vector2.UP, true)
+	if vc("w_fire"): add_zone(m.pos, 90.0, 3.0, int(40 + mag_bonus * 2), Color(1.0, 0.45, 0.1))
 	shake = maxf(shake, 22.0)
 	meteor_flash = 0.15
 	if is_inside_tree() and meteors.is_empty(): Fx.hitstop(get_tree(), 0.12)
@@ -5562,6 +5768,10 @@ func _draw() -> void:
 			draw_line(pa, mid, Color(0.8, 0.9, 1.0, lk), 5)
 			draw_line(mid, pb, Color(0.8, 0.9, 1.0, lk), 5)
 			draw_line(pa, pb, Color(0.4, 0.6, 1.0, 0.5 * lk), 12)
+	for zn in zones:
+		var za: float = clampf(zn.t / 0.6, 0.0, 1.0) * 0.35
+		draw_circle(zn.pos, zn.r, Color(zn.col.r, zn.col.g, zn.col.b, za))
+		draw_arc(zn.pos, zn.r, 0, TAU, 28, Color(zn.col.r, zn.col.g, zn.col.b, za * 2.0), 3.0)
 	for b in bolts:
 		match b.kind:
 			"arrow":
@@ -5977,6 +6187,24 @@ func _draw_hud() -> void:
 	hudc.draw_rect(Rect2(22, 178, 200 * pr, 14), Color(0.3, 0.85, 0.4) if pr > 0.35 else Color(0.9, 0.2, 0.2))
 	hds(font, Vector2(28, 190), L("HP %d/%d") % [maxi(player_hp, 0), player_max], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.WHITE)
 	hds(font, Vector2(20, 222), "%s %d  %s %d  %s %d  %s %d" % [L("fire"), Fx.mastery.fire, L("water"), Fx.mastery.water, L("wind"), Fx.mastery.wind, L("earth"), Fx.mastery.earth], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.8, 0.6))
+	var gl := ""
+	var gv := 0.0
+	var gc := Color(1.0, 0.4, 0.3)
+	match job:
+		"knight":
+			gl = L("RAGE %d") % int(gim); gv = gim / 100.0; gc = Color(1.0, 0.3, 0.2) if gim >= 100.0 else Color(0.9, 0.5, 0.3)
+		"monk":
+			gl = L("COMBO %d") % combo; gv = minf(1.0, combo_t / Data.COMBO_WINDOW) if combo > 0 else 0.0; gc = Color(1.0, 0.7, 0.2)
+		"cleric":
+			gl = L("Attack song") if song == 0 else L("Guard song"); gv = 1.0; gc = Color(1.0, 0.85, 0.4) if song == 0 else Color(0.5, 0.8, 1.0)
+		"ranger":
+			var mkn := 0
+			for me in enemies: if is_instance_valid(me) and not me.dead and me.marked: mkn += 1
+			gl = L("MARKS %d") % mkn; gv = minf(1.0, float(mkn) / 8.0); gc = Color(0.75, 0.35, 1.0)
+	if gl != "":
+		hudc.draw_rect(Rect2(20, 236, 204, 16), Color.BLACK)
+		hudc.draw_rect(Rect2(22, 238, 200 * gv, 12), gc)
+		hds(font, Vector2(28, 249), gl, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.WHITE)
 	hds(font, Vector2(20, 210), L("STR %d  DEX %d  CON %d  INT %d  WIS %d") % [stats.str, stats.dex, stats.con, stats.int, stats.wis], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.9, 0.9, 0.7))
 	# tooltips
 	var mp := hudc.get_local_mouse_position()

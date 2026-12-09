@@ -94,8 +94,8 @@ func _init() -> void:
 		m.spawn_enemy()
 	var cs: Array = m.enemies.duplicate()
 	for c0 in cs:
-		c0.max_hp = 60
-		c0.hp = 60
+		c0.max_hp = 20
+		c0.hp = 20
 	m.skill_single()
 	for i in 30: m.update_q(0.05)
 	var dead_n := 0
@@ -145,8 +145,8 @@ func _init() -> void:
 	bs.take_hit(999, Vector2.RIGHT, 0.0)
 	if bs.dead or bs.hp < bhp - int(bhp * 0.04) - 1 or bs.hp >= bhp: fails += 1; print("FAIL boss instakill resist ", bs.hp)
 	bs.free()
-	m.apply_card("atk")
-	if m.atk_bonus < 3: fails += 1; print("FAIL card")
+	m.apply_card("atk", 15)
+	if m.card_pow_n < 1: fails += 1; print("FAIL card")
 	m.chosen = true
 	m.toggle_pause()
 	if not m.paused: fails += 1; print("FAIL pause")
