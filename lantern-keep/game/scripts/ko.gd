@@ -1,6 +1,11 @@
 extends RefCounted
 # Korean strings keyed by the exact English text
 const D := {
+	"SHADOW CLONE": "그림자 분신!",
+	"Summon shadow clones that strike nearby enemies. Also smokes and stuns.": "그림자 분신을 소환해 근처 적을 벤다. 연막으로 적을 기절시키기도 한다.",
+	"Phantom Legion": "환영 군단",
+	"Twin Shade": "쌍둥이 그림자",
+	"Shadow Clone": "그림자 분신",
 	"Sigil": "인장",
 	"Relic": "유물",
 	"Totem": "토템",
@@ -63,7 +68,7 @@ const D := {
 	"Iron Wall": "철벽",
 	"Charge": "돌격",
 	"Nightstalker": "야행자",
-	"Stealth backstab\nExecute, Knives\nVanish, Smoke": "은신 암습\n처형, 단검, 소멸, 연막",
+	"Stealth backstab\nExecute, Knives\nVanish, Shadow Clone": "은신 암습\n처형, 단검, 소멸, 분신",
 	"Execute": "처형",
 	"Knives": "단검",
 	"Vanish": "소멸",
@@ -379,7 +384,7 @@ const D := {
 	"earlier version": "이전 버전",
 	"No saved games yet.": "저장된 게임이 없습니다.",
 	"%s   |   %s  Lv %d  Wave %d   |   %s": "%s   |   %s  Lv %d  웨이브 %d   |   %s",
-	"Level up! Pick a reward  (Q/W/E, random in %d)": "레벨 업! 보상을 고르세요  (Q/W/E, %d초 후 무작위)",
+	"Level up! Pick a reward  (Q/W/E, auto-pick in %d)": "레벨 업! 보상을 고르세요  (Q/W/E, %d초 후 직업에 맞게 자동)",
 	"WAVE CLEAR  +%dg": "웨이브 클리어  +%d골드",
 	"%s   Wave %d  [%s %d]": "%s   웨이브 %d  [%s %d]",
 	"LEVEL UP! Lv %d": "레벨 업! Lv %d",

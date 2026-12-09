@@ -6,7 +6,7 @@ const WORLD := Vector2(2560, 1440)
 const JOBS := {
 	"monk": {"name": "Ironfist", "desc": "Punch combo\nChain kick, Dragon\nFocus, Whirl", "robe": Color(0.9, 0.55, 0.2), "hair": Color(0.1, 0.1, 0.1), "col": Color(1.0, 0.7, 0.2), "skills": [["Chain Kick", 4.0], ["Dragon", 6.0], ["Focus", 12.0], ["Whirl", 9.0]]},
 	"knight": {"name": "Bladeguard", "desc": "Sword swings\nSlayer, War cry\nIron wall, Charge", "robe": Color(0.55, 0.62, 0.75), "hair": Color(0.35, 0.25, 0.15), "col": Color(0.7, 0.8, 1.0), "skills": [["Slayer", 5.0], ["War Cry", 10.0], ["Iron Wall", 15.0], ["Charge", 9.0]]},
-	"ranger": {"name": "Nightstalker", "desc": "Stealth backstab\nExecute, Knives\nVanish, Smoke", "robe": Color(0.25, 0.5, 0.3), "hair": Color(0.45, 0.3, 0.1), "col": Color(0.4, 0.9, 0.5), "skills": [["Execute", 6.0], ["Knives", 8.0], ["Vanish", 5.0], ["Smoke", 10.0]]},
+	"ranger": {"name": "Nightstalker", "desc": "Stealth backstab\nExecute, Knives\nVanish, Shadow Clone", "robe": Color(0.25, 0.5, 0.3), "hair": Color(0.45, 0.3, 0.1), "col": Color(0.4, 0.9, 0.5), "skills": [["Execute", 6.0], ["Knives", 8.0], ["Vanish", 5.0], ["Shadow Clone", 12.0]]},
 	"cleric": {"name": "Hymnweaver", "desc": "Music attack\nPrayer, Holy light\nJudgment, Sanctum", "robe": Color(0.95, 0.95, 0.9), "hair": Color(0.9, 0.75, 0.2), "col": Color(1.0, 0.9, 0.5), "skills": [["Prayer", 12.0], ["Holy", 10.0], ["Judge", 12.0], ["Sanctum", 14.0]]},
 	"wizard": {"name": "Starcaller", "desc": "Staff fireball\nMeteor, CURSE\nFrost, Lightning", "robe": Color(0.4, 0.3, 0.7), "hair": Color(0.8, 0.8, 0.9), "col": Color(0.5, 0.7, 1.0), "skills": [["Meteor", 15.0], ["Curse", 3.0], ["Frost", 9.0], ["Chain", 6.0]]},
 }
@@ -73,7 +73,7 @@ const ADV_DESC := {
 const EVO := {
 	"monk": [["Thunder Kick", "Dragon Barrage"], ["Twin Dragons", "Sky Dragon"], ["Inner Focus", "Enlightenment"], ["Cyclone", "Storm Fist"], ["Tiger Fury", "Tiger God"], ["Heaven Fist II", "Fist of Heaven"]],
 	"knight": [["Great Slayer", "Dawn Slayer"], ["Battle Roar", "Warlord Cry"], ["Steel Wall", "Bastion"], ["Lancer Charge", "Gallant Rush"], ["Tempest", "Blade Storm"], ["Judgment II", "Final Verdict"]],
-	"ranger": [["Sure Kill", "Reaper's Mark"], ["Blade Fan", "Blade Storm"], ["Shade", "Void Cloak"], ["Gas Cloud", "Night Fog"], ["Venom Darts", "Plague Rain"], ["Death Mark II", "Doom Mark"]],
+	"ranger": [["Sure Kill", "Reaper's Mark"], ["Blade Fan", "Blade Storm"], ["Shade", "Void Cloak"], ["Twin Shade", "Phantom Legion"], ["Venom Darts", "Plague Rain"], ["Death Mark II", "Doom Mark"]],
 	"cleric": [["Litany", "Hymn of Light"], ["Radiance", "Sunburst"], ["Gavel", "Divine Verdict"], ["Haven", "Holy Sanctuary"], ["Holy Lance", "Heaven's Spear"], ["Wrath II", "Judgment Day"]],
 	"wizard": [["Meteor Swarm", "Starfall"], ["Hex", "Doom Curse"], ["Glacier", "Absolute Zero"], ["Storm Chain", "Thunder God"], ["Inferno Sphere", "Sun Orb"], ["Quake II", "World Breaker"]],
 }
@@ -368,7 +368,7 @@ func toggle_sound() -> void:
 const SKILL_DESC := {
 	"monk": ["Teleport-kick up to 3 enemies in a chain.", "Ground splits and a dragon surges forward in 3 waves.", "Punches get faster and stronger for a few seconds.", "Spin and hit everything around you."],
 	"knight": ["Heavy forward crash strike with shockwaves.", "Stun nearby enemies and knock them back.", "Castle takes half damage for 6 seconds.", "Dash forward through enemies."],
-	"ranger": ["Execute: 60% of one target's max HP (boss 15%). Your HP drops to 30%.", "Throw a fan of knives.", "Dash forward and turn invisible.", "Smoke screen."],
+	"ranger": ["Execute: 60% of one target's max HP (boss 15%). Your HP drops to 30%.", "Throw a fan of knives.", "Dash forward and turn invisible.", "Summon shadow clones that strike nearby enemies. Also smokes and stuns."],
 	"cleric": ["Channel a prayer that hurts enemies.", "Burst of holy light.", "Judgment strikes down on enemies.", "Sanctuary that protects the castle."],
 	"wizard": ["Blue meteors fall on every enemy.", "Curse all enemies: lowers AC, no damage, red mark.", "Freeze nearby enemies.", "Chain lightning jumps between enemies."],
 }
@@ -579,6 +579,7 @@ var player_pos := Vector2(1180, 720)
 var swing_len := 0.12
 var stab_t := 0.0
 var stealth_t := 0.0
+var clones: Array = []
 var facing := Vector2.RIGHT
 var lantern_pos := Vector2(1280, 720)
 var lantern_hp := 50
@@ -1913,6 +1914,7 @@ var last_save_ms := 0
 var saved_flash := 0.0
 
 func new_slot() -> void:
+	clones.clear()
 	slot_id = "a%d" % int(Time.get_unix_time_from_system())
 	slot_name = "%s  %s" % [L(JOBS[job].name), Time.get_datetime_string_from_system(false, true).replace("T", " ")]
 
@@ -2092,8 +2094,8 @@ func _process(delta: float) -> void:
 	Fx.player_solid = chosen and not over
 	if card_box.visible:
 		card_t -= delta / maxf(Engine.time_scale, 0.01)
-		if card_title != null: card_title.text = L("Level up! Pick a reward  (Q/W/E, random in %d)") % maxi(0, ceili(card_t))
-		if card_t <= 0.0 and cur_cards.size() > 0: pick_card(randi() % cur_cards.size())
+		if card_title != null: card_title.text = L("Level up! Pick a reward  (Q/W/E, auto-pick in %d)") % maxi(0, ceili(card_t))
+		if card_t <= 0.0 and cur_cards.size() > 0: pick_card(best_card_idx())
 	if paused or not chosen or choosing:
 		queue_redraw()
 		hudc.queue_redraw()
@@ -2222,6 +2224,7 @@ func _process(delta: float) -> void:
 			if rank >= 1: use_sub()
 	if chosen and not over and not catalog_on and "potion" in inv and (player_hp < player_max * 0.35 or lantern_hp < lantern_max * 0.35):
 		use_item(inv.find("potion"))
+	update_clones(delta)
 	update_meteors(delta)
 	update_eshots(delta)
 	update_vfx(delta)
@@ -2964,7 +2967,7 @@ func attack_melee(mult: float, reach_add: float) -> void:
 		if is_inside_tree(): Fx.hitstop(get_tree(), c.stop * 1.4)
 	combo_i = (combo_i + 1) % 3
 
-const REQ := {"wizard:Meteor": "Curse", "knight:Charge": "Iron Wall", "monk:Whirl": "Focus", "ranger:Smoke": "Vanish", "cleric:Sanctum": "Judge"}
+const REQ := {"wizard:Meteor": "Curse", "knight:Charge": "Iron Wall", "monk:Whirl": "Focus", "ranger:Shadow Clone": "Vanish", "cleric:Sanctum": "Judge"}
 var cast_log := {}
 
 func req_name(i: int) -> String:
@@ -3323,8 +3326,43 @@ func ranger_f() -> void:
 			e.stun_t = 1.8
 	stealth_t = 3.0
 	add_ring(player_pos, Color(0.5, 0.25, 0.65), 210.0, 0.6)
+	var cn := mini(4, 2 + (1 if rank >= 2 else 0) + (1 if skill_lv[3] >= 20 else 0))
+	clones.clear()
+	for ci in cn:
+		var ca := ci * TAU / float(cn) + randf()
+		clones.append({"pos": player_pos + Vector2.from_angle(ca) * 50.0, "t": 6.0 + skill_tier(3) * 1.5, "cd": 0.2 + 0.15 * ci, "ang": ca})
+		add_ring(player_pos + Vector2.from_angle(ca) * 50.0, Color(0.6, 0.3, 0.9), 70.0, 0.4)
+	fx_burst(player_pos, Color(0.6, 0.35, 0.9), 8, 20.0, 150.0)
 	sfx("rise", 0.0, 0.7)
-	Fx.popup_text(self, player_pos, "SMOKE", Color(0.7, 0.5, 0.9))
+	Fx.popup_text(self, player_pos, "SHADOW CLONE", Color(0.7, 0.5, 0.9))
+
+func update_clones(delta: float) -> void:
+	for c in clones.duplicate():
+		c.t -= delta
+		if c.t <= 0.0:
+			clones.erase(c)
+			add_ring(c.pos, Color(0.5, 0.3, 0.8), 60.0, 0.3)
+			continue
+		var tgt = null
+		var bd := 320.0
+		for e in enemies:
+			if e.dead: continue
+			var dd: float = e.position.distance_to(c.pos)
+			if dd < bd:
+				bd = dd
+				tgt = e
+		c.ang += delta * 1.5
+		var home: Vector2 = player_pos + Vector2.from_angle(c.ang) * 60.0
+		var goal: Vector2 = home if tgt == null else (tgt.position - (lantern_pos - tgt.position).normalized() * 36.0)
+		c.pos = c.pos.lerp(goal, clampf(delta * 9.0, 0.0, 1.0))
+		c.cd -= delta
+		if tgt != null and c.cd <= 0.0 and c.pos.distance_to(tgt.position) < 90.0:
+			c.cd = 0.45
+			var cd_dmg := int((11 + atk_bonus) * 2 * (0.5 + 0.03 * skill_lv[3]))
+			if tgt.kind == "boss": cd_dmg *= 2
+			hit_enemy(tgt, cd_dmg, (tgt.position - c.pos).normalized(), 200.0, Color(0.7, 0.4, 1.0))
+			ghosts.append({"pos": c.pos, "t": 0.0, "life": 0.25})
+			add_ring(tgt.position, Color(0.7, 0.4, 1.0), 50.0, 0.2)
 
 func cleric_judgment() -> void:
 	if cds[2] > 0.0: return
@@ -3639,6 +3677,14 @@ func show_cards() -> void:
 		card_row.add_child(b)
 	card_t = 5.0
 	card_box.visible = true
+
+func best_card_idx() -> int:
+	# no manual pick in time: choose what suits the class (main stat, then its attack type)
+	var want: Array = [MAIN_STAT[job], "mag" if job in ["wizard", "cleric"] else "atk", "atk", "mag", "cd"]
+	for w in want:
+		for ci in cur_cards.size():
+			if cur_cards[ci].id == w: return ci
+	return 0
 
 func pick_card(i: int) -> void:
 	if i >= cur_cards.size() or not card_box.visible: return
@@ -4029,6 +4075,8 @@ func _draw() -> void:
 	if buff_t > 0.0: draw_circle(player_pos, 34 + 4 * sin(Time.get_ticks_msec() * 0.02), Color(1.0, 0.6, 0.2, 0.25))
 	for g in ghosts:
 		Fx.draw_hero(self, g.pos, face_x, job, false, "", 0.5 * (1.0 - g.t / g.life))
+	for cl in clones:
+		Fx.draw_hero(self, cl.pos, face_x, job, false, "", 0.55 * minf(1.0, cl.t))
 	var pose := "kick" if (kick_t > 0.0 or thunder_t > 0.55) else ("punch" if punch_t > 0.0 else "")
 	Fx.draw_hero(self, player_pos + Vector2(0, jump_y), face_x, job, false, pose, palpha)
 	draw_weapon(palpha)
