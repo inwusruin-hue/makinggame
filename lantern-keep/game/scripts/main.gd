@@ -23,6 +23,10 @@ const CARDS := [
 	{"id": "con", "name": "Constitution", "desc": "CON +%d (hero HP)", "lo": 1, "hi": 3},
 	{"id": "int", "name": "Intellect", "desc": "INT +%d (skill power)", "lo": 1, "hi": 3},
 	{"id": "wis", "name": "Wisdom", "desc": "WIS +%d (cooldowns, regen)", "lo": 1, "hi": 3},
+	{"id": "m_fire", "name": "Fire Attunement", "desc": "Fire attunement +%d (damage vs fire monsters)", "lo": 1, "hi": 3},
+	{"id": "m_water", "name": "Water Attunement", "desc": "Water attunement +%d (damage vs water monsters)", "lo": 1, "hi": 3},
+	{"id": "m_wind", "name": "Wind Attunement", "desc": "Wind attunement +%d (damage vs wind monsters)", "lo": 1, "hi": 3},
+	{"id": "m_earth", "name": "Earth Attunement", "desc": "Earth attunement +%d (damage vs earth monsters)", "lo": 1, "hi": 3},
 ]
 const STAT_INFO := {
 	"str": ["knight", "Damage up", "Damage taken down"],
@@ -2016,6 +2020,7 @@ func save_game(silent := false, snapshot_name := "") -> void:
 	c.set_value("s", "elem_pick", elem_pick)
 	c.set_value("s", "ult_on", ult_on)
 	c.set_value("s", "passive_on", passive_on)
+	c.set_value("s", "mastery", Fx.mastery)
 	c.set_value("s", "weapon", weapon_lv)
 	c.set_value("s", "stats", stats)
 	c.save("%s/%s.cfg" % [SAVE_DIR, sid])
@@ -2092,6 +2097,9 @@ func load_game(path: String) -> void:
 	elem_pick = str(c.get_value("s", "elem_pick", ""))
 	ult_on = bool(c.get_value("s", "ult_on", true))
 	passive_on = bool(c.get_value("s", "passive_on", false))
+	var mm = c.get_value("s", "mastery", {})
+	for me in ["fire", "water", "wind", "earth"]: Fx.mastery[me] = int(mm.get(me, 0)) if mm is Dictionary else 0
+	Fx.res_wave = maxi(wave, 1)
 	if elem_pick != "": Fx.hero_elem = elem_pick
 	weapon_lv = int(c.get_value("s", "weapon", 0))
 	stats = {"str": 0, "dex": 0, "con": 0, "int": 0, "wis": 0}
@@ -2117,6 +2125,7 @@ func toggle_pause() -> void:
 
 func start_job(j: String) -> void:
 	passive_on = false
+	Fx.mastery = {"fire": 0, "water": 0, "wind": 0, "earth": 0}
 	job = j
 	chosen = true
 	new_slot()
@@ -2568,6 +2577,7 @@ func castle_max(w: int) -> int:
 func start_night() -> void:
 	phase = "night"
 	wave += 1
+	Fx.res_wave = wave
 	if theme_idx() != cur_theme:
 		cur_theme = theme_idx()
 		Fx.popup_text(self, player_pos + Vector2(0, -110), L("ZONE: %s") % L(THEMES[cur_theme].name), Color(1.0, 0.9, 0.5))
@@ -3953,7 +3963,13 @@ func show_cards() -> void:
 
 func best_card_idx() -> int:
 	# no manual pick in time: choose what suits the class (main stat, then its attack type)
-	var want: Array = [MAIN_STAT[job], "mag" if job in ["wizard", "cleric"] else "atk", "atk", "mag", "cd"]
+	var want: Array = [MAIN_STAT[job]]
+	if wave >= 10:
+		var els: Array = ["fire", "water", "wind", "earth"]
+		els.erase(Fx.hero_elem)
+		els.sort_custom(func(a, b): return int(Fx.mastery[a]) < int(Fx.mastery[b]))
+		for el in els: want.append("m_" + el)
+	want.append_array(["mag" if job in ["wizard", "cleric"] else "atk", "atk", "mag", "cd"])
 	for w in want:
 		for ci in cur_cards.size():
 			if cur_cards[ci].id == w: return ci
@@ -3979,6 +3995,9 @@ func apply_card(id: String, val := 3) -> void:
 		"cd": cd_mult = maxf(0.3, cd_mult * (1.0 - val / 100.0))
 		"drop": drop_rate = minf(0.8, drop_rate + val / 100.0)
 		"restore": lantern_hp = lantern_max
+		"m_fire", "m_water", "m_wind", "m_earth":
+			var mel: String = id.substr(2)
+			Fx.mastery[mel] = int(Fx.mastery[mel]) + val
 	choosing = false
 	card_box.visible = false
 	if phase == "day" and wave > 0: save_game()
@@ -4764,6 +4783,7 @@ func _draw_hud() -> void:
 	hudc.draw_rect(Rect2(20, 176, 204, 18), Color.BLACK)
 	hudc.draw_rect(Rect2(22, 178, 200 * pr, 14), Color(0.3, 0.85, 0.4) if pr > 0.35 else Color(0.9, 0.2, 0.2))
 	hds(font, Vector2(28, 190), L("HP %d/%d") % [maxi(player_hp, 0), player_max], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.WHITE)
+	hds(font, Vector2(20, 222), "%s %d  %s %d  %s %d  %s %d" % [L("fire"), Fx.mastery.fire, L("water"), Fx.mastery.water, L("wind"), Fx.mastery.wind, L("earth"), Fx.mastery.earth], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.8, 0.6))
 	hds(font, Vector2(20, 210), L("STR %d  DEX %d  CON %d  INT %d  WIS %d") % [stats.str, stats.dex, stats.con, stats.int, stats.wis], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.9, 0.9, 0.7))
 	# tooltips
 	var mp := hudc.get_local_mouse_position()

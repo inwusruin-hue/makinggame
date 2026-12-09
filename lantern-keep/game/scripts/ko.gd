@@ -1,6 +1,14 @@
 extends RefCounted
 # Korean strings keyed by the exact English text
 const D := {
+	"Earth attunement +%d (damage vs earth monsters)": "대지 친화 +%d (땅 속성 몬스터에게 데미지)",
+	"Wind attunement +%d (damage vs wind monsters)": "바람 친화 +%d (바람 속성 몬스터에게 데미지)",
+	"Water attunement +%d (damage vs water monsters)": "물 친화 +%d (물 속성 몬스터에게 데미지)",
+	"Fire attunement +%d (damage vs fire monsters)": "화염 친화 +%d (불 속성 몬스터에게 데미지)",
+	"Earth Attunement": "대지 친화",
+	"Wind Attunement": "바람 친화",
+	"Water Attunement": "물 친화",
+	"Fire Attunement": "화염 친화",
 	"Random gear for any of the 40 slots (5% epic).": "40개 부위 중 무작위 장비를 얻는다. (에픽 5%)",
 	"Gear Box": "장비 상자",
 	" OFF": " 끔",

@@ -310,11 +310,22 @@ static var player_visible := false
 const ELEMS := ["fire", "water", "wind", "earth"]
 const BEATS := {"fire": "wind", "wind": "earth", "earth": "water", "water": "fire"}
 
+static var mastery := {"fire": 0, "water": 0, "wind": 0, "earth": 0}
+static var res_wave := 1
+
+static func elem_affinity(el: String) -> float:
+	# monsters grow resistant to elements you have not trained; your own element and the Prism Necklace ignore this
+	if necklace or el == hero_elem: return 1.0
+	var need: float = float(res_wave) * 0.4 - 3.0
+	if need <= 0.0: return 1.0
+	return clampf(0.35 + 0.65 * float(mastery.get(el, 0)) / need, 0.35, 1.3)
+
 static func elem_mult(el: String) -> float:
 	if necklace: return 1.5
-	if BEATS.get(hero_elem, "") == el: return 1.5
-	if BEATS.get(el, "") == hero_elem: return 0.7
-	return 1.0
+	var base := 1.0
+	if BEATS.get(hero_elem, "") == el: base = 1.5
+	elif BEATS.get(el, "") == hero_elem: base = 0.7
+	return base * elem_affinity(el)
 
 static func elem_color(el: String) -> Color:
 	match el:
