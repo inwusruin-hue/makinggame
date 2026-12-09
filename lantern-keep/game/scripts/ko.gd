@@ -360,6 +360,7 @@ const D := {
 	"Life Earring now available! Visit the shop (B)": "생명의 귀걸이 구매 가능! 상점(B)에서 사세요",
 	"Ring 2": "반지 2",
 	"Earring 2": "귀걸이 2",
+	"Equip best items": "최고 장비 자동 착용",
 	"Armory": "장비점",
 	"ATK/MAG about +%d. Needs Lv %d.": "공격/마력 약 +%d. Lv %d 필요.",
 	"Random gear piece (5% epic).": "무작위 장비 한 점 (에픽 5%)",

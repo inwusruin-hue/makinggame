@@ -16,6 +16,7 @@ static var hero_tier := 0
 static var power := 0.0
 static var int_mult := 1.0
 static var use_sprites := true
+static var pixel_skin := true
 static var _tex := {}
 static var punch_prog := 1.0
 static var hero_moving := false
@@ -114,7 +115,8 @@ static func ai_hero(ci: CanvasItem, p: Vector2, fx: float, style: String, pose: 
 		tilt += ln.x
 		off.x += sgn * ln.y
 	var sc := (0.75 + 0.02 * hero_tier)
-	var name := "ai_" + style
+	var px: bool = pixel_skin and tex("px_" + style) != null
+	var name := ("px_" if px else "ai_") + style
 	if face_vy < -0.45 and tex(name + "_back") != null: name += "_back"
 	elif face_vy > 0.5 and tex(name + "_front") != null: name += "_front"
 	# glow behind the sprite for rare / epic gear
@@ -141,7 +143,7 @@ static func ai_hero(ci: CanvasItem, p: Vector2, fx: float, style: String, pose: 
 			ci.draw_circle(p + Vector2(sin(ei * 2.7 + tm * 3.0) * 20.0, 28.0 - ph3 * 80.0), 3.2 * (1.0 - ph3) + 0.6, Color(1.0, 0.4 + 0.4 * ph3, 0.08, (1.0 - ph3) * a))
 	ai_draw(ci, name, feet, flip, col, sc, bob, tilt, sx, sy, off)
 	gear_overlay(ci, gfeet, gh, flip, a, gview, false)
-	ai_parts(ci, style, name.substr(("ai_" + style).length()), feet + off, flip, col, sc, bob, tilt, sx, sy, a)
+	if not px: ai_parts(ci, style, name.substr(("ai_" + style).length()), feet + off, flip, col, sc, bob, tilt, sx, sy, a)
 	for k in epics * 2:
 		var ph2 := fmod(tm * 0.8 + k * 0.37, 1.0)
 		ci.draw_circle(p + Vector2(sin(k * 2.3 + tm) * 14.0, 22.0 - ph2 * 56.0), 2.0 * (1.0 - ph2) + 0.6, Color(0.85, 0.6, 1.0, (1.0 - ph2) * a))
@@ -415,19 +417,31 @@ static func gear_overlay(ci: CanvasItem, feet: Vector2, h: float, flip: bool, a:
 	var sgn := -1.0 if flip else 1.0
 	var wx := 1.0 if view == "_front" or view == "_back" else 0.55
 	var front: bool = view != "_back"
-	var us := 0.55 * u
+	var us := 0.8 * u
 	if behind:
-		if gear_tier.has("cape"): gear_piece(ci, "cape", feet + Vector2((-8.0 if view == "" else 0.0) * sgn * u, -62.0 * u), us * 1.4, gear_col_for("cape", gear_tier["cape"]), 0.85 * a)
+		if gear_tier.has("cape"): gear_piece(ci, "cape", feet + Vector2((-10.0 if view == "" else 0.0) * sgn * u, -64.0 * u), us * 1.7, gear_col_for("cape", gear_tier["cape"]), 0.9 * a)
 		return
-	var items := [["boots", "boots", 0.0, 7.0, 0.9], ["anklet", "anklet", 0.0, 14.0, 0.8], ["armor", "armor", 0.0, 60.0, 1.1], ["belt", "belt", 0.0, 46.0, 1.0],
-		["gloves", "gloves", 0.0, 44.0, 1.2 if view != "" else 0.9], ["bracelet", "bracelet", 0.0, 52.0, 0.6], ["helm", "helm", 0.0, 104.0, 1.15], ["crown", "crown", 0.0, 118.0, 0.95]]
+	# [piece, tier key, x, y(from feet), scale, mirrored pair?]
+	var items := [["boots", "boots", 13.0, 8.0, 1.0, true], ["anklet", "anklet", 13.0, 18.0, 0.8, true], ["armor", "armor", 0.0, 62.0, 1.35, false], ["belt", "belt", 0.0, 46.0, 1.15, false],
+		["gloves", "gloves", 30.0, 42.0, 1.1, true], ["bracelet", "bracelet", 29.0, 50.0, 0.75, true], ["helm", "helm", 0.0, 102.0, 1.45, false], ["crown", "crown", 0.0, 114.0, 1.0, false]]
 	if front:
-		items.append_array([["tabard", "tabard", 0.0, 40.0, 1.2], ["necklace", "necklace", 0.0, 84.0, 0.8], ["earring", "earring", -13.0, 98.0, 0.6], ["earring", "earring2", 13.0, 98.0, 0.6],
-			["ring", "ring", -24.0, 38.0, 0.45], ["ring", "ring2", 24.0, 38.0, 0.45]])
+		items.append_array([["tabard", "tabard", 0.0, 36.0, 1.4, false], ["necklace", "necklace", 0.0, 84.0, 1.0, false], ["earring", "earring", -15.0, 96.0, 0.8, false], ["earring", "earring2", 15.0, 96.0, 0.8, false],
+			["ring", "ring", -30.0, 38.0, 0.7, false], ["ring", "ring2", 30.0, 38.0, 0.7, false]])
 	for it in items:
 		var key: String = it[1]
 		if not gear_tier.has(key): continue
-		gear_piece(ci, str(it[0]), feet + Vector2(float(it[2]) * wx * sgn * u, -float(it[3]) * u), us * float(it[4]), gear_col_for(str(it[0]), gear_tier[key]), a, int(gear_tier[key]))
+		var pc := str(it[0])
+		var col := gear_col_for(pc, gear_tier[key])
+		var tr := int(gear_tier[key])
+		var px := float(it[2]) * wx * sgn * u
+		var py := -float(it[3]) * u
+		if bool(it[5]) and view != "":
+			gear_piece(ci, pc, feet + Vector2(-px, py), us * float(it[4]), col, a, tr)
+			gear_piece(ci, pc, feet + Vector2(px, py), us * float(it[4]), col, a, tr)
+		elif bool(it[5]):
+			gear_piece(ci, pc, feet + Vector2(-0.3 * px, py), us * float(it[4]), col, a, tr)
+		else:
+			gear_piece(ci, pc, feet + Vector2(px, py), us * float(it[4]), col, a, tr)
 
 static func L(s: String) -> String:
 	if lang != "ko": return s
@@ -530,7 +544,7 @@ static func synth_music(boss: bool) -> AudioStreamWAV:
 	return w
 
 static func hitstop(tree: SceneTree, seconds: float) -> void:
-	if tree == null: return
+	if tree == null or skill_t > 0.0: return  # no freeze-frames while skills are going off
 	Engine.time_scale = 0.05
 	# real-time timer (ignore time scale)
 	await tree.create_timer(seconds, true, false, true).timeout

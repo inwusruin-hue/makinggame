@@ -1550,6 +1550,26 @@ func sell_equipped(slot: String) -> void:
 	sfx("note", -4.0, 1.2)
 	build_equip()
 
+func auto_equip_best() -> int:
+	# move every bag item that beats the weakest worn piece of its slot onto the character (old piece goes to the bag)
+	var n := 0
+	var changed := true
+	while changed:
+		changed = false
+		for g in bag.duplicate():
+			if level < int(g.get("req", 1)): continue
+			var worst := 1 << 60
+			for k in slot_keys(str(g.slot)):
+				var o: Dictionary = gear.get(k, {})
+				worst = mini(worst, -1 if o.is_empty() else gear_score(o))
+			if gear_score(g) > worst:
+				bag.erase(g)
+				place_gear(g, player_pos + Vector2(0, -40), bool(g.get("epic", false)))
+				n += 1
+				changed = true
+				break
+	return n
+
 func sell_all_bag() -> void:
 	for g in bag: gold += sell_price(g)
 	bag.clear()
@@ -1566,15 +1586,20 @@ func draw_hero_figure(c: Control) -> void:
 	var jc: Color = JOBS[job].robe
 	var mid := Vector2(190, 215)
 	c.draw_circle(mid + Vector2(0, 40), 150.0, Color(0.14, 0.16, 0.24, 0.6))
+	var pxv := ""
 	var ft = Fx.tex("ai_" + job + "_front")
+	if Fx.pixel_skin and Fx.tex("px_" + job) != null:
+		ft = Fx.tex("px_" + job)
+	else:
+		pxv = "_front"
 	if ft != null:
 		var fs := 2.3
 		var fw: float = ft.get_width() * fs
 		var fh: float = ft.get_height() * fs
 		Fx.gear_tier = gear_tier_map()
-		Fx.gear_overlay(c, Vector2(190.0, 450.0), fh, false, 1.0, "_front", true)
+		Fx.gear_overlay(c, Vector2(190.0, 450.0), fh, false, 1.0, pxv, true)
 		c.draw_texture_rect(ft, Rect2(190.0 - fw / 2.0, 450.0 - fh, fw, fh), false)
-		Fx.gear_overlay(c, Vector2(190.0, 450.0), fh, false, 1.0, "_front", false)
+		Fx.gear_overlay(c, Vector2(190.0, 450.0), fh, false, 1.0, pxv, false)
 		return
 	c.draw_rect(Rect2(mid + Vector2(-34, -40), Vector2(68, 110)), jc.darkened(0.2))
 	c.draw_rect(Rect2(mid + Vector2(-62, -34), Vector2(24, 90)), jc.darkened(0.35))
@@ -1733,6 +1758,13 @@ func build_equip() -> void:
 			e.add_theme_font_size_override("font_size", 14)
 			det.add_child(e)
 	if bag.size() > 0:
+		var eb := Button.new()
+		eb.text = L("Equip best items")
+		eb.focus_mode = Control.FOCUS_NONE
+		eb.pressed.connect(func():
+			auto_equip_best()
+			build_equip())
+		det.add_child(eb)
 		var sa := Button.new()
 		sa.text = L("Sell ALL bag items")
 		sa.focus_mode = Control.FOCUS_NONE
@@ -2713,6 +2745,7 @@ func gain_xp(n: int) -> void:
 		atk_bonus += 1
 		mag_bonus += 1
 		pending_cards += 1
+		auto_equip_best()
 		if level % 10 == 0:
 			show_tip(L("Monsters grow stronger as you go. Buy Life Earrings and gear from the shop (B)!"))
 		if level == 30 and earrings < 2:
@@ -3924,6 +3957,7 @@ func adv_strike(n: int, dmg: int, col: Color, strongest := false, pct := 0.0) ->
 	sfx("crack", 3.0, 0.9)
 
 func use_adv(e: int) -> void:
+	Fx.skill_t = maxf(Fx.skill_t, 2.5)
 	if level < ADV_LEVELS[e]:
 		if cds[5 + e] <= 0.0:
 			Fx.popup_text(self, player_pos, L("Unlocks at Lv %d") % ADV_LEVELS[e], Color(0.8, 0.8, 0.9))
@@ -4038,6 +4072,7 @@ const ULT_POS := Vector2(1228, 580)
 const ULT_NAMES := {"monk": "Dragon's Wrath", "knight": "Heaven Splitter", "ranger": "Phantom Requiem", "cleric": "Final Hymn", "wizard": "Starfall Doom"}
 
 func use_ult() -> void:
+	Fx.skill_t = maxf(Fx.skill_t, 3.0)
 	if not ult_on or over or not chosen: return
 	if level < 10:
 		if ult_cd <= 0.0:
