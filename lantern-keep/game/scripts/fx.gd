@@ -347,7 +347,18 @@ static func gear_col_for(t: String, tier: int) -> Color:
 	if tier >= 2: return c.lerp(Color(0.8, 0.4, 1.0), 0.45)
 	return c.lerp(Color(0.4, 0.7, 1.0), 0.3)
 
-static func gear_piece(ci: CanvasItem, t: String, c: Vector2, u: float, col: Color, a := 1.0) -> void:
+const GEAR_TEX_SIZE := {"helm": 28.0, "armor": 30.0, "gloves": 26.0, "boots": 26.0, "cape": 32.0, "belt": 32.0, "ring": 14.0, "earring": 14.0,
+	"necklace": 24.0, "crown": 28.0, "tabard": 24.0, "anklet": 22.0, "bracelet": 16.0}
+
+static func gear_piece(ci: CanvasItem, t: String, c: Vector2, u: float, col: Color, a := 1.0, tier := 1) -> void:
+	var gt = tex("gear_" + t)
+	if gt != null:
+		var sz: float = float(GEAR_TEX_SIZE.get(t, 24.0)) * u
+		var tint := Color(1.0, 1.0, 1.0, a) if tier <= 1 else Color(1.0, 0.82, 1.0, a)
+		if tier == 0: tint = Color(0.45, 0.45, 0.5, a)
+		var yo: float = -sz * 0.05
+		ci.draw_texture_rect(gt, Rect2(c.x - sz * 0.5, c.y - sz * 0.5 + yo, sz, sz), false, tint)
+		return
 	var dk := col.darkened(0.45)
 	dk.a = a
 	col.a = a
@@ -416,7 +427,7 @@ static func gear_overlay(ci: CanvasItem, feet: Vector2, h: float, flip: bool, a:
 	for it in items:
 		var key: String = it[1]
 		if not gear_tier.has(key): continue
-		gear_piece(ci, str(it[0]), feet + Vector2(float(it[2]) * wx * sgn * u, -float(it[3]) * u), us * float(it[4]), gear_col_for(str(it[0]), gear_tier[key]), a)
+		gear_piece(ci, str(it[0]), feet + Vector2(float(it[2]) * wx * sgn * u, -float(it[3]) * u), us * float(it[4]), gear_col_for(str(it[0]), gear_tier[key]), a, int(gear_tier[key]))
 
 static func L(s: String) -> String:
 	if lang != "ko": return s

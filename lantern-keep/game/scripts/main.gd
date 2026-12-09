@@ -1641,7 +1641,7 @@ func build_equip() -> void:
 				ic.draw_line(Vector2(-13, 4), Vector2(-4, 13), Color(0.85, 0.7, 0.25), 4)
 			else:
 				var pc: Color = Fx.gear_col_for(wt.to_lower(), gtier) if gtier > 0 else Color(0.45, 0.45, 0.52)
-				Fx.gear_piece(ic, wt.to_lower(), Vector2.ZERO, 1.0, pc, 1.0 if gtier > 0 else 0.45))
+				Fx.gear_piece(ic, wt.to_lower(), Vector2.ZERO, 1.55, pc, 1.0 if gtier > 0 else 0.5, gtier))
 		b.add_child(ic)
 		var sbx := StyleBoxFlat.new()
 		sbx.bg_color = Color(0.1, 0.11, 0.16) if sl != equip_sel else Color(0.18, 0.2, 0.3)
@@ -1824,8 +1824,8 @@ func draw_shop_icon(c: Control, kind: String, enabled: bool) -> void:
 	c.draw_rect(Rect2(0, 0, 44, 44), Color(0.1, 0.1, 0.16, a))
 	c.draw_rect(Rect2(0, 0, 44, 44), Color(0.5, 0.5, 0.62, a), false, 2.0)
 	var ec := Fx.elem_color(Fx.hero_elem)
-	if ["helm", "armor", "gloves", "boots", "cape", "belt", "ring", "earring", "crown", "tabard", "anklet", "bracelet"].has(kind):
-		Fx.gear_piece(c, kind, p, 1.0, Fx.gear_col_for(kind, 1), a)
+	if kind.begins_with("gear_"):
+		Fx.gear_piece(c, kind.substr(5), p, 1.3, Fx.gear_col_for(kind.substr(5), 1), a, 1)
 		return
 	match kind:
 		"potion":
@@ -1956,7 +1956,7 @@ func build_shop() -> void:
 				var it: Array = al[ai]
 				var rq: int = int(it[2])
 				var pr: int = armory_price(rq)
-				shop_card(str(it[0]).to_lower(), L(str(it[1])) + " " + L(str(it[0])), L("ATK/MAG about +%d. Needs Lv %d.") % [armory_stat(rq), rq], L("%dg") % pr, gold >= pr and level >= rq, buy_armory.bind(ai), armory_tip(ai))
+				shop_card("gear_" + str(it[0]).to_lower(), L(str(it[1])) + " " + L(str(it[0])), L("ATK/MAG about +%d. Needs Lv %d.") % [armory_stat(rq), rq], L("%dg") % pr, gold >= pr and level >= rq, buy_armory.bind(ai), armory_tip(ai))
 			var pg := HBoxContainer.new()
 			for pj in pages:
 				var pb := Button.new()
