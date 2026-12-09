@@ -2938,7 +2938,7 @@ func castle_max(w: int) -> int:
 	# tracks monster damage growth (1.14/wave up to wave 150, then polynomial)
 	var gw: float = pow(1.14, mini(maxi(w - 1, 0), 150))
 	if w > 151: gw *= pow(float(w) / 151.0, 6.0)
-	return maxi(10, int(minf(15.0 * 0.3 * gw * castle_mult * keep_hp_mult(), 4.0e18)))
+	return maxi(10, int(minf(15.0 * 0.3 * gw * castle_mult * keep_hp_mult() * (2.0 if w < 20 else 1.0), 4.0e18)))
 
 func start_night() -> void:
 	phase = "night"
