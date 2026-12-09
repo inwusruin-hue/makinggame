@@ -50,6 +50,8 @@ func _init() -> void:
 		m.skill_meteor()
 		for j in 40: m.update_meteors(0.02)
 	if not un.dead: fails += 1; print("FAIL meteor uncursed should die at full power")
+	m.level = 1
+	m.refresh_power()
 	m.spawn_enemy()
 	var te = m.enemies[0]
 	te.position = m.player_pos + Vector2(190, 0)

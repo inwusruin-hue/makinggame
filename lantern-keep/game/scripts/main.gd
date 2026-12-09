@@ -437,6 +437,7 @@ var sub_job := ""
 var skill_lv := [1, 1, 1, 1, 1, 1]
 var shop_open := false
 var equip_open := false
+var side_btns: Array = []  # left HUD buttons: hidden while a big window is open so they never cover it
 var equip_box: Control
 var equip_list: VBoxContainer
 var shop_box: Control
@@ -964,6 +965,7 @@ func _ready() -> void:
 	eqb.focus_mode = Control.FOCUS_NONE
 	eqb.pressed.connect(toggle_equip)
 	cl.add_child(eqb)
+	side_btns.append(eqb)
 	var kbtn := Button.new()
 	kbtn.text = L("★ Castle Upgrade")
 	kbtn.position = Vector2(20, 272)
@@ -973,6 +975,7 @@ func _ready() -> void:
 	kbtn.add_theme_color_override("font_color", Color(1.0, 0.88, 0.4))
 	kbtn.pressed.connect(open_keep)
 	cl.add_child(kbtn)
+	side_btns.append(kbtn)
 	keep_auto_btn = Button.new()
 	keep_auto_btn.text = L("Auto Upgrade: OFF")
 	keep_auto_btn.position = Vector2(20, 306)
@@ -981,6 +984,7 @@ func _ready() -> void:
 	keep_auto_btn.focus_mode = Control.FOCUS_NONE
 	keep_auto_btn.pressed.connect(toggle_keep_auto)
 	cl.add_child(keep_auto_btn)
+	side_btns.append(keep_auto_btn)
 	keep_badge = Label.new()
 	keep_badge.text = "!"
 	keep_badge.position = Vector2(150, 262)
@@ -1606,6 +1610,7 @@ func draw_hero_figure(c: Control) -> void:
 		var fw: float = ft.get_width() * fs
 		var fh: float = ft.get_height() * fs
 		Fx.gear_tier = gear_tier_map()
+		Fx.gear_job = job
 		Fx.gear_overlay(c, Vector2(190.0, 450.0), fh, false, 1.0, pxv, true)
 		c.draw_texture_rect(ft, Rect2(190.0 - fw / 2.0, 450.0 - fh, fw, fh), false)
 		Fx.gear_overlay(c, Vector2(190.0, 450.0), fh, false, 1.0, pxv, false)
@@ -2480,6 +2485,7 @@ func start_job(j: String) -> void:
 	timer = DAY_TIME
 
 func _process(delta: float) -> void:
+	for sbn in side_btns: sbn.visible = not (equip_open or shop_open)
 	if over:
 		if Input.is_action_just_pressed("ui_accept"): retry_wave()
 		return
@@ -2505,6 +2511,7 @@ func _process(delta: float) -> void:
 	for gsl in gear:
 		gt[str(gsl).to_lower().replace(" ", "")] = 2 if gear[gsl].epic else 1
 	Fx.gear_tier = gt
+	Fx.gear_job = job
 	Fx.rage_aura = passive_on and (job == "knight" or job == "ranger" or job == "monk")
 	if atk_cd > last_atk_cd + 0.01:
 		atk_anim = 0.3

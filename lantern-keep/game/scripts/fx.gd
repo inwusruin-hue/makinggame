@@ -414,39 +414,68 @@ static func gear_piece(ci: CanvasItem, t: String, c: Vector2, u: float, col: Col
 			ci.draw_circle(c + Vector2(0, -10) * u, 3.0 * u, hi)
 
 # worn pieces on a hero: feet = bottom centre, h = sprite height in pixels, view = "" (side), "_front" or "_back"
+# where the body parts sit on each pixel hero, as fractions of the sprite height measured from the feet:
+# [head centre y, head width, foot x offset, foot width, torso centre y, torso width]
+const GEAR_ANCHOR := {
+	"monk": [0.70, 0.23, 0.12, 0.13, 0.50, 0.30],
+	"knight": [0.757, 0.19, 0.13, 0.14, 0.44, 0.34],
+	"ranger": [0.72, 0.19, 0.12, 0.13, 0.47, 0.30],
+	"cleric": [0.755, 0.18, 0.05, 0.10, 0.48, 0.26],
+	"wizard": [0.58, 0.15, 0.06, 0.10, 0.40, 0.26],
+	"bowman": [0.70, 0.17, 0.12, 0.13, 0.47, 0.28],
+}
+static var gear_job := "knight"
+
+static func gear_w(ci: CanvasItem, t: String, c: Vector2, w: float, a: float, tier: int) -> void:
+	# draw a gear icon so that it is w pixels wide, centred on c
+	var sz: float = float(GEAR_TEX_SIZE.get(t, 24.0))
+	gear_piece(ci, t, c, w / sz, gear_col_for(t, tier), a, tier)
+
 static func gear_overlay(ci: CanvasItem, feet: Vector2, h: float, flip: bool, a: float, view: String, behind: bool) -> void:
 	if gear_tier.is_empty(): return
-	var u: float = h / 128.0
+	var an: Array = GEAR_ANCHOR.get(gear_job, GEAR_ANCHOR["knight"])
+	var H: float = h * (100.0 / 128.0) if false else h
 	var sgn := -1.0 if flip else 1.0
-	var wx := 1.0 if view == "_front" or view == "_back" else 0.55
 	var front: bool = view != "_back"
-	var us := 0.8 * u
+	var wx := 1.0 if view != "" else 0.5
+	var hy: float = feet.y - H * an[0]
+	var hw: float = H * an[1]
+	var hx: float = feet.x + (0.0 if view != "" else sgn * H * 0.02)
+	var ty: float = feet.y - H * an[4]
+	var tw: float = H * an[5]
 	if behind:
-		if gear_tier.has("cape"): gear_piece(ci, "cape", feet + Vector2((-10.0 if view == "" else 0.0) * sgn * u, -64.0 * u), us * 1.7, gear_col_for("cape", gear_tier["cape"]), 0.9 * a)
+		if gear_tier.has("cape"): gear_w(ci, "cape", Vector2(feet.x - (sgn * H * 0.06 if view == "" else 0.0), ty), H * 0.62, 0.9 * a, int(gear_tier["cape"]))
 		return
-	# [piece, tier key, x, y(from feet), scale, mirrored pair?]
-	var items := [["boots", "boots", 13.0, 8.0, 1.0, true], ["anklet", "anklet", 13.0, 18.0, 0.8, true], ["armor", "armor", 0.0, 62.0, 1.35, false], ["belt", "belt", 0.0, 46.0, 1.15, false],
-		["gloves", "gloves", 30.0, 42.0, 1.1, true], ["bracelet", "bracelet", 29.0, 50.0, 0.75, true], ["helm", "helm", 0.0, 102.0, 1.45, false], ["crown", "crown", 0.0, 114.0, 1.0, false]]
+	var T := func(k: String) -> int: return int(gear_tier.get(k, 0))
+	if gear_tier.has("boots"):
+		for sd in [-1.0, 1.0]:
+			gear_w(ci, "boots", Vector2(feet.x + sd * H * an[2] * wx, feet.y - H * 0.05), H * an[3], a, T.call("boots"))
+	if gear_tier.has("anklet"):
+		for sd in [-1.0, 1.0]:
+			gear_w(ci, "anklet", Vector2(feet.x + sd * H * an[2] * wx, feet.y - H * 0.12), H * an[3] * 0.7, a, T.call("anklet"))
+	if gear_tier.has("armor"): gear_w(ci, "armor", Vector2(feet.x, ty), tw * 1.25, a, T.call("armor"))
+	if gear_tier.has("tabard"): gear_w(ci, "tabard", Vector2(feet.x, ty + H * 0.1), tw * 0.8, a, T.call("tabard"))
+	if gear_tier.has("belt"): gear_w(ci, "belt", Vector2(feet.x, ty + H * 0.12), tw * 0.95, a, T.call("belt"))
+	if gear_tier.has("gloves"):
+		for sd in [-1.0, 1.0]:
+			gear_w(ci, "gloves", Vector2(feet.x + sd * (tw * 0.62 + H * 0.03) * wx, ty + H * 0.06), H * 0.11, a, T.call("gloves"))
+	if gear_tier.has("bracelet"):
+		for sd in [-1.0, 1.0]:
+			gear_w(ci, "bracelet", Vector2(feet.x + sd * (tw * 0.6) * wx, ty + H * 0.02), H * 0.07, a, T.call("bracelet"))
 	if front:
-		items.append_array([["tabard", "tabard", 0.0, 36.0, 1.4, false], ["necklace", "necklace", 0.0, 84.0, 1.0, false], ["earring", "earring", -15.0, 96.0, 0.8, false], ["earring", "earring2", 15.0, 96.0, 0.8, false],
-			["ring", "ring", -30.0, 38.0, 0.7, false], ["ring", "ring2", 30.0, 38.0, 0.7, false]])
-	for it in items:
-		var key: String = it[1]
-		if not gear_tier.has(key): continue
-		var pc := str(it[0])
-		var col := gear_col_for(pc, gear_tier[key])
-		var tr := int(gear_tier[key])
-		var px := float(it[2]) * wx * sgn * u
-		var py := -float(it[3]) * u
-		if bool(it[5]) and view != "":
-			gear_piece(ci, pc, feet + Vector2(-px, py), us * float(it[4]), col, a, tr)
-			gear_piece(ci, pc, feet + Vector2(px, py), us * float(it[4]), col, a, tr)
-		elif bool(it[5]):
-			gear_piece(ci, pc, feet + Vector2(-0.3 * px, py), us * float(it[4]), col, a, tr)
-		else:
-			gear_piece(ci, pc, feet + Vector2(px, py), us * float(it[4]), col, a, tr)
+		if gear_tier.has("necklace"): gear_w(ci, "necklace", Vector2(feet.x, hy + hw * 0.7), hw * 0.85, a, T.call("necklace"))
+		if not gear_tier.has("helm"):
+			if gear_tier.has("earring"): gear_w(ci, "earring", Vector2(hx - hw * 0.5, hy + hw * 0.15), hw * 0.22, a, T.call("earring"))
+			if gear_tier.has("earring2"): gear_w(ci, "earring", Vector2(hx + hw * 0.5, hy + hw * 0.15), hw * 0.22, a, T.call("earring2"))
+		if gear_tier.has("ring"): gear_w(ci, "ring", Vector2(feet.x - (tw * 0.62 + H * 0.03) * wx, ty + H * 0.1), H * 0.05, a, T.call("ring"))
+		if gear_tier.has("ring2"): gear_w(ci, "ring", Vector2(feet.x + (tw * 0.62 + H * 0.03) * wx, ty + H * 0.1), H * 0.05, a, T.call("ring2"))
+	# helmet covers the whole head; the crown sits on top of whatever is on the head
+	var top: float = hy - hw * 0.5
+	if gear_tier.has("helm"):
+		gear_w(ci, "helm", Vector2(hx, hy - hw * 0.05), hw * 1.45, a, T.call("helm"))
+		top = hy - hw * 0.75
+	if gear_tier.has("crown"): gear_w(ci, "crown", Vector2(hx, top - hw * 0.05), hw * 0.95, a, T.call("crown"))
 
-# attack effects for the pixel skins (their arms / weapons are part of the picture, so the blows are drawn on top)
 static func px_attack_fx(ci: CanvasItem, style: String, feet: Vector2, sgn: float, a: float) -> void:
 	var pr: float = punch_prog
 	var k := sin(pr * PI)
