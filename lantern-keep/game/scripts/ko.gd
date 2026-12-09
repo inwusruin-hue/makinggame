@@ -2,6 +2,18 @@ extends RefCounted
 # Korean strings keyed by the exact English text
 const D := {
 	"VOLLEY": "일제 사격",
+	"Max HP +20%. Needs Lv 30.  ★ Buy now!": "최대 체력 +20%. Lv 30 필요.  ★ 지금 구매!",
+	"Wave failed! Back to wave %d": "웨이브 실패! %d 웨이브로 돌아갑니다",
+	"Potion": "물약",
+	"Mega Potion": "대형 물약",
+	"Bomb": "폭탄",
+	"Frost Bomb": "냉기 폭탄",
+	"Elixir": "비약",
+	"Haste": "신속",
+	"Aegis": "이지스",
+	"Swift": "질풍",
+	"Rapid fire": "속사",
+	"Used: %s": "사용: %s",
 	"HEX BOLTS": "저주 탄환",
 	"GROUND SLAM": "대지 강타",
 	"RARE MUTANTS!": "희귀 변종 출현!",

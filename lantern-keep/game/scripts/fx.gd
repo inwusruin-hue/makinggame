@@ -75,6 +75,29 @@ static func ai_draw(ci: CanvasItem, name: String, pos: Vector2, flip: bool, col:
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	return true
 
+# walking: the body stays whole, the lower quarter is cut in two halves that step up and forward in turn
+static func ai_draw_walk(ci: CanvasItem, name: String, pos: Vector2, flip: bool, col: Color, sc: float, bob: float, tilt: float, sx: float, sy: float, off: Vector2, ph: float, amp: float, stride := 0.5) -> bool:
+	var t = tex(name)
+	if t == null: return false
+	var tw: float = t.get_width()
+	var th: float = t.get_height()
+	var w: float = tw * sc
+	var h: float = th * sc
+	var sgn := -1.0 if flip else 1.0
+	var cut := 0.74
+	var yc: float = th * cut
+	ci.draw_set_transform(pos + off + Vector2(0, bob), tilt * sgn, Vector2(sx * sgn, sy))
+	for side in 2:
+		var sp: float = sin(ph + float(side) * PI)
+		var lift: float = maxf(0.0, sp)
+		var dx: float = sp * amp * stride
+		var src := Rect2(float(side) * tw / 2.0, yc - 1.0, tw / 2.0, th - yc + 1.0)
+		var dst := Rect2(-w / 2.0 + float(side) * w / 2.0 + dx, -h * (1.0 - cut) - lift * amp - sc, w / 2.0, h * (1.0 - cut) + sc)
+		ci.draw_texture_rect_region(t, dst, src, col)
+	ci.draw_texture_rect_region(t, Rect2(-w / 2.0, -h, w, h * (cut + 0.07)), Rect2(0.0, 0.0, tw, th * (cut + 0.07)), col)
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	return true
+
 static func ai_hero(ci: CanvasItem, p: Vector2, fx: float, style: String, pose: String, flash: bool, a: float) -> void:
 	var tm := Time.get_ticks_msec() * 0.001
 	var feet := p + Vector2(0, 26)
@@ -144,7 +167,11 @@ static func ai_hero(ci: CanvasItem, p: Vector2, fx: float, style: String, pose: 
 		for ei in 14:
 			var ph3 := fmod(tm * 1.3 + ei * 0.29, 1.0)
 			ci.draw_circle(p + Vector2(sin(ei * 2.7 + tm * 3.0) * 20.0, 28.0 - ph3 * 80.0), 3.2 * (1.0 - ph3) + 0.6, Color(1.0, 0.4 + 0.4 * ph3, 0.08, (1.0 - ph3) * a))
-	ai_draw(ci, name, feet, flip, col, sc, bob, tilt, sx, sy, off)
+	if hero_moving:
+		var robed: bool = style == "wizard" or style == "cleric"
+		ai_draw_walk(ci, name, feet, flip, col, sc, bob, tilt, sx, sy, off, (tm if walk_override < 0.0 else walk_override) * 13.0, 3.0 if robed else 6.0, 0.25 if robed else 0.5)
+	else:
+		ai_draw(ci, name, feet, flip, col, sc, bob, tilt, sx, sy, off)
 	gear_overlay_t(ci, gfeet, gh, flip, a, gview, false, tilt, sx, sy)
 	if not px: ai_parts(ci, style, name.substr(("ai_" + style).length()), feet + off, flip, col, sc, bob, tilt, sx, sy, a)
 	if px and punch_prog < 1.0: px_attack_fx(ci, style, feet + off + Vector2(0, bob), sgn, a)
@@ -153,6 +180,7 @@ static func ai_hero(ci: CanvasItem, p: Vector2, fx: float, style: String, pose: 
 		ci.draw_circle(p + Vector2(sin(k * 2.3 + tm) * 14.0, 22.0 - ph2 * 56.0), 2.0 * (1.0 - ph2) + 0.6, Color(0.85, 0.6, 1.0, (1.0 - ph2) * a))
 
 static var atk_side := 0
+static var walk_override := -1.0
 
 # (body tilt, forward shift) during an attack, in step with the weapon animation
 static func swing_lean(style: String) -> Vector2:
@@ -160,10 +188,10 @@ static func swing_lean(style: String) -> Vector2:
 	var k := sin(pr * PI)
 	match style:
 		"knight":
-			if pr < 0.14: return Vector2(lerpf(0.0, -0.12, pr / 0.14), lerpf(0.0, -3.0, pr / 0.14))
-			if pr < 0.62: return Vector2(lerpf(-0.12, 0.24, pow((pr - 0.14) / 0.48, 0.6)), lerpf(-3.0, 12.0, pow((pr - 0.14) / 0.48, 0.6)))
-			return Vector2(lerpf(0.24, 0.0, (pr - 0.62) / 0.38), lerpf(12.0, 0.0, (pr - 0.62) / 0.38))
-		"wizard": return Vector2(0.16 * k - 0.05 * sin(pr * PI * 2.0), 5.0 * k)
+			if pr < 0.2: return Vector2(lerpf(0.0, -0.2, pr / 0.2), lerpf(0.0, -6.0, pr / 0.2))
+			if pr < 0.6: return Vector2(lerpf(-0.2, 0.34, pow((pr - 0.2) / 0.4, 0.6)), lerpf(-6.0, 18.0, pow((pr - 0.2) / 0.4, 0.6)))
+			return Vector2(lerpf(0.34, 0.0, (pr - 0.6) / 0.4), lerpf(18.0, 0.0, (pr - 0.6) / 0.4))
+		"wizard": return Vector2(0.26 * k - 0.1 * sin(pr * PI * 2.0), 10.0 * k)
 		"monk": return Vector2((0.14 if atk_side == 0 else -0.08) * k, 6.0 * k)
 		"ranger": return Vector2(0.18 * k, 12.0 * k)
 		"cleric": return Vector2(0.06 * sin(pr * PI * 2.0), 2.0 * k)
@@ -201,11 +229,11 @@ static func ai_parts(ci: CanvasItem, style: String, view: String, feet: Vector2,
 			var rot := 0.0
 			if act:
 				if style == "knight":
-					var w0 := -1.35
-					var w1 := 0.95
+					var w0 := -1.6
+					var w1 := 1.7
 					if view == "_front":
-						w0 = 1.6
-						w1 = -0.7
+						w0 = 1.9
+						w1 = -1.5
 					if pr < 0.14: rot = lerpf(0.0, w0, pr / 0.14)
 					elif pr < 0.62: rot = lerpf(w0, w1, pow((pr - 0.14) / 0.48, 0.6))
 					else: rot = lerpf(w1, 0.0, (pr - 0.62) / 0.38)
@@ -502,11 +530,19 @@ static func px_attack_fx(ci: CanvasItem, style: String, feet: Vector2, sgn: floa
 				ci.draw_circle(fp, 11.0, Color(1.0, 0.55, 0.12, 0.9 * a))
 				ci.draw_circle(fp, 6.0, Color(1.0, 0.95, 0.6, a))
 		"knight":
-			var c0 := feet + Vector2(0, -42.0)
-			var sw := lerpf(-1.5, 1.2, pr) * sgn
-			var base_a := d.angle()
-			ci.draw_arc(c0, 56.0, base_a + minf(sw, -1.5 * sgn), base_a + sw, 18, Color(1.0, 0.5, 0.15, 0.7 * k * a), 12.0)
-			ci.draw_arc(c0, 56.0, base_a + minf(sw, -1.5 * sgn), base_a + sw, 18, Color(1, 1, 1, 0.9 * k * a), 4.0)
+			# the whole blade winds back, cuts across to the far side of the body, then comes home
+			var th: float = weapon_swing(pr, -1.7, 2.0)
+			var ang: float = d.angle() + th * sgn
+			var w_len := 60.0
+			var tip: Vector2 = hand + Vector2.from_angle(ang) * w_len
+			for ti in 6:
+				var tp: float = weapon_swing(maxf(pr - 0.03 * float(ti + 1), 0.0), -1.7, 2.0)
+				var ta: float = d.angle() + tp * sgn
+				ci.draw_line(hand + Vector2.from_angle(ta) * 18.0, hand + Vector2.from_angle(ta) * w_len, Color(1.0, 0.6, 0.2, (0.32 - ti * 0.05) * a), 6.0)
+			ci.draw_line(hand - Vector2.from_angle(ang) * 8.0, hand + Vector2.from_angle(ang) * 14.0, Color(0.35, 0.22, 0.1, a), 5.0)
+			ci.draw_line(hand + Vector2.from_angle(ang) * 14.0, tip, Color(0.75, 0.85, 1.0, a), 6.0)
+			ci.draw_line(hand + Vector2.from_angle(ang) * 14.0, tip, Color(1, 1, 1, a), 2.5)
+			ci.draw_line(hand + Vector2.from_angle(ang) * 14.0 + Vector2.from_angle(ang + PI / 2.0) * 7.0, hand + Vector2.from_angle(ang) * 14.0 - Vector2.from_angle(ang + PI / 2.0) * 7.0, Color(0.9, 0.75, 0.3, a), 4.0)
 		"ranger":
 			for si in 2:
 				var ang := d.angle() + (-0.9 + si * 1.8) * sgn
@@ -518,11 +554,45 @@ static func px_attack_fx(ci: CanvasItem, style: String, feet: Vector2, sgn: floa
 				var np := hand + d * (18.0 + ni * 16.0 + 30.0 * pr) + Vector2(0, -10.0 - ni * 6.0 - pr * 14.0)
 				ci.draw_circle(np, 4.0, Color(1.0, 0.95, 0.5, (1.0 - pr) * a))
 				ci.draw_line(np + Vector2(3.5, 0), np + Vector2(3.5, -11), Color(1.0, 0.95, 0.5, (1.0 - pr) * a), 2.0)
-		"wizard", "bowman":
-			var tp := hand + d * (16.0 + 30.0 * pr)
-			var col := Color(0.5, 0.75, 1.0) if style == "wizard" else Color(0.5, 1.0, 0.9)
-			ci.draw_circle(tp, 10.0 + 12.0 * k, Color(col.r, col.g, col.b, 0.35 * a))
-			ci.draw_circle(tp, 5.0 + 4.0 * k, Color(1, 1, 1, 0.9 * a))
+		"wizard":
+			# the staff is thrust far across the body and drawn back; the orb flares at the end of the stroke
+			var th2: float = weapon_swing(pr, -1.0, 1.6)
+			var ang2: float = d.angle() + th2 * sgn
+			var tip2: Vector2 = hand + Vector2.from_angle(ang2) * 50.0
+			for ti in 5:
+				var tp2: float = weapon_swing(maxf(pr - 0.035 * float(ti + 1), 0.0), -1.0, 1.6)
+				ci.draw_circle(hand + Vector2.from_angle(d.angle() + tp2 * sgn) * 50.0, 9.0 - ti, Color(0.5, 0.75, 1.0, (0.35 - ti * 0.06) * a))
+			ci.draw_line(hand - Vector2.from_angle(ang2) * 14.0, tip2, Color(0.4, 0.27, 0.15, a), 5.0)
+			ci.draw_circle(tip2, 8.0 + 8.0 * k, Color(0.5, 0.75, 1.0, 0.45 * a))
+			ci.draw_circle(tip2, 5.0, Color(1, 1, 1, 0.95 * a))
+		"bowman":
+			# both hands work: the front hand holds the bow, the rear hand nocks, draws and releases the string
+			var grip := hand + d * 16.0
+			var pull: float = clampf(pr / 0.55, 0.0, 1.0) if pr < 0.55 else 0.0
+			var tipb: Vector2 = grip + perp * 24.0
+			var botb: Vector2 = grip - perp * 24.0
+			var nock: Vector2 = grip - d * (3.0 + 20.0 * pull)
+			var skin := Color(0.95, 0.78, 0.62, a)
+			ci.draw_arc(grip - d * 6.0, 26.0, d.angle() - 1.2, d.angle() + 1.2, 16, Color(0.45, 0.28, 0.12, a), 4.0)
+			ci.draw_line(tipb, nock, Color(1, 1, 0.9, 0.9 * a), 1.5)
+			ci.draw_line(botb, nock, Color(1, 1, 0.9, 0.9 * a), 1.5)
+			var sh_rear: Vector2 = feet + Vector2(-sgn * 4.0, -50.0)
+			var sh_front: Vector2 = feet + Vector2(sgn * 8.0, -48.0)
+			ci.draw_line(sh_rear, nock, Color(0.3, 0.55, 0.4, a), 5.0)
+			ci.draw_line(sh_front, grip, Color(0.3, 0.55, 0.4, a), 5.0)
+			ci.draw_circle(nock, 4.0, skin)
+			ci.draw_circle(grip, 4.0, skin)
+			if pr < 0.55:
+				ci.draw_line(nock, grip + d * 28.0, Color(0.85, 0.75, 0.5, a), 2.0)
+				ci.draw_colored_polygon(PackedVector2Array([grip + d * 28.0, grip + d * 21.0 + perp * 3.0, grip + d * 21.0 - perp * 3.0]), Color(0.9, 0.95, 1.0, a))
+			else:
+				ci.draw_circle(grip + d * 8.0, 10.0 * (1.0 - (pr - 0.55) / 0.45), Color(0.5, 1.0, 0.9, 0.4 * a))
+
+# 0 -> wind back to `back`, cut through to `across` (the far side of the body), then return home
+static func weapon_swing(pr: float, back: float, across: float) -> float:
+	if pr < 0.2: return lerpf(0.0, back, pr / 0.2)
+	if pr < 0.55: return lerpf(back, across, pow((pr - 0.2) / 0.35, 0.55))
+	return lerpf(across, 0.0, ease((pr - 0.55) / 0.45, 0.6))
 
 static func L(s: String) -> String:
 	if lang != "ko": return s

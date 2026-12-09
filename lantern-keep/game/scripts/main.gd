@@ -51,6 +51,10 @@ const SKILL_LEVELS := [3, 10, 18, 26]
 const WIZARD_LEVELS := [26, 3, 10, 18]  # Curse first, Meteor last
 func skill_unlock(i: int) -> int:
 	return WIZARD_LEVELS[i] if job == "wizard" else SKILL_LEVELS[i]
+func slot_order() -> Array:
+	var o := [0, 1, 2, 3]
+	o.sort_custom(func(a, b): return skill_unlock(a) < skill_unlock(b) or (skill_unlock(a) == skill_unlock(b) and a < b))
+	return o
 var speed_label: Label
 var speed_btns: Array = []
 var chosen := false
@@ -97,7 +101,7 @@ const WEAPONS := {
 const SHOP_ITEMS := {"potion": ["Potion (castle +25%, you +50%)", 80], "bomb": ["Bomb (hits all)", 150], "haste": ["Haste (8s fast attacks)", 120], "shield": ["Aegis (8s half damage)", 130], "freeze": ["Frost Bomb (freeze all)", 160], "elixir": ["Elixir (reset cooldowns)", 200], "mega": ["Mega Potion (full heal)", 300]}
 const NECKLACE_COST := 1000
 const ELEM_NECK_COST := 400
-const EARRING_COST := 40000
+const EARRING_COST := 6000
 var tip_text := ""
 var tip_t := 0.0
 
@@ -658,6 +662,10 @@ var clones: Array = []
 var facing := Vector2.RIGHT
 var lantern_pos := Vector2(1280, 720)
 var lantern_hp := 50
+var aim_mark = null
+var recent_items: Array = []
+var buff_max := {}
+var aim_mark_t := 0.0
 var lantern_max := 50
 var player_hp := 130
 var wis_acc := 0.0
@@ -1231,7 +1239,7 @@ func click_skill(mp: Vector2) -> void:
 			return
 	for i in 4:
 		if Rect2(Vector2(868 + i * 72 - 32, 664 - 32), Vector2(64, 64)).has_point(mp):
-			use_skill(i)
+			use_skill(slot_order()[i])
 			return
 		if i < 2 and Rect2(Vector2(868 + (4 + i) * 72 - 32, 664 - 32), Vector2(64, 64)).has_point(mp):
 			use_adv(i)
@@ -2053,7 +2061,7 @@ func build_shop() -> void:
 			else:
 				shop_card("weapon", "Weapon maxed", "Best weapon equipped.", "MAX", false, func(): pass)
 			shop_card("weapon", "Gear Box", "Random gear piece (5% epic).", L("%dg") % gear_box_cost(), gold >= gear_box_cost(), buy_gear_box)
-			var ear_txt := "Max HP +20%. Needs Lv 30." + ("  ★ Recommended!" if level >= 30 and earrings < 2 else "")
+			var ear_txt := "Max HP +20%. Needs Lv 30." + ("  ★ Buy now!" if level >= 30 and earrings < 2 and gold >= EARRING_COST else "")
 			shop_card("earring", L("Life Earring") + " (%d/2)" % earrings, ear_txt, "MAX" if earrings >= 2 else L("%dg") % EARRING_COST, earrings < 2 and gold >= EARRING_COST and level >= 30, buy_earring)
 			shop_card("necklace", "Prism Necklace", "Beats all elements. Needs Lv 50 and all 4 element necklaces.", "OWNED" if Fx.necklace else L("%dg") % NECKLACE_COST, not Fx.necklace and neck_owned.size() >= 4 and gold >= NECKLACE_COST and level >= 50, buy_necklace)
 			for el in ["fire", "water", "wind", "earth"]:
@@ -2077,12 +2085,14 @@ func build_shop() -> void:
 			shop_list.add_child(bulk)
 		2:
 			var keys := ["Q", "E", "R", "F", "Z", "X"]
-			for i in 6:
+			var sso := slot_order()
+			for ki in 6:
+				var i: int = sso[ki] if ki < 4 else ki
 				var req_lv: int = skill_unlock(i) if i < 4 else ADV_LEVELS[i - 4]
 				var desc: String = L(SKILL_DESC[job][i]) if i < 4 else L(ADV_DESC[job][i - 4])
 				var nxt := ""
 				if skill_lv[i] % 10 == 0 and skill_lv[i] < SKILL_MAX: nxt = L("  EVOLVES -> %s") % (str(EVO[job][i][skill_lv[i] / 10 - 1]) if skill_lv[i] < 30 else L(TIER_PRE[mini(skill_lv[i] / 10 - 3, 2)]) + " " + str(EVO[job][i][1]))
-				shop_card("skill" + keys[mini(i, 3)], L("%s %s  Lv %d") % [keys[i], evo_name(i), skill_lv[i]], desc + nxt, L("%dg") % skill_cost(i) if level >= req_lv else L("Unlocks at Lv %d") % req_lv, gold >= skill_cost(i) and level >= req_lv and skill_lv[i] < SKILL_MAX, upgrade_skill.bind(i))
+				shop_card("skill" + keys[mini(ki, 3)], L("%s %s  Lv %d") % [keys[ki], evo_name(i), skill_lv[i]], desc + nxt, L("%dg") % skill_cost(i) if level >= req_lv else L("Unlocks at Lv %d") % req_lv, gold >= skill_cost(i) and level >= req_lv and skill_lv[i] < SKILL_MAX, upgrade_skill.bind(i))
 		4:
 			shop_card("keep", L("Enhance %s +%d") % [L(KEEP_NAMES[keep_stage]), keep_enh + 1], L("Castle HP +2%, barrier up, attack +1%. Endless."), L("%dg") % enh_cost(), gold >= enh_cost(), shop_enh)
 			if keep_stage < KEEP_MAX:
@@ -2274,6 +2284,8 @@ func use_item(idx: int) -> void:
 	if idx >= inv.size(): return
 	var k: String = inv[idx]
 	inv.remove_at(idx)
+	if k in ["potion", "mega", "bomb", "freeze", "elixir"]:
+		recent_items.append([{"potion": "Potion", "mega": "Mega Potion", "bomb": "Bomb", "freeze": "Frost Bomb", "elixir": "Elixir"}[k], 5.0])
 	match k:
 		"potion":
 			lantern_hp = mini(lantern_max, lantern_hp + int(lantern_max * 0.25))
@@ -2566,9 +2578,14 @@ func _process(delta: float) -> void:
 		Fx.atk_side = 1 - Fx.atk_side
 	last_atk_cd = atk_cd
 	atk_anim = maxf(0.0, atk_anim - delta)
+	aim_mark_t = maxf(0.0, aim_mark_t - delta)
+	for ri in range(recent_items.size() - 1, -1, -1):
+		recent_items[ri][1] -= delta
+		if recent_items[ri][1] <= 0.0: recent_items.remove_at(ri)
 	Fx.punch_prog = 1.0 - atk_anim / 0.3 if atk_anim > 0.0 else 1.0
 	diag_t = maxf(0.0, diag_t - delta)
 	var auto_near := false
+	var aim_locked := false
 	if auto_on:
 		var ne = nearest_enemy(true)
 		if ne != null:
@@ -2578,6 +2595,7 @@ func _process(delta: float) -> void:
 				auto_near = true
 			if dv.length() < 560.0:
 				facing = dv.normalized()
+				aim_locked = true
 				if absf(dv.x) > 5.0: face_x = signf(dv.x)
 			var touch_e = null
 			var td := 1e9
@@ -2600,7 +2618,9 @@ func _process(delta: float) -> void:
 		v = (lantern_pos - player_pos).normalized()
 	if v != Vector2.ZERO:
 		var diag: bool = absf(v.x) > 0.1 and absf(v.y) > 0.1
-		if diag:
+		if aim_locked:
+			pass
+		elif diag:
 			diag_t = 0.2
 			facing = v.normalized()
 			if absf(v.x) > 0.1: face_x = signf(v.x)
@@ -2648,8 +2668,8 @@ func _process(delta: float) -> void:
 			if randf() < 0.3: sfx("hit", -16.0, 2.8)
 	calm_t += delta
 	vamp_cd = maxf(0.0, vamp_cd - delta)
-	if passive_on and (job == "knight" or job == "ranger" or job == "monk") and chosen and not over and not paused and player_hp > 1:
-		crash_acc += float(player_max) * (0.05 if job == "knight" else (0.03 if job == "ranger" else 0.02)) * delta
+	if passive_on and chosen and not over and not paused and player_hp > 1:
+		crash_acc += float(player_max) * 0.01 * delta
 		if crash_acc >= 1.0:
 			var lose: int = int(crash_acc)
 			crash_acc -= float(lose)
@@ -2689,10 +2709,10 @@ func _process(delta: float) -> void:
 	curse_wave = maxf(0.0, curse_wave - delta)
 	boom_cd = maxf(0.0, boom_cd - delta)
 	if catalog_on: pass
-	elif Input.is_key_pressed(KEY_Q): use_skill(0)
-	if not catalog_on and Input.is_key_pressed(KEY_E): use_skill(1)
-	if not catalog_on and Input.is_key_pressed(KEY_R): use_skill(2)
-	if not catalog_on and Input.is_key_pressed(KEY_F): use_skill(3)
+	elif Input.is_key_pressed(KEY_Q): use_skill(slot_order()[0])
+	if not catalog_on and Input.is_key_pressed(KEY_E): use_skill(slot_order()[1])
+	if not catalog_on and Input.is_key_pressed(KEY_R): use_skill(slot_order()[2])
+	if not catalog_on and Input.is_key_pressed(KEY_F): use_skill(slot_order()[3])
 	if not catalog_on and Input.is_key_pressed(KEY_T): use_sub()
 	if not catalog_on and Input.is_key_pressed(KEY_Z): use_adv(0)
 	if not catalog_on and Input.is_key_pressed(KEY_X): use_adv(1)
@@ -3072,7 +3092,7 @@ func castle_max(w: int) -> int:
 	# early waves: castle must survive at least ~6 enemy hits, fading out between wave 10 and 20
 	var est_hit: float = 10.5 * pow(1.095, float(maxi(w - 1, 0)))
 	var floor_hp: float = 14.0 * est_hit * clampf((20.0 - float(w)) / 10.0, 0.0, 1.0) * castle_mult * keep_hp_mult()
-	return maxi(10, int(minf(maxf(15.0 * 0.3 * gw * castle_mult * keep_hp_mult() * (2.0 if w < 20 else 1.0), floor_hp), 4.0e18)))
+	return maxi(13, int(1.3 * minf(maxf(15.0 * 0.3 * gw * castle_mult * keep_hp_mult() * (2.0 if w < 20 else 1.0), floor_hp), 4.0e18)))
 
 func start_night() -> void:
 	phase = "night"
@@ -3133,7 +3153,7 @@ func restart_wave_from_pause() -> void:
 	pause_box.visible = false
 	retry_wave()
 
-func retry_wave() -> void:
+func retry_wave(drop := 0) -> void:
 	ult_shows.clear()
 	quakes.clear()
 	shocks.clear()
@@ -3157,7 +3177,7 @@ func retry_wave() -> void:
 	items.clear()
 	music_pen = 0.0
 	heal_cd = 5.0
-	wave = maxi(wave - 1, 0)
+	wave = maxi(wave - 1 - drop, 0)
 	lantern_max = castle_max(wave)
 	lantern_hp = lantern_max
 	phase = "day"
@@ -3822,7 +3842,7 @@ func update_eshots(delta: float) -> void:
 		if done: eshots.erase(sh)
 
 func on_lantern_hit(d: int) -> void:
-	var dd := int(d * (0.5 if shield_t > 0.0 else 1.0) * (0.7 if (job == "cleric" and song == 1) else 1.0))
+	var dd := int(d * 0.85 * (0.5 if shield_t > 0.0 else 1.0) * (0.7 if (job == "cleric" and song == 1) else 1.0))
 	if barrier_hp > 0:
 		barrier_hp -= dd
 		barrier_flash = 0.25
@@ -4030,13 +4050,18 @@ func shoot(kind: String) -> void:
 	var f := facing.normalized()
 	var best = null
 	var best_d := 700.0
+	var cone := -2.0 if auto_on else 0.8
 	for e in enemies:
 		if e.dead: continue
 		var d: Vector2 = e.position - player_pos
-		if d.length() < best_d and d.normalized().dot(f) > 0.9:
+		if d.length() < best_d and d.normalized().dot(f) > cone:
 			best = e
 			best_d = d.length()
-	if best != null: f = (best.position - player_pos).normalized()
+	if best != null:
+		f = (best.position - player_pos).normalized()
+		if job == "bowman" and best_d < 260.0:
+			aim_mark = best
+			aim_mark_t = 0.5
 	if kind == "note":
 		for i in 3:
 			var ang := f.angle() + (i - 1) * 0.28
@@ -4052,6 +4077,7 @@ func shoot(kind: String) -> void:
 		atk_cd = 0.32
 		var ba := f.angle()
 		if best == null: ba = facing.angle()
+		else: ba = (best.position - bow_pos()).angle()
 		fire_arrow(ba, 24 + atk_bonus * 2, 0.9, 1 + (1 if level >= 15 else 0) + (1 if rank >= 1 else 0), 1.0 + 0.1 * float(mini(rank, 2)))
 		if rank >= 2: fire_arrow(ba + 0.12, 18 + atk_bonus * 2, 0.9, 1, 1.0)
 		sfx("whoosh", -5.0, randf_range(1.4, 1.8))
@@ -5724,6 +5750,12 @@ func meteor_land(m: Dictionary) -> void:
 
 func end_game(win: bool) -> void:
 	ck_save()
+	if not win and wave > 1 and not over:
+		var back := wave - 1
+		Fx.popup_text(self, player_pos + Vector2(0, -90), L("Wave failed! Back to wave %d") % back, Color(1.0, 0.5, 0.4))
+		show_tip(L("Wave failed! Back to wave %d") % back)
+		retry_wave.call_deferred(1)
+		return
 	Fx.halt = true
 	over = true
 	over_box.visible = true
@@ -5996,6 +6028,15 @@ func _draw() -> void:
 		var lk: float = 1.0 - lm.t / 1.2
 		draw_arc(lm.pos, 85.0 * lk, 0, TAU, 24, Color(1.0, 0.4, 0.1, 0.8), 3.0)
 		draw_circle(lm.pos, 85.0, Color(1.0, 0.3, 0.05, 0.12 + 0.2 * lk))
+	if aim_mark_t > 0.0 and aim_mark != null and is_instance_valid(aim_mark) and not aim_mark.dead:
+		var am: float = aim_mark_t / 0.5
+		var mp: Vector2 = aim_mark.position
+		var mr: float = body_r(aim_mark) + 10.0 + 8.0 * am
+		var rc := Color(1.0, 0.1, 0.1, 0.5 + 0.5 * am)
+		draw_arc(mp, mr, 0.0, TAU, 28, rc, 3.0)
+		for k in 4:
+			var ka := k * PI * 0.5
+			draw_line(mp + Vector2.from_angle(ka) * (mr - 6.0), mp + Vector2.from_angle(ka) * (mr + 8.0), rc, 3.0)
 	for zn in zones:
 		var za: float = clampf(zn.t / 0.6, 0.0, 1.0) * 0.35
 		draw_circle(zn.pos, zn.r, Color(zn.col.r, zn.col.g, zn.col.b, za))
@@ -6326,10 +6367,12 @@ func _draw_hud() -> void:
 	hds(font, Vector2(450, (130 if boss_ref == null else 160) + 11), L("LV %d   XP %d/%d") % [level, xp, xp_need()], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.WHITE)
 	var jd: Dictionary = JOBS[job]
 	var keys := ["Q", "E", "R", "F"]
-	for i in 4:
+	var hso := slot_order()
+	for k in 4:
+		var i: int = hso[k]
 		var sk: Array = jd.skills[i]
 		var col: Color = jd.col
-		var c := Vector2(868 + i * 72, 664)
+		var c := Vector2(868 + k * 72, 664)
 		var cdv: float = cds[i]
 		var ready: bool = cdv <= 0.0
 		var locked: bool = level < skill_unlock(i)
@@ -6357,7 +6400,29 @@ func _draw_hud() -> void:
 			hds(font, c + Vector2(-8, 8), str(ceili(cdv)), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color.WHITE)
 		var bc := col if ready else Color(0.35, 0.35, 0.4)
 		hudc.draw_rect(Rect2(c - Vector2(32, 32), Vector2(64, 64)), bc, false, 3.0)
-		hds(font, c + Vector2(-30, -37), keys[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
+		hds(font, c + Vector2(-30, -37), keys[k], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
+	# active effects with remaining time
+	var buffs: Array = []
+	if buff_t > 0.0: buffs.append(["Haste", buff_t, Color(1.0, 0.9, 0.3)])
+	if shield_t > 0.0: buffs.append(["Aegis", shield_t, Color(0.6, 0.8, 1.0)])
+	if move_buff_t > 0.0: buffs.append(["Swift", move_buff_t, Color(0.6, 1.0, 0.7)])
+	if rapid_t > 0.0: buffs.append(["Rapid fire", rapid_t, Color(1.0, 0.7, 0.4)])
+	if prayer_t > 0.0: buffs.append(["Prayer", prayer_t, Color(1.0, 0.95, 0.6)])
+	var by0 := 182.0
+	for bf in buffs:
+		var bn: String = str(bf[0])
+		buff_max[bn] = maxf(float(buff_max.get(bn, 0.0)), float(bf[1]))
+		var bfrac: float = clampf(float(bf[1]) / float(buff_max[bn]), 0.0, 1.0)
+		hudc.draw_rect(Rect2(1062, by0, 200, 20), Color(0.05, 0.05, 0.1, 0.8))
+		hudc.draw_rect(Rect2(1062, by0, 200.0 * bfrac, 20), Color(bf[2].r, bf[2].g, bf[2].b, 0.45))
+		hds(font, Vector2(1068, by0 + 15), L(bn), HORIZONTAL_ALIGNMENT_LEFT, 120, 13, Color.WHITE)
+		hds(font, Vector2(1216, by0 + 15), "%.1fs" % float(bf[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, bf[2])
+		by0 += 23.0
+	if buffs.is_empty(): buff_max.clear()
+	for ri in recent_items:
+		hudc.draw_rect(Rect2(1062, by0, 200, 20), Color(0.05, 0.1, 0.05, 0.8))
+		hds(font, Vector2(1068, by0 + 15), L("Used: %s") % L(str(ri[0])), HORIZONTAL_ALIGNMENT_LEFT, 190, 13, Color(0.7, 1.0, 0.7, clampf(float(ri[1]), 0.0, 1.0)))
+		by0 += 23.0
 	# ultimate slot (C) with on/off switch
 	var uc := ULT_POS
 	var ucol: Color = jd.col
@@ -6401,7 +6466,7 @@ func _draw_hud() -> void:
 			hudc.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 			hds(font, sp + Vector2(2, 9), str(si + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(1, 1, 1, 0.9))
 	for i in 6:
-		hds(font, Vector2(868 + i * 72 + 2, 626), L("Lv%d") % skill_lv[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1.0, 0.9, 0.5))
+		hds(font, Vector2(868 + i * 72 + 2, 626), L("Lv%d") % skill_lv[hso[i] if i < 4 else i], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1.0, 0.9, 0.5))
 	if rank >= 1 and sub_job != "":
 		var tc := Vector2(796, 664)
 		var tcd: float = cds[4]
@@ -6438,8 +6503,9 @@ func _draw_hud() -> void:
 	var mp := hudc.get_local_mouse_position()
 	var tip: Array = []
 	var tpos := mp
-	for ti in 4:
-		var tc := Vector2(868 + ti * 72, 664)
+	for tk_i in 4:
+		var ti: int = hso[tk_i]
+		var tc := Vector2(868 + tk_i * 72, 664)
 		if Rect2(tc - Vector2(32, 32), Vector2(64, 64)).has_point(mp):
 			var tk: Array = JOBS[job].skills[ti]
 			tip = [L("%s   (Lv %d, tier %d)") % [evo_name(ti), skill_lv[ti], skill_tier(ti) + 1], L(SKILL_DESC[job][ti]), L("Cooldown %.0fs   Unlocks at Lv %d") % [float(tk[1]) * cdm(), skill_unlock(ti)]]

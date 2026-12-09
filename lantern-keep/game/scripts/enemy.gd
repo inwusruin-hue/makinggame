@@ -384,7 +384,13 @@ func _draw() -> void:
 					var sh: float = sin(clampf(sk, 0.0, 1.0) * PI)
 					lunge = swing_dir * (14.0 if kind != "archer" else -8.0) * sh
 					wtilt = (0.22 if kind != "archer" else -0.1) * sh * (-1.0 if ft else 1.0)
-				Fx.ai_draw(self, "ai_" + ("bat" if kind == "bomber" else kind), Vector2(0, by), ft, _col(Color(1.0, 0.55, 0.3) if kind == "bomber" else Color.WHITE), 0.5, 0.0, (0.05 * sin(ai_t * 8.0) if kind == "spider" else 0.0) + wtilt, 2.0 - sq if kind == "slime" else 1.0, sq if kind == "slime" else 1.0 + (sq - 1.0) * 0.5, lunge)
+				var wk := {"spider": [16.0, 6.0], "archer": [9.0, 5.0], "ogre": [6.0, 7.0], "boss": [5.0, 9.0]}
+				if wk.has(kind) and swing_t <= 0.0 and stun_t <= 0.0:
+					var wph: float = Time.get_ticks_msec() * 0.001 * float(wk[kind][0]) + position.x * 0.05
+					var hop: float = -absf(sin(wph)) * (3.0 if kind == "ogre" or kind == "boss" else 1.5)
+					Fx.ai_draw_walk(self, "ai_" + kind, Vector2(0, by), ft, _col(Color.WHITE), 0.5, hop, 0.04 * sin(wph), 1.0, 1.0, Vector2.ZERO, wph, float(wk[kind][1]), 0.6)
+				else:
+					Fx.ai_draw(self, "ai_" + ("bat" if kind == "bomber" else kind), Vector2(0, by), ft, _col(Color(1.0, 0.55, 0.3) if kind == "bomber" else Color.WHITE), 0.5, 0.0, (0.05 * sin(ai_t * 8.0) if kind == "spider" else 0.0) + wtilt, 2.0 - sq if kind == "slime" else 1.0, sq if kind == "slime" else 1.0 + (sq - 1.0) * 0.5, lunge)
 				draw_weapon_fx(ft, by, lunge)
 				bar_y = cfg.bar
 			else:
