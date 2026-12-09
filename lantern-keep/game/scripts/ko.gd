@@ -1,6 +1,11 @@
 extends RefCounted
 # Korean strings keyed by the exact English text
 const D := {
+	"VOLLEY": "일제 사격",
+	"HEX BOLTS": "저주 탄환",
+	"GROUND SLAM": "대지 강타",
+	"RARE MUTANTS!": "희귀 변종 출현!",
+	"Rare Mutant": "희귀 변종",
 	"Giant": "거대",
 	"Earth attunement +%d (damage vs earth monsters)": "대지 친화 +%d (땅 속성 몬스터에게 데미지)",
 	"Wind attunement +%d (damage vs wind monsters)": "바람 친화 +%d (바람 속성 몬스터에게 데미지)",

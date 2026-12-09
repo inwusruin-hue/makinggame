@@ -41,7 +41,20 @@ const NAMES := {
 const BOSS_NAMES := ["Grimhorn the Ravager", "Vael Stormcaller", "Morgath Ironjaw", "Seraphine the Hollow", "Ashmaw Devourer"]
 var mname := ""
 var size_mult := 1.0
+var mutant := false
+var mtype := "melee"
+var mskill_t := 3.0
 var big := false
+
+func make_mutant(t: String) -> void:
+	mutant = true
+	mtype = t
+	size_mult = 1.5
+	max_hp *= 4
+	hp = max_hp
+	atk_dmg = int(atk_dmg * 1.5)
+	speed *= 1.25
+	reach = {"melee": 62.0, "mid": 170.0, "ranged": 330.0}[t]
 
 func make_big() -> void:
 	big = true
@@ -79,7 +92,7 @@ func _process(delta: float) -> void:
 		queue_redraw()
 		return
 	if curse_t > 0.0: curse_t -= delta
-	chasing = Fx.player_visible and position.distance_to(Fx.player_pos) < AGGRO
+	chasing = Fx.player_visible and (mutant or position.distance_to(Fx.player_pos) < AGGRO)
 	var to := (Fx.player_pos if chasing else target) - position
 	if knock.length() > 5.0:
 		position += knock * delta
@@ -265,8 +278,12 @@ func _draw() -> void:
 	var ec := Fx.elem_color(element)
 	draw_circle(Vector2(w / 2 + 7, bar_y + 3), 5, ec)
 	draw_arc(Vector2(w / 2 + 7, bar_y + 3), 5, 0, TAU, 12, Color.BLACK, 1.0)
-	var nmc := Color(1.0, 0.85, 0.4) if kind == "boss" else Color(0.85, 0.9, 1.0, 0.8)
-	var ntxt: String = (Fx.L("Giant") + " " if big else "") + Fx.L(mname)
+	if mutant:
+		var pa := 0.25 + 0.15 * sin(Time.get_ticks_msec() * 0.008)
+		draw_circle(Vector2(0, bar_y + 40), 40.0, Color(0.7, 0.2, 1.0, pa))
+		draw_arc(Vector2(0, bar_y + 40), 40.0, 0, TAU, 24, Color(0.9, 0.5, 1.0, 0.8), 2.0)
+	var nmc := Color(1.0, 0.85, 0.4) if kind == "boss" else (Color(0.9, 0.5, 1.0) if mutant else Color(0.85, 0.9, 1.0, 0.8))
+	var ntxt: String = (Fx.L("Rare Mutant") + " " if mutant else "") + (Fx.L("Giant") + " " if big else "") + Fx.L(mname)
 	draw_string(ThemeDB.fallback_font, Vector2(-w / 2, bar_y - 18), ntxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15 if kind == "boss" else 11, nmc)
 	var acc := Color(1.0, 0.4, 0.4) if curse_t > 0.0 else Color(0.8, 0.85, 0.9)
 	draw_string(ThemeDB.fallback_font, Vector2(-14, bar_y - 4), "AC %d" % cur_ac(), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, acc)

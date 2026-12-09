@@ -2591,6 +2591,7 @@ func start_night() -> void:
 	wave_total = to_spawn
 	spawn_cd = 0.0
 	if wave % 10 == 0: spawn_boss()
+	if wave >= 2: spawn_mutants()
 	drop_gear(false, lantern_pos + Vector2(0, 70))
 
 func pick_kind() -> String:
@@ -2847,9 +2848,72 @@ func boss_strike(pos: Vector2, rad: float, warn: float, dmg: int) -> void:
 	if boss_bolts.size() > 40: return
 	boss_bolts.append({"pos": pos, "r": rad, "warn": warn, "t": 0.0, "dmg": dmg})
 
+func spawn_mutants() -> void:
+	for mi in 3:
+		var e := Enemy.new()
+		var ang := randf() * TAU
+		e.position = (lantern_pos + Vector2.from_angle(ang) * randf_range(700.0, 900.0)).clamp(Vector2(90, 100), WORLD - Vector2(90, 90))
+		e.target = lantern_pos
+		var mt: String = ["melee", "mid", "ranged"][randi() % 3]
+		e.setup({"melee": "spider", "mid": "bat", "ranged": "archer"}[mt], wave)
+		e.make_mutant(mt)
+		e.died.connect(on_enemy_died)
+		e.hit_lantern.connect(on_lantern_hit)
+		e.hit_player.connect(on_player_hit)
+		e.shot.connect(on_enemy_shot)
+		add_child(e)
+		enemies.append(e)
+	Fx.popup_text(self, player_pos + Vector2(0, -130), L("RARE MUTANTS!"), Color(0.9, 0.5, 1.0))
+
+func update_mutants(delta: float) -> void:
+	for e in enemies:
+		if e.dead or not e.mutant or e.stun_t > 0.0: continue
+		e.mskill_t -= delta
+		if e.mskill_t > 0.0: continue
+		e.mskill_t = randf_range(4.0, 6.0)
+		var md: int = maxi(1, int(e.atk_dmg * 2))
+		match e.mtype:
+			"melee":
+				# ground slam: dash at you, shockwave where you stand
+				var dv: Vector2 = (player_pos - e.position).normalized()
+				e.knock = dv * 900.0
+				boss_strike(player_pos, 120.0, 0.9, md)
+				Fx.popup_text(self, e.position + Vector2(0, -90), L("GROUND SLAM"), Color(0.9, 0.5, 1.0))
+			"mid":
+				for i in 3: boss_strike(player_pos + Vector2.from_angle(randf() * TAU) * (0.0 if i == 0 else 110.0), 75.0, 0.9 + 0.2 * i, md)
+				Fx.popup_text(self, e.position + Vector2(0, -90), L("HEX BOLTS"), Color(0.9, 0.5, 1.0))
+			"ranged":
+				var base: Vector2 = (player_pos - e.position).normalized()
+				for i in 5:
+					var dd: Vector2 = base.rotated((i - 2) * 0.18)
+					on_enemy_shot(e.position, e.position + dd * 600.0, md)
+				Fx.popup_text(self, e.position + Vector2(0, -90), L("VOLLEY"), Color(0.9, 0.5, 1.0))
+
+func process_strikes(delta: float) -> void:
+	for bb in boss_bolts.duplicate():
+		bb.t += delta
+		if bb.t >= bb.warn:
+			boss_bolts.erase(bb)
+			var top: Vector2 = bb.pos + Vector2(randf_range(-40, 40), -620.0)
+			var pts: Array = [top]
+			for k in 5:
+				pts.append(top.lerp(bb.pos, (k + 1) / 6.0) + Vector2(randf_range(-26, 26), 0))
+			pts.append(bb.pos)
+			lightning.append({"pts": pts, "t": 0.0, "life": 0.4})
+			add_ring(bb.pos, Color(0.7, 0.85, 1.0), bb.r * 1.2, 0.4)
+			add_ring(bb.pos, Color(1.0, 1.0, 0.8), bb.r * 0.6, 0.25)
+			Fx.sparks(self, bb.pos, Vector2.UP, true, Color(0.8, 0.9, 1.0))
+			sfx("crack", 6.0, 1.3)
+			shake = maxf(shake, 10.0)
+			if Fx.player_visible and bb.pos.distance_to(player_pos) < bb.r:
+				on_player_hit(bb.dmg)
+			if bb.pos.distance_to(lantern_pos) < bb.r + 50.0:
+				on_lantern_hit(bb.dmg)
+
 func update_boss_magic(delta: float) -> void:
+	update_mutants(delta)
+	process_strikes(delta)
 	if boss_ref == null or not is_instance_valid(boss_ref) or boss_ref.dead:
-		boss_bolts.clear()
 		boss_phase = 0
 		boss_mt = 4.0
 		boss_ult_t = 14.0
@@ -2909,25 +2973,6 @@ func update_boss_magic(delta: float) -> void:
 				boss_strike(player_pos + Vector2(120, 0), 120.0, 2.0, ud)
 				boss_strike(player_pos + Vector2(-120, 0), 120.0, 2.4, ud)
 				b.hp = mini(b.max_hp, b.hp + int(b.max_hp * 0.03))
-	for bb in boss_bolts.duplicate():
-		bb.t += delta
-		if bb.t >= bb.warn:
-			boss_bolts.erase(bb)
-			var top: Vector2 = bb.pos + Vector2(randf_range(-40, 40), -620.0)
-			var pts: Array = [top]
-			for k in 5:
-				pts.append(top.lerp(bb.pos, (k + 1) / 6.0) + Vector2(randf_range(-26, 26), 0))
-			pts.append(bb.pos)
-			lightning.append({"pts": pts, "t": 0.0, "life": 0.4})
-			add_ring(bb.pos, Color(0.7, 0.85, 1.0), bb.r * 1.2, 0.4)
-			add_ring(bb.pos, Color(1.0, 1.0, 0.8), bb.r * 0.6, 0.25)
-			Fx.sparks(self, bb.pos, Vector2.UP, true, Color(0.8, 0.9, 1.0))
-			sfx("crack", 6.0, 1.3)
-			shake = maxf(shake, 10.0)
-			if Fx.player_visible and bb.pos.distance_to(player_pos) < bb.r:
-				on_player_hit(bb.dmg)
-			if bb.pos.distance_to(lantern_pos) < bb.r + 50.0:
-				on_lantern_hit(bb.dmg)
 
 func draw_boss_magic() -> void:
 	for bb in boss_bolts:
@@ -3393,17 +3438,189 @@ func use_ult() -> void:
 		var d: Vector2 = e.position - player_pos
 		if d.length() <= 520.0 * (1.5 if rank >= 2 else 1.0):
 			hit_enemy(e, dmg, d.normalized() if d.length() > 1.0 else Vector2.RIGHT, 700.0, col.lightened(0.4))
-	for r in 4: add_ring(player_pos, col.lightened(0.2 * r), 160.0 + 120.0 * r, 0.5 + 0.12 * r)
-	add_ring(player_pos, Color(1, 1, 1), 90.0, 0.3)
-	fx_burst(player_pos, col, 16, 30.0, 520.0)
-	fx_burst(player_pos, Color(1.0, 0.9, 0.6), 10, 20.0, 380.0, 0.3)
+	start_ult_show(col)
 	Fx.popup_text(self, player_pos + Vector2(0, -80), L(str(ULT_NAMES[job])), Color(1.0, 0.9, 0.5))
 	Fx.popup_text(self, player_pos + Vector2(0, -40), "%s" % Fx.fmt(dmg), Color(1.0, 0.4, 0.3))
-	flash_t = maxf(flash_t, 0.3)
-	shake = maxf(shake, 16.0)
+	flash_t = maxf(flash_t, 0.25)
+	shake = maxf(shake, 20.0)
 	cam_punch = maxf(cam_punch, 0.06)
 	sfx("roar_" + job, 9.0, 1.0)
 	if is_inside_tree(): Fx.hitstop(get_tree(), 0.15)
+
+var ult_shows: Array = []
+
+func start_ult_show(col: Color) -> void:
+	var sc: float = 1.0 + fx_power() * 0.6 + 0.25 * rank
+	var tg: Array = []
+	for e in living():
+		if e.position.distance_to(player_pos) <= 700.0 and tg.size() < 14: tg.append(e.position)
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var cracks: Array = []
+	for ci in 12:
+		var pts: Array = [Vector2.ZERO]
+		var a: float = ci * TAU / 12.0 + rng.randf_range(-0.2, 0.2)
+		var q := Vector2.ZERO
+		for st in 8:
+			a += rng.randf_range(-0.35, 0.35)
+			q += Vector2.from_angle(a) * rng.randf_range(40.0, 70.0) * sc
+			pts.append(q)
+		cracks.append(pts)
+	var life: float = 1.7
+	ult_shows.append({"job": job, "pos": player_pos, "t": 0.0, "life": life, "sc": sc, "col": col, "tg": tg, "cracks": cracks, "seed": rng.randf() * 100.0, "p1": false})
+
+func update_ult_shows(delta: float) -> void:
+	for u in ult_shows.duplicate():
+		u.t += delta
+		var k: float = u.t / u.life
+		if u.job == "knight" and not u.p1 and k >= 0.3:
+			u.p1 = true
+			shake = maxf(shake, 34.0)
+			flash_t = maxf(flash_t, 0.3)
+			cam_punch = maxf(cam_punch, 0.1)
+		elif u.job == "monk" and not u.p1 and k >= 0.62:
+			u.p1 = true
+			shake = maxf(shake, 30.0)
+			flash_t = maxf(flash_t, 0.25)
+		elif u.job == "cleric" and not u.p1 and k >= 0.35:
+			u.p1 = true
+			shake = maxf(shake, 22.0)
+			flash_t = maxf(flash_t, 0.3)
+		elif u.job == "ranger" and not u.p1 and k >= 0.5:
+			u.p1 = true
+			shake = maxf(shake, 26.0)
+		if u.t > u.life: ult_shows.erase(u)
+
+func draw_ult_shows() -> void:
+	for u in ult_shows:
+		var k: float = u.t / u.life
+		var o: Vector2 = u.pos
+		var sc: float = u.sc
+		var fade: float = 1.0 - smoothstep(0.7, 1.0, k)
+		match u.job:
+			"monk":
+				var hh: float = clampf(k / 0.6, 0.0, 1.0)
+				for i in 46:
+					var h2: float = hh - i * 0.011
+					if h2 < 0.0: break
+					var ang: float = u.seed + h2 * TAU * 1.6
+					var rr: float = 40.0 + h2 * 430.0 * sc
+					var bp: Vector2 = o + Vector2.from_angle(ang) * rr + Vector2(0, -h2 * 60.0)
+					var sz: float = (30.0 - i * 0.45) * sc * 0.8
+					draw_circle(bp, sz + 6.0, Color(1.0, 0.35, 0.05, 0.35 * fade))
+					draw_circle(bp, sz, Color(1.0, 0.75 - i * 0.008, 0.2, 0.9 * fade))
+					if i % 3 == 0: draw_circle(bp + Vector2(sz * 0.3, -sz * 0.3), sz * 0.35, Color(1.0, 0.95, 0.7, 0.8 * fade))
+				if hh > 0.0 and hh < 1.0:
+					var ha: float = u.seed + hh * TAU * 1.6
+					var hp: Vector2 = o + Vector2.from_angle(ha) * (40.0 + hh * 430.0 * sc) + Vector2(0, -hh * 60.0)
+					var hd: Vector2 = Vector2.from_angle(ha + 1.7)
+					draw_circle(hp, 40.0 * sc * 0.8, Color(1.0, 0.6, 0.1))
+					draw_line(hp, hp + hd.rotated(0.6) * 60.0 * sc, Color(1.0, 0.9, 0.5), 8)
+					draw_line(hp, hp + hd.rotated(-0.6) * 60.0 * sc, Color(1.0, 0.9, 0.5), 8)
+					draw_circle(hp + hd * 14.0, 7.0, Color(1.0, 0.1, 0.05))
+				if k > 0.6:
+					var bk: float = (k - 0.6) / 0.4
+					draw_circle(o, 470.0 * sc * bk, Color(1.0, 0.6, 0.15, 0.4 * (1.0 - bk)))
+					draw_arc(o, 470.0 * sc * bk, 0, TAU, 48, Color(1.0, 0.95, 0.6, 1.0 - bk), 14)
+					for ri in 16:
+						var ra: float = ri * TAU / 16.0
+						draw_line(o + Vector2.from_angle(ra) * 100.0, o + Vector2.from_angle(ra) * (100.0 + 520.0 * sc * bk), Color(1.0, 0.8, 0.3, 1.0 - bk), 6)
+			"knight":
+				if k < 0.3:
+					var dk: float = k / 0.3
+					var tip: Vector2 = o + Vector2(0, -1000.0 + 1000.0 * dk * dk)
+					var w: float = 60.0 * sc
+					draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-w, -420), tip + Vector2(w, -420)]), Color(1.0, 0.95, 0.7, 0.95))
+					draw_colored_polygon(PackedVector2Array([tip + Vector2(0, -30), tip + Vector2(-w * 0.4, -420), tip + Vector2(w * 0.4, -420)]), Color(1, 1, 1, 0.95))
+					draw_line(tip + Vector2(0, -420), tip + Vector2(0, -1200), Color(1.0, 0.9, 0.5, 0.6), 18)
+				else:
+					var ik: float = (k - 0.3) / 0.7
+					var bw: float = (110.0 * sc) * (1.0 - ik)
+					draw_line(o + Vector2(0, -1400), o, Color(1.0, 0.9, 0.5, 0.5 * (1.0 - ik)), bw * 1.8)
+					draw_line(o + Vector2(0, -1400), o, Color(1, 1, 1, 0.9 * (1.0 - ik)), bw * 0.7)
+					var gk: float = minf(ik * 3.0, 1.0)
+					for cr in u.cracks:
+						var n: int = int(float(cr.size()) * gk)
+						for pi in range(1, n):
+							draw_line(o + cr[pi - 1], o + cr[pi], Color(1.0, 0.85, 0.4, fade), 10.0 - pi * 0.6)
+							draw_line(o + cr[pi - 1], o + cr[pi], Color(1, 1, 1, fade), 3)
+					draw_line(o + Vector2(-800, 0), o + Vector2(800, 0), Color(1, 1, 1, 0.9 * (1.0 - ik)), 14.0 * (1.0 - ik))
+					draw_circle(o, 220.0 * sc * gk, Color(1.0, 0.8, 0.3, 0.3 * (1.0 - ik)))
+			"ranger":
+				var dk2: float = clampf(k / 0.5, 0.0, 1.0)
+				draw_circle(o, 700.0, Color(0.05, 0.0, 0.1, 0.45 * (sin(k * PI))))
+				for di in 18:
+					var da: float = di * TAU / 18.0 + k * 2.0
+					var dr: float = lerpf(560.0 * sc, 30.0, dk2 * dk2)
+					var dp: Vector2 = o + Vector2.from_angle(da) * dr
+					var inward: Vector2 = -Vector2.from_angle(da)
+					draw_line(dp - inward * 40.0, dp + inward * 12.0, Color(0.75, 0.4, 1.0, fade), 5)
+					draw_line(dp - inward * 40.0, dp + inward * 12.0, Color(1, 1, 1, fade), 2)
+				if k > 0.5:
+					var sk2: float = (k - 0.5) / 0.5
+					var tg: Array = u.tg
+					for ti in tg.size():
+						var tl: float = sk2 * 2.0 - ti * 0.08
+						if tl <= 0.0 or tl > 1.0: continue
+						var tp: Vector2 = tg[ti]
+						var ln: float = 70.0 * sc * minf(tl * 3.0, 1.0)
+						for sgn in [-1.0, 1.0]:
+							var dv := Vector2(1, sgn).normalized() * ln
+							draw_line(tp - dv, tp + dv, Color(0.8, 0.45, 1.0, 1.0 - tl), 9)
+							draw_line(tp - dv, tp + dv, Color(1, 1, 1, 1.0 - tl), 3)
+					draw_arc(o, 600.0 * sk2 * sc, 0, TAU, 48, Color(0.7, 0.35, 1.0, 1.0 - sk2), 8)
+			"cleric":
+				var pk: float = clampf((k - 0.15) / 0.2, 0.0, 1.0)
+				var pw: float = 150.0 * sc * pk * (1.0 - smoothstep(0.55, 1.0, k))
+				draw_line(o + Vector2(0, -1400), o, Color(1.0, 0.95, 0.6, 0.35), pw * 1.6)
+				draw_line(o + Vector2(0, -1400), o, Color(1.0, 1.0, 0.9, 0.9), pw * 0.6)
+				var hr: float = 130.0 * sc
+				for hi in 14:
+					var ha2: float = hi * TAU / 14.0 + k * 2.5
+					var hp2: Vector2 = o + Vector2(cos(ha2) * hr, sin(ha2) * hr * 0.4 - 190.0 * sc)
+					var pts: PackedVector2Array = PackedVector2Array([hp2 + Vector2(0, -16), hp2 + Vector2(8, 0), hp2 + Vector2(0, 16), hp2 + Vector2(-8, 0)])
+					draw_colored_polygon(pts, Color(1.0, 0.95, 0.6, 0.9 * fade))
+				for wi in 2:
+					var sg: float = 1.0 if wi == 0 else -1.0
+					for fi in 7:
+						var fa: float = -0.2 - fi * 0.2
+						var fp: Vector2 = o + Vector2(sg * 20.0, -60.0 * sc)
+						var ft: Vector2 = fp + Vector2(sg * cos(fa) * (120.0 + fi * 24.0) * sc * minf(k * 3.0, 1.0), sin(fa) * (120.0 + fi * 24.0) * sc * minf(k * 3.0, 1.0))
+						draw_line(fp, ft, Color(1, 1, 1, 0.85 * fade), 8.0 - fi * 0.7)
+				if k > 0.35:
+					var wk: float = (k - 0.35) / 0.65
+					draw_arc(o, 560.0 * sc * wk, 0, TAU, 48, Color(1.0, 0.95, 0.6, 1.0 - wk), 12)
+					for fe in 14:
+						var fx0: float = o.x + (fmod(u.seed * (fe + 3.0), 700.0) - 350.0)
+						var fy0: float = o.y - 500.0 + wk * 650.0 + fe * 12.0
+						draw_circle(Vector2(fx0, fy0), 5.0, Color(1.0, 1.0, 0.85, 0.8 * (1.0 - wk)))
+			"wizard":
+				draw_circle(o, 800.0, Color(0.05, 0.0, 0.12, 0.35 * sin(k * PI)))
+				var mr: float = 240.0 * sc * minf(k * 4.0, 1.0)
+				for mi in 2:
+					var rot: float = k * (3.0 if mi == 0 else -3.0)
+					var poly := PackedVector2Array()
+					for vi in 7: poly.append(o + Vector2.from_angle(rot + vi * TAU * 2.0 / 7.0 * (1 if mi == 0 else 3)) * mr)
+					draw_polyline(poly, Color(1.0, 0.6, 0.9, 0.8 * fade), 4)
+				draw_arc(o, mr, 0, TAU, 48, Color(1.0, 0.8, 1.0, 0.9 * fade), 5)
+				var tg2: Array = u.tg
+				var nm: int = 12 + int(rank) * 3
+				for mt in nm:
+					var dl: float = 0.1 + mt * 0.045
+					var tl2: float = (u.t - dl) / 0.4
+					var tpos: Vector2
+					if tg2.size() > 0: tpos = tg2[mt % tg2.size()]
+					else: tpos = o + Vector2.from_angle(mt * 2.4) * (140.0 + mt * 22.0)
+					if tl2 < 0.0 or tl2 > 1.8: continue
+					if tl2 <= 1.0:
+						var mp: Vector2 = tpos + Vector2(-380.0, -900.0) * (1.0 - tl2)
+						for tr in 8:
+							draw_circle(mp - Vector2(-380.0, -900.0).normalized() * tr * 22.0, (26.0 - tr * 2.5) * sc * 0.8, Color(1.0, 0.45 + tr * 0.05, 0.1, 0.55 - tr * 0.06))
+						draw_circle(mp, 24.0 * sc * 0.8, Color(1.0, 0.85, 0.5))
+					else:
+						var ek: float = tl2 - 1.0
+						draw_circle(tpos, 90.0 * sc * ek, Color(1.0, 0.5, 0.15, 0.6 * (1.0 - ek)))
+						draw_arc(tpos, 110.0 * sc * ek, 0, TAU, 24, Color(1, 0.9, 0.6, 1.0 - ek), 5)
 
 func use_sub() -> void:
 	if rank < 1 or sub_job == "" or cds[4] > 0.0: return
@@ -3462,6 +3679,7 @@ func add_ring(pos: Vector2, col: Color, max_r: float, life: float) -> void:
 	rings.append({"pos": pos, "col": col, "r": max_r, "t": 0.0, "life": life})
 
 func update_fx(delta: float) -> void:
+	update_ult_shows(delta)
 	for lst in [rings, beams, slashes, ghosts, lightning]:
 		for f in lst.duplicate():
 			f.t += delta
@@ -4386,6 +4604,7 @@ func _draw() -> void:
 		var rc: Color = r.col
 		draw_arc(r.pos, r.r * rk, 0, TAU, 40, Color(rc.r, rc.g, rc.b, 1.0 - rk), 8)
 		draw_arc(r.pos, r.r * rk * 0.8, 0, TAU, 40, Color(1, 1, 1, 0.5 * (1.0 - rk)), 3)
+	draw_ult_shows()
 	for sl in slashes:
 		var sk: float = sl.t / sl.life
 		var sa: float = sl.dir.angle()
