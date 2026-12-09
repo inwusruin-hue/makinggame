@@ -1705,18 +1705,17 @@ func build_shop() -> void:
 	for ch in shop_list.get_children(): ch.queue_free()
 	var shr := HBoxContainer.new()
 	shop_list.add_child(shr)
-	var shl := Label.new()
+	var shl := Button.new()
+	shl.flat = true
+	shl.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	shl.focus_mode = Control.FOCUS_NONE
 	shl.text = L("SHOP      Gold: %d      Items %d/%d      [B] close") % [gold, inv.size(), inv_cap()]
 	shl.add_theme_font_size_override("font_size", 24)
-	shl.add_theme_color_override("font_color", Color(1, 0.9, 0.4))
+	for cn in ["font_color", "font_hover_color", "font_pressed_color"]:
+		shl.add_theme_color_override(cn, Color(1, 0.9, 0.4))
 	shl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	shl.pressed.connect(toggle_shop)
 	shr.add_child(shl)
-	var shx := Button.new()
-	shx.text = "  X 닫기  "
-	shx.focus_mode = Control.FOCUS_NONE
-	shx.add_theme_font_size_override("font_size", 20)
-	shx.pressed.connect(toggle_shop)
-	shr.add_child(shx)
 	shop_label(L("Weapon: %s     Rank: %s") % [L(WEAPONS[job][weapon_tier()]), L(["Novice", "Class Change", "Promoted"][rank])], 15, Color(0.8, 0.9, 1.0))
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 8)
