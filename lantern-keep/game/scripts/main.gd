@@ -395,6 +395,7 @@ var shop_box: Control
 var shop_list: VBoxContainer
 var shop_tab := 0
 var shop_page := 0
+var auto_potion_cd := 0.0
 var shop_grid: GridContainer
 var bgm: AudioStreamPlayer
 var heart: AudioStreamPlayer
@@ -1711,8 +1712,9 @@ func shop_btn(text: String, cb: Callable, enabled := true, icon := "") -> void:
 	row.add_child(b)
 	shop_list.add_child(row)
 
-func shop_card(icon: String, title: String, desc: String, price: String, enabled: bool, cb: Callable) -> void:
+func shop_card(icon: String, title: String, desc: String, price: String, enabled: bool, cb: Callable, tip := "") -> void:
 	var b := Button.new()
+	if tip != "": b.tooltip_text = tip
 	b.custom_minimum_size = Vector2(284, 104)
 	b.disabled = not enabled
 	b.focus_mode = Control.FOCUS_NONE
@@ -1906,7 +1908,7 @@ func build_shop() -> void:
 				var it: Array = al[ai]
 				var rq: int = int(it[2])
 				var pr: int = armory_price(rq)
-				shop_card(str(it[0]).to_lower(), L(str(it[1])) + " " + L(str(it[0])), L("ATK/MAG about +%d. Needs Lv %d.") % [armory_stat(rq), rq], L("%dg") % pr, gold >= pr and level >= rq, buy_armory.bind(ai))
+				shop_card(str(it[0]).to_lower(), L(str(it[1])) + " " + L(str(it[0])), L("ATK/MAG about +%d. Needs Lv %d.") % [armory_stat(rq), rq], L("%dg") % pr, gold >= pr and level >= rq, buy_armory.bind(ai), armory_tip(ai))
 			var pg := HBoxContainer.new()
 			for pj in pages:
 				var pb := Button.new()
@@ -1936,6 +1938,17 @@ func build_shop() -> void:
 			for k in SHOP_ITEMS:
 				var nm: String = str(L(SHOP_ITEMS[k][0])).split(" (")[0]
 				shop_card(k, nm, L(ITEM_DESC[k]), L("%dg") % SHOP_ITEMS[k][1], gold >= SHOP_ITEMS[k][1] and inv_can_add(k), buy_item.bind(k))
+			var bulk := HBoxContainer.new()
+			bulk.add_theme_constant_override("separation", 8)
+			for k2 in SHOP_ITEMS:
+				var bb := Button.new()
+				var nm2: String = str(L(SHOP_ITEMS[k2][0])).split(" (")[0]
+				bb.text = L("%s x100 (up to)") % nm2
+				bb.focus_mode = Control.FOCUS_NONE
+				bb.disabled = gold < int(SHOP_ITEMS[k2][1]) or not inv_can_add(k2)
+				bb.pressed.connect(buy_item_bulk.bind(k2, 100))
+				bulk.add_child(bb)
+			shop_list.add_child(bulk)
 		2:
 			var keys := ["Q", "E", "R", "F", "Z", "X"]
 			for i in 6:
@@ -1960,6 +1973,17 @@ func build_shop() -> void:
 				shop_card("promote", "PROMOTION", L("Promotion: skill effects 1.5x bigger and flashier, basic attack range x2, +damage, +100 HP. Needs wave 25 and Lv 20."), "2000g", wave >= 25 and level >= 20 and gold >= 2000, promote)
 			else:
 				shop_card("promote", "Promoted", "You have reached the top rank.", "MAX", false, func(): pass)
+
+func buy_item_bulk(k: String, n: int) -> void:
+	var price: int = SHOP_ITEMS[k][1]
+	if not inv_can_add(k): return
+	var cnt: int = mini(n, gold / price)
+	if cnt <= 0: return
+	gold -= cnt * price
+	for i in cnt: inv.append(k)
+	sfx("note", -2.0, 1.5)
+	Fx.popup_text(self, player_pos + Vector2(0, -60), "%s x%d" % [str(L(SHOP_ITEMS[k][0])).split(" (")[0], cnt], Color(0.6, 1.0, 0.8))
+	build_shop()
 
 func buy_item(k: String) -> void:
 	var price: int = SHOP_ITEMS[k][1]
@@ -2013,6 +2037,40 @@ func buy_elem_neck(el: String) -> void:
 func gear_box_cost() -> int:
 	return int(40.0 * (1.0 + 0.6 * float(wave)))
 
+func armory_gear(i: int) -> Dictionary:
+	var al: Array = armory()
+	var it: Array = al[i]
+	var rq: int = int(it[2])
+	var st: int = armory_stat(rq)
+	var a := st
+	var m := st
+	if i % 3 == 1: a = int(st * 1.35); m = int(st * 0.6)
+	elif i % 3 == 2: m = int(st * 1.35); a = int(st * 0.6)
+	return {"name": "%s %s" % [it[1], it[0]], "atk": a, "mag": m, "epic": false, "slot": str(it[0]), "enh": 0, "ba": a, "bm": m, "req": rq}
+
+# hover text: what you wear in that slot now, and what changes
+func armory_tip(i: int) -> String:
+	var g: Dictionary = armory_gear(i)
+	var worst := 1 << 60
+	var wk := ""
+	var lines: Array = []
+	for k in slot_keys(str(g.slot)):
+		var o: Dictionary = gear.get(k, {})
+		if o.is_empty():
+			lines.append(L("%s: nothing equipped") % L(str(k)))
+		else:
+			lines.append(L("%s: %s  ATK %d  MAG %d") % [L(str(k)), gname(o), int(o.atk), int(o.mag)])
+		var sc2: int = -1 if o.is_empty() else gear_score(o)
+		if sc2 < worst:
+			worst = sc2
+			wk = str(k)
+	var old: Dictionary = gear.get(wk, {})
+	var da: int = int(g.atk) - (0 if old.is_empty() else int(old.atk))
+	var dm: int = int(g.mag) - (0 if old.is_empty() else int(old.mag))
+	var res: String = L("Now worn:") + "\n" + "\n".join(lines) + "\n" + L("If you equip this: ATK %+d  MAG %+d") % [da, dm]
+	if not old.is_empty() and gear_score(g) <= gear_score(old): res += "\n" + L("(Not better: it will go to your bag)")
+	return res
+
 func buy_armory(i: int) -> void:
 	var al: Array = armory()
 	if i >= al.size(): return
@@ -2021,13 +2079,7 @@ func buy_armory(i: int) -> void:
 	var pr: int = armory_price(rq)
 	if gold < pr or level < rq: return
 	gold -= pr
-	var st: int = armory_stat(rq)
-	var a := st
-	var m := st
-	if i % 3 == 1: a = int(st * 1.35); m = int(st * 0.6)
-	elif i % 3 == 2: m = int(st * 1.35); a = int(st * 0.6)
-	var g := {"name": "%s %s" % [it[1], it[0]], "atk": a, "mag": m, "epic": false, "slot": str(it[0]), "enh": 0, "ba": a, "bm": m, "req": rq}
-	place_gear(g, player_pos + Vector2(0, -40), false)
+	place_gear(armory_gear(i), player_pos + Vector2(0, -40), false)
 	build_shop()
 
 func buy_gear_box() -> void:
@@ -2504,8 +2556,16 @@ func _process(delta: float) -> void:
 					use_adv(aj)
 					break
 			if rank >= 1: use_sub()
-	if chosen and not over and not catalog_on and "potion" in inv and (player_hp < player_max * 0.35 or lantern_hp < lantern_max * 0.35):
-		use_item(inv.find("potion"))
+	auto_potion_cd = maxf(0.0, auto_potion_cd - delta)
+	if chosen and not over and not catalog_on and auto_potion_cd <= 0.0:
+		var low: bool = player_hp < player_max * 0.45 or lantern_hp < lantern_max * 0.4
+		var critical: bool = player_hp < player_max * 0.2 or lantern_hp < lantern_max * 0.2
+		if low and "potion" in inv:
+			auto_potion_cd = 1.0
+			use_item(inv.find("potion"))
+		elif critical and "mega" in inv:
+			auto_potion_cd = 1.0
+			use_item(inv.find("mega"))
 	update_clones(delta)
 	update_whirl(delta)
 	update_boss_magic(delta)
@@ -2905,6 +2965,17 @@ func update_vfx(delta: float) -> void:
 		if v.k == "ibody" and shield_t <= 0.0 and v.t > 0.3: v.life = minf(v.life, v.t + 0.2)
 		if v.t > v.life: vfx.erase(v)
 
+func draw_portal(c: Vector2, k: float) -> void:
+	if k <= 0.0: return
+	draw_set_transform(c, 0.0, Vector2(0.55, 1.0))
+	for pr in 3:
+		draw_arc(Vector2.ZERO, (70.0 - pr * 16.0) * k, v_rot() + pr, v_rot() + pr + PI * 1.4, 18, Color(0.7 + 0.1 * pr, 0.4, 1.0, 0.9), 6.0 - pr)
+	draw_circle(Vector2.ZERO, 30.0 * k, Color(0.15, 0.0, 0.3, 0.6))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+func v_rot() -> float:
+	return Time.get_ticks_msec() * 0.008
+
 func draw_vfx() -> void:
 	for v in vfx:
 		var u: float = clampf(v.t / v.life, 0.0, 1.0)
@@ -2975,6 +3046,207 @@ func draw_vfx() -> void:
 					for j in 10:
 						var an: float = j * TAU / 10.0 + v.seed
 						draw_line(v.pos + Vector2.from_angle(an) * 30.0, v.pos + Vector2.from_angle(an) * (60.0 + 200.0 * pw * ik), Color(1.0, 0.8, 0.3, 1.0 - ik), 5.0)
+			"crescent":
+				var cfade: float = 1.0 - clampf((u - 0.5) / 0.5, 0.0, 1.0)
+				var cb: float = v.dir.angle()
+				var csw: float = clampf(u * 2.5, 0.0, 1.0)
+				var cc0: Vector2 = v.pos - v.dir * 30.0
+				var crad: float = 170.0 * pw
+				var ca0: float = cb - 1.15
+				var ca1: float = ca0 + 2.3 * csw
+				draw_arc(cc0, crad, ca0, ca1, 24, Color(1.0, 0.15, 0.08, 0.4 * cfade), 38.0)
+				draw_arc(cc0, crad, ca0, ca1, 24, Color(1.0, 0.5, 0.15, 0.9 * cfade), 18.0)
+				draw_arc(cc0, crad, ca0 + 0.1, ca1, 24, Color(1, 1, 1, cfade), 5.0)
+				for ci3 in 5:
+					var cpa: float = ca0 + 2.3 * (ci3 + 1) / 6.0
+					draw_line(cc0 + Vector2.from_angle(cpa) * crad, cc0 + Vector2.from_angle(cpa) * (crad + 50.0 * csw), Color(1.0, 0.8, 0.4, cfade), 4.0)
+			"warcry":
+				for wi in 3:
+					var wk: float = clampf(u * 1.6 - wi * 0.2, 0.0, 1.0)
+					if wk <= 0.0: continue
+					var wr: float = 290.0 * pw * wk
+					for sg in 14:
+						var sa: float = sg * TAU / 14.0 + wi * 0.22
+						draw_arc(v.pos, wr, sa, sa + 0.28, 6, Color(1.0, 0.8, 0.3, 1.0 - wk), 12.0 - wi * 3.0)
+				var wsk: float = clampf(u * 3.0, 0.0, 1.0)
+				for ci4 in 3:
+					var wca: float = v.dir.angle() + (ci4 - 1) * 0.35
+					draw_line(v.pos + v.dir * 30.0, v.pos + Vector2.from_angle(wca) * (60.0 + 140.0 * wsk), Color(1.0, 0.9, 0.5, 1.0 - u), 6.0)
+			"dome_blue", "dome_gold":
+				var dcol := Color(0.55, 0.8, 1.0) if v.k == "dome_blue" else Color(1.0, 0.9, 0.5)
+				var dr: float = float(v.dir.x) * clampf(u * 4.0, 0.0, 1.0)
+				var dfade: float = 1.0 - clampf((u - 0.6) / 0.4, 0.0, 1.0)
+				draw_circle(v.pos, dr, Color(dcol.r, dcol.g, dcol.b, 0.12 * dfade))
+				for hr in 3:
+					var hrad: float = dr * (0.4 + 0.3 * hr)
+					var hpts := PackedVector2Array()
+					for hk in 7:
+						hpts.append(v.pos + Vector2.from_angle(hk * TAU / 6.0 + v.t * 0.6 * (1.0 if hr % 2 == 0 else -1.0)) * hrad)
+					draw_polyline(hpts, Color(dcol.r, dcol.g, dcol.b, 0.85 * dfade), 3.0)
+				for hk2 in 6:
+					var ha2: float = hk2 * TAU / 6.0 + v.t * 0.6
+					draw_line(v.pos + Vector2.from_angle(ha2) * dr * 0.4, v.pos + Vector2.from_angle(ha2) * dr, Color(1, 1, 1, 0.4 * dfade), 2.0)
+			"dash":
+				var dk2: float = 1.0 - u
+				var dperp := Vector2(-v.dir.y, v.dir.x)
+				for li in 9:
+					var lo: float = (li - 4) * 11.0
+					var l0: Vector2 = v.pos + dperp * lo
+					draw_line(l0, l0 + v.dir * (280.0 - absf(lo) * 2.0), Color(0.8, 0.95, 1.0, 0.8 * dk2), 3.0)
+				var dtip: Vector2 = v.pos + v.dir * 280.0
+				draw_colored_polygon(PackedVector2Array([dtip + v.dir * 60.0, dtip + dperp * 26.0, dtip - dperp * 26.0]), Color(1, 1, 1, 0.9 * dk2))
+			"bash":
+				var bk: float = clampf(u * 2.0, 0.0, 1.0)
+				var bp: Vector2 = v.pos + v.dir * (40.0 + 130.0 * bk)
+				var bperp := Vector2(-v.dir.y, v.dir.x)
+				var bs: float = 46.0 * pw
+				var bfade: float = 1.0 - clampf((u - 0.6) / 0.4, 0.0, 1.0)
+				draw_colored_polygon(PackedVector2Array([bp + bperp * bs, bp + bperp * bs + v.dir * bs * 0.4, bp + v.dir * bs * 1.3, bp - bperp * bs + v.dir * bs * 0.4, bp - bperp * bs]), Color(0.75, 0.82, 0.95, 0.95 * bfade))
+				draw_line(bp - bperp * bs * 0.7 + v.dir * bs * 0.3, bp + bperp * bs * 0.7 + v.dir * bs * 0.3, Color(1.0, 0.8, 0.25, bfade), 5.0)
+				draw_line(bp, bp + v.dir * bs * 1.0, Color(1.0, 0.8, 0.25, bfade), 5.0)
+				if bk >= 1.0:
+					for sj in 8:
+						var sa2: float = v.dir.angle() + (sj - 3.5) * 0.35
+						draw_line(bp + v.dir * bs, bp + v.dir * bs + Vector2.from_angle(sa2) * 70.0 * (u - 0.5) * 2.0, Color(1.0, 1.0, 0.8, bfade), 3.0)
+			"banner":
+				var ba: float = clampf(minf(u * 4.0, (1.0 - u) * 4.0), 0.0, 1.0)
+				var btop: Vector2 = v.pos + Vector2(0, -150.0 * pw * clampf(u * 3.0, 0.0, 1.0))
+				draw_line(v.pos + Vector2(0, 10), btop, Color(0.8, 0.8, 0.85, ba), 6.0)
+				var flag := PackedVector2Array()
+				for fi in 8: flag.append(btop + Vector2(fi * 9.0, sin(v.t * 10.0 + fi * 0.7) * 6.0))
+				for fi in 8: flag.append(btop + Vector2((7 - fi) * 9.0, 40.0 + sin(v.t * 10.0 + (7 - fi) * 0.7) * 6.0))
+				draw_colored_polygon(flag, Color(0.9, 0.2, 0.2, 0.95 * ba))
+				draw_line(btop + Vector2(10, 20), btop + Vector2(50, 20), Color(1.0, 0.85, 0.3, ba), 4.0)
+				for chv in 4:
+					var cpp: float = fmod(u * 2.0 + chv * 0.25, 1.0)
+					var cx: float = v.pos.x + (chv - 1.5) * 50.0
+					var cy: float = v.pos.y + 20.0 - cpp * 120.0
+					draw_polyline(PackedVector2Array([Vector2(cx - 14, cy + 10), Vector2(cx, cy), Vector2(cx + 14, cy + 10)]), Color(1.0, 0.85, 0.3, (1.0 - cpp) * ba), 5.0)
+			"judge":
+				var jfade: float = 1.0 - clampf((u - 0.75) / 0.25, 0.0, 1.0)
+				for ji in 6:
+					var jang: float = ji * TAU / 6.0 + v.seed
+					var jt: float = clampf(u * 2.2 - ji * 0.1, 0.0, 1.0)
+					var jtg: Vector2 = v.pos + Vector2.from_angle(jang) * 190.0 * pw
+					var jtip: Vector2 = jtg + Vector2(0, -700.0 * (1.0 - jt * jt))
+					draw_line(jtip + Vector2(0, -90), jtip, Color(1.0, 0.95, 0.7, 0.9 * jfade), 10.0)
+					draw_line(jtip + Vector2(0, -90), jtip, Color(1, 1, 1, jfade), 4.0)
+					draw_line(jtip + Vector2(-14, -90), jtip + Vector2(14, -90), Color(0.9, 0.7, 0.2, jfade), 5.0)
+					if jt >= 1.0:
+						for jr in 6:
+							var jra: float = jr * TAU / 6.0
+							draw_line(jtg + Vector2.from_angle(jra) * 10.0, jtg + Vector2.from_angle(jra) * (30.0 + 40.0 * (u - 0.5)), Color(1.0, 0.9, 0.5, jfade), 3.0)
+				var jck: float = clampf((u - 0.5) * 3.0, 0.0, 1.0)
+				if jck > 0.0:
+					var jbt: Vector2 = v.pos + Vector2(0, -900.0 * (1.0 - jck * jck))
+					draw_line(jbt + Vector2(0, -220), jbt, Color(1.0, 0.95, 0.7, 0.9 * jfade), 26.0)
+					draw_line(jbt + Vector2(0, -220), jbt, Color(1, 1, 1, jfade), 9.0)
+					draw_line(jbt + Vector2(-34, -220), jbt + Vector2(34, -220), Color(0.9, 0.7, 0.2, jfade), 9.0)
+					if jck >= 1.0:
+						draw_line(v.pos + Vector2(-340 * pw, 0), v.pos + Vector2(340 * pw, 0), Color(1, 1, 0.8, jfade), 14.0)
+						draw_line(v.pos + Vector2(0, -340 * pw), v.pos + Vector2(0, 40), Color(1, 1, 0.8, jfade), 14.0)
+			"trap":
+				var tk: float = clampf(u * 3.0, 0.0, 1.0)
+				var tr: float = float(v.dir.x)
+				var tf: float = 1.0 - clampf((u - 0.7) / 0.3, 0.0, 1.0)
+				for spk in 14:
+					var spa: float = spk * TAU / 14.0
+					var sbase: Vector2 = v.pos + Vector2.from_angle(spa) * tr * 0.85
+					var sh: float = (34.0 + 12.0 * sin(spk * 1.7)) * tk * tf
+					draw_colored_polygon(PackedVector2Array([sbase + Vector2(-7, 0), sbase + Vector2(7, 0), sbase + Vector2(0, -sh)]), Color(0.45, 0.85, 0.3, 0.95 * tf))
+				for mp in 6:
+					var mpa: float = mp * TAU / 6.0 + v.t
+					draw_circle(v.pos + Vector2.from_angle(mpa) * tr * 0.5, 24.0 + 10.0 * sin(v.t * 3.0 + mp), Color(0.5, 0.9, 0.3, 0.14 * tf))
+			"mark":
+				var mk: float = 1.0 - u
+				var mrr: float = 90.0 * (1.0 - clampf(u * 2.0, 0.0, 1.0) * 0.6)
+				draw_arc(v.pos, mrr, v.t * 3.0, v.t * 3.0 + PI * 1.5, 20, Color(1.0, 0.15, 0.3, mk), 5.0)
+				for mc in 4:
+					var mca: float = mc * PI / 2.0
+					draw_line(v.pos + Vector2.from_angle(mca) * (mrr + 16.0), v.pos + Vector2.from_angle(mca) * (mrr - 18.0), Color(1.0, 0.3, 0.4, mk), 4.0)
+				draw_circle(v.pos, 7.0, Color(1.0, 0.1, 0.2, mk))
+			"heal":
+				for hi in 8:
+					var hp2: float = fmod(u * 1.5 + hi * 0.125, 1.0)
+					var hx: float = v.pos.x + sin(hi * 2.3) * 70.0
+					var hy: float = v.pos.y + 30.0 - hp2 * 130.0
+					var hcol := Color(0.4, 1.0, 0.55, 1.0 - hp2)
+					draw_rect(Rect2(hx - 3, hy - 10, 6, 20), hcol)
+					draw_rect(Rect2(hx - 10, hy - 3, 20, 6), hcol)
+			"blessing":
+				var bla: float = clampf(minf(u * 4.0, (1.0 - u) * 3.0), 0.0, 1.0)
+				draw_set_transform(v.pos + Vector2(0, -70), 0.0, Vector2(1.0, 0.35))
+				draw_arc(Vector2.ZERO, 46.0, 0, TAU, 28, Color(1.0, 0.9, 0.4, bla), 7.0)
+				draw_arc(Vector2.ZERO, 38.0, 0, TAU, 28, Color(1, 1, 0.9, 0.6 * bla), 3.0)
+				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+				for bs2 in 10:
+					var bpp: float = fmod(u * 1.2 + bs2 * 0.1, 1.0)
+					draw_circle(v.pos + Vector2(sin(bs2 * 2.1) * 40.0, -70.0 + bpp * 90.0), 3.0, Color(1.0, 0.95, 0.6, (1.0 - bpp) * bla))
+			"wrath":
+				var wrk: float = clampf(u * 2.0, 0.0, 1.0)
+				var wfd: float = 1.0 - u
+				for wri in 10:
+					var wang: float = wri * TAU / 10.0 + v.seed
+					var wst: Vector2 = v.pos + Vector2.from_angle(wang) * 700.0 * (1.0 - wrk) + Vector2(0, -500.0 * (1.0 - wrk))
+					draw_line(wst, v.pos, Color(1.0, 0.95, 0.6, 0.6 * wfd), 14.0)
+				if u > 0.45:
+					var wcl: float = (u - 0.45) / 0.55
+					var wln: float = 520.0 * pw * clampf(wcl * 2.0, 0.0, 1.0)
+					draw_line(v.pos + Vector2(-wln, 0), v.pos + Vector2(wln, 0), Color(1.0, 0.95, 0.7, 1.0 - wcl), 20.0)
+					draw_line(v.pos + Vector2(0, -wln), v.pos + Vector2(0, wln), Color(1.0, 0.95, 0.7, 1.0 - wcl), 20.0)
+					draw_line(v.pos + Vector2(-wln, 0), v.pos + Vector2(wln, 0), Color(1, 1, 1, 1.0 - wcl), 7.0)
+					draw_line(v.pos + Vector2(0, -wln), v.pos + Vector2(0, wln), Color(1, 1, 1, 1.0 - wcl), 7.0)
+			"blink":
+				var bend: Vector2 = v.pos + v.dir * 300.0
+				draw_portal(v.pos, 1.0 - clampf(u * 2.0, 0.0, 1.0))
+				draw_portal(bend, clampf(u * 2.0, 0.0, 1.0) * (1.0 - clampf((u - 0.6) / 0.4, 0.0, 1.0)))
+			"arcane":
+				var arf: float = clampf(minf(u * 4.0, (1.0 - u) * 3.0), 0.0, 1.0)
+				var apts := PackedVector2Array()
+				for ak in 6: apts.append(v.pos + Vector2.from_angle(v.t * 2.0 + ak * TAU * 2.0 / 5.0) * 120.0 * pw)
+				draw_polyline(apts, Color(0.75, 0.45, 1.0, arf), 4.0)
+				for rk in 10:
+					var rka: float = -v.t * 1.2 + rk * TAU / 10.0
+					draw_rect(Rect2(v.pos + Vector2.from_angle(rka) * 140.0 * pw - Vector2(4, 4), Vector2(8, 8)), Color(0.9, 0.7, 1.0, arf))
+			"frost":
+				var fk: float = clampf(u * 2.5, 0.0, 1.0)
+				var ffd: float = 1.0 - clampf((u - 0.6) / 0.4, 0.0, 1.0)
+				for fsi in 14:
+					var fsa: float = fsi * TAU / 14.0 + v.seed
+					var fdir := Vector2.from_angle(fsa)
+					var fbase: Vector2 = v.pos + fdir * 40.0
+					var ftip: Vector2 = v.pos + fdir * (40.0 + 225.0 * pw * fk * (0.7 + 0.3 * sin(fsi * 1.9)))
+					var fperp := fdir.orthogonal() * 9.0
+					draw_colored_polygon(PackedVector2Array([fbase + fperp, ftip, fbase - fperp]), Color(0.7, 0.92, 1.0, 0.9 * ffd))
+					draw_line(fbase, ftip, Color(1, 1, 1, 0.7 * ffd), 2.0)
+			"prayer":
+				var pfa: float = clampf(minf(u * 4.0, (1.0 - u) * 4.0), 0.0, 1.0)
+				draw_rect(Rect2(v.pos.x - 34, v.pos.y - 520, 68, 520), Color(1.0, 0.95, 0.6, 0.25 * pfa))
+				draw_rect(Rect2(v.pos.x - 12, v.pos.y - 520, 24, 520), Color(1.0, 1.0, 0.9, 0.55 * pfa))
+				for pn in 6:
+					var pnp: float = fmod(v.t * 0.7 + pn * 0.17, 1.0)
+					draw_circle(v.pos + Vector2(sin(pn * 2.4 + v.t) * 40.0, -pnp * 160.0), 4.0, Color(1.0, 1.0, 0.8, (1.0 - pnp) * pfa))
+			"radiance":
+				var rk2: float = clampf(u * 2.0, 0.0, 1.0)
+				var rfd: float = 1.0 - clampf((u - 0.4) / 0.6, 0.0, 1.0)
+				var rstar := PackedVector2Array()
+				for si2 in 16:
+					rstar.append(v.pos + Vector2.from_angle(si2 * TAU / 16.0 + v.seed) * (175.0 * pw * rk2 if si2 % 2 == 0 else 60.0 * rk2))
+				draw_colored_polygon(rstar, Color(1.0, 1.0, 0.75, 0.55 * rfd))
+				draw_polyline(rstar, Color(1, 1, 1, rfd), 3.0)
+			"focus":
+				for ffi in 9:
+					var fph: float = fmod(u * 2.0 + ffi * 0.11, 1.0)
+					var fx0: float = v.pos.x + (ffi - 4) * 11.0
+					var fy0: float = v.pos.y + 26.0 - fph * 90.0
+					var fw: float = 9.0 * (1.0 - fph)
+					draw_colored_polygon(PackedVector2Array([Vector2(fx0 - fw, fy0), Vector2(fx0, fy0 - 28.0 * (1.0 - fph * 0.5)), Vector2(fx0 + fw, fy0)]), Color(1.0, 0.45 + 0.4 * fph, 0.1, 0.85 * (1.0 - fph)))
+			"smoke":
+				var sfd: float = 1.0 - u
+				for smi in 7:
+					var sma: float = smi * TAU / 7.0 + v.seed
+					draw_circle(v.pos + Vector2.from_angle(sma) * (20.0 + 70.0 * u), 14.0 + 26.0 * u, Color(0.4, 0.25, 0.55, 0.4 * sfd))
+
 var quakes: Array = []
 
 func update_quakes(delta: float) -> void:
@@ -3487,8 +3759,6 @@ func adv_aoe(center: Vector2, radius: float, dmg: int, col: Color, stun := 0.0, 
 			if stun > 0.0:
 				e.stun_t = stun
 				e.frozen = col.b > col.r
-	add_ring(center, col, radius, 0.45)
-	add_ring(center, col.lightened(0.3), radius * 0.6, 0.35)
 	shake = maxf(shake, 8.0 + 8.0 * fx_power())
 	sfx("boom", 0.0, 1.1)
 
@@ -3504,7 +3774,6 @@ func adv_line(length: float, width: float, dmg: int, col: Color, stun := 0.0) ->
 		if pr > 0.0 and pr < length and absf(rel.cross(f)) < width:
 			hit_enemy(e, dmg, f, 600.0, col)
 			if stun > 0.0: e.stun_t = stun
-	add_ring(player_pos + f * length * 0.5, col, width * 2.0, 0.3)
 	shake = maxf(shake, 7.0)
 	sfx("crack", 2.0, 1.2)
 
@@ -3518,7 +3787,7 @@ func adv_strike(n: int, dmg: int, col: Color, strongest := false, pct := 0.0) ->
 		if pct > 0.0: dd = maxi(dmg, int(e.max_hp * (0.03 if e.kind == "boss" else pct)))
 		beams.append({"a": e.position + Vector2(0, -420), "b": e.position, "t": 0.0, "life": 0.3})
 		hit_enemy(e, dd, Vector2.DOWN, 300.0, col)
-		add_ring(e.position, col, 70.0, 0.35)
+		Fx.sparks(self, e.position, Vector2.UP, true, col)
 	shake = maxf(shake, 8.0)
 	sfx("crack", 3.0, 0.9)
 
@@ -3537,7 +3806,6 @@ func use_adv(e: int) -> void:
 	var b := adv_base()
 	var f := facing.normalized()
 	Fx.popup_text(self, player_pos + Vector2(0, -60), evo_name(4 + e), col)
-	for r in mini(atier * 2 + wave / 4, 5): add_ring(player_pos, col, 120.0 + 70.0 * r, 0.4 + 0.1 * r)
 	match str(ADV[job][e][0]):
 		"Palm Quake":
 			adv_aoe(player_pos, 210.0, b, col, 0.6)
@@ -3561,13 +3829,16 @@ func use_adv(e: int) -> void:
 			whirl_tick = 0.0
 			whirl_dmg = int(b * 0.35)
 			whirl_ang = facing.angle()
-			add_ring(player_pos, col, 190.0 * (1.5 if rank >= 2 else 1.0), 0.4)
-		"Shield Bash": adv_line(170.0, 70.0, int(b * 1.1), col, 1.5)
+		"Shield Bash":
+			adv_line(170.0, 70.0, int(b * 1.1), col, 1.5)
+			vfx_add("bash", player_pos, f, 0.6)
 		"Rally":
 			buff_t = 8.0
 			player_hp = mini(player_max, player_hp + int(player_max * 0.4))
-			add_ring(player_pos, col, 160.0, 0.5)
-		"Judgment Blade": adv_aoe(player_pos, 420.0, b * 4, col, 0.8, 900.0)
+			vfx_add("banner", player_pos, f, 1.2, true)
+		"Judgment Blade":
+			adv_aoe(player_pos, 420.0, b * 4, col, 0.8, 900.0)
+			vfx_add("judge", player_pos, f, 1.1)
 		"Poison Dart":
 			var cands: Array = living()
 			cands.sort_custom(func(a, c): return a.position.distance_to(player_pos) < c.position.distance_to(player_pos))
@@ -3586,27 +3857,32 @@ func use_adv(e: int) -> void:
 			player_pos = (tg.position - (lantern_pos - tg.position).normalized() * 30.0).clamp(Vector2(80, 90), WORLD - Vector2(80, 80))
 			hit_enemy(tg, int(b * 3), (tg.position - player_pos).normalized(), 400.0, col)
 			sfx("assassin", 2.0)
-		"Trap": adv_aoe(player_pos + f * 160.0, 150.0, int(b * 1.8), col, 1.5)
+		"Trap":
+			adv_aoe(player_pos + f * 160.0, 150.0, int(b * 1.8), col, 1.5)
+			vfx_add("trap", player_pos + f * 160.0, Vector2(150.0 * (1.5 if rank >= 2 else 1.0), 0), 1.0)
 		"Death Mark":
 			var lt: Array = living()
 			if lt.is_empty(): cds[5 + e] = 0.0; return
 			lt.sort_custom(func(a, c): return a.max_hp > c.max_hp)
 			lt[0].curse_t = 8.0
 			lt[0].curse_fx = 0.8
+			vfx_add("mark", lt[0].position, f, 0.9)
 			adv_strike(1, b * 2, col, true, 0.3)
 		"Heal":
 			lantern_hp = mini(lantern_max, lantern_hp + int(lantern_max * 0.25))
 			player_hp = mini(player_max, player_hp + int(player_max * 0.4))
-			add_ring(player_pos, Color(0.5, 1.0, 0.6), 200.0, 0.6)
-			add_ring(lantern_pos, Color(0.5, 1.0, 0.6), 200.0, 0.6)
+			vfx_add("heal", player_pos, f, 1.0, true)
+			vfx_add("heal", lantern_pos, f, 1.0)
 			sfx("note", 0.0, 1.5)
 		"Smite": adv_strike(5, int(b * 1.5), col)
 		"Blessing":
 			buff_t = 8.0
 			player_hp = mini(player_max, player_hp + int(player_max * 0.3))
-			add_ring(player_pos, col, 150.0, 0.5)
+			vfx_add("blessing", player_pos, f, 1.2, true)
 			sfx("note", 0.0, 1.8)
-		"Divine Wrath": adv_aoe(player_pos, 560.0, b * 4, col, 1.0, 800.0)
+		"Divine Wrath":
+			adv_aoe(player_pos, 560.0, b * 4, col, 1.0, 800.0)
+			vfx_add("wrath", player_pos, f, 1.1)
 		"Big Fireball":
 			bolts.append({"pos": player_pos + Vector2(0, -30) + f * 30.0, "dir": f, "dmg": int(b * 2.4), "kind": "bigfire", "life": 1.4, "ph": 0.0})
 			sfx("fireball", 3.0, 0.55)
@@ -3618,8 +3894,11 @@ func use_adv(e: int) -> void:
 			shake = maxf(shake, 10.0)
 		"Blink":
 			adv_aoe(player_pos, 150.0, b, col)
+			vfx_add("blink", player_pos, f, 0.7)
 			player_pos = (player_pos + f * 300.0).clamp(Vector2(80, 90), WORLD - Vector2(80, 80))
-		"Arcane Storm": adv_strike(12, int(b * 1.5), col)
+		"Arcane Storm":
+			vfx_add("arcane", player_pos, f, 1.3, true)
+			adv_strike(12, int(b * 1.5), col)
 
 var ult_on := true
 var ult_cd := 0.0
@@ -4010,7 +4289,7 @@ func monk_focus() -> void:
 	cds[2] = 12.0 * cdm()
 	buff_t = 5.0
 	sfx("rise", -2.0, 1.2)
-	add_ring(player_pos, Color(1.0, 0.6, 0.2), 130.0, 0.5)
+	vfx_add("focus", player_pos, facing, 0.9, true)
 	Fx.popup_text(self, player_pos, "FOCUS!", Color(1.0, 0.7, 0.3))
 
 func monk_whirl() -> void:
@@ -4023,7 +4302,6 @@ func monk_whirl() -> void:
 			hit_enemy(e, 40 + atk_bonus * 2, d.normalized(), 700.0, Color(1.0, 0.7, 0.3))
 	for si in 3:
 		slashes.append({"pos": player_pos, "dir": Vector2.from_angle(si * 2.1), "t": 0.0, "life": 0.35})
-	add_ring(player_pos, Color(1.0, 0.7, 0.3), 170.0, 0.4)
 	sfx("whoosh", 2.0, 0.9)
 	sfx("crack", 3.0, 1.2)
 	shake = maxf(shake, 12.0)
@@ -4040,14 +4318,7 @@ func knight_f() -> void:
 		var pt := Geometry2D.get_closest_point_to_segment(e.position, start, player_pos)
 		if e.position.distance_to(pt) < 60.0:
 			hit_enemy(e, 70 + atk_bonus * 3, f, 900.0, Color(0.8, 0.9, 1.0))
-	slashes.append({"pos": player_pos, "dir": f, "t": 0.0, "life": 0.35})
-	slashes.append({"pos": player_pos - f * 60.0, "dir": f.rotated(0.4), "t": 0.0, "life": 0.35})
-	slashes.append({"pos": player_pos - f * 60.0, "dir": f.rotated(-0.4), "t": 0.0, "life": 0.35})
-	for bi in 7:
-		var bp := start.lerp(player_pos, bi / 6.0)
-		beams.append({"a": bp + f.orthogonal() * 40.0, "b": bp - f.orthogonal() * 40.0, "t": 0.0, "life": 0.3})
-	add_ring(player_pos, Color(0.8, 0.9, 1.0), 130.0, 0.4)
-	fx_burst(player_pos, Color(0.8, 0.9, 1.0), 8, 20.0, 120.0, f.angle())
+	vfx_add("dash", start, f, 0.4)
 	sfx("whoosh", 3.0, 0.7)
 	sfx("thump", 4.0)
 	shake = maxf(shake, 14.0)
@@ -4059,14 +4330,12 @@ func ranger_f() -> void:
 		if e.position.distance_to(player_pos) <= 210.0:
 			e.stun_t = 1.8
 	stealth_t = 3.0
-	add_ring(player_pos, Color(0.5, 0.25, 0.65), 210.0, 0.6)
+	vfx_add("smoke", player_pos, facing, 0.7)
 	var cn := mini(4, 2 + (1 if rank >= 2 else 0) + (1 if skill_lv[3] >= 20 else 0))
 	clones.clear()
 	for ci in cn:
 		var ca := ci * TAU / float(cn) + randf()
 		clones.append({"pos": player_pos + Vector2.from_angle(ca) * 50.0, "t": 6.0 + skill_tier(3) * 1.5, "cd": 0.2 + 0.15 * ci, "ang": ca})
-		add_ring(player_pos + Vector2.from_angle(ca) * 50.0, Color(0.6, 0.3, 0.9), 70.0, 0.4)
-	fx_burst(player_pos, Color(0.6, 0.35, 0.9), 8, 20.0, 150.0)
 	sfx("rise", 0.0, 0.7)
 	Fx.popup_text(self, player_pos, "SHADOW CLONE", Color(0.7, 0.5, 0.9))
 
@@ -4136,7 +4405,6 @@ func cleric_judgment() -> void:
 	for i in mini(6, pool.size()):
 		var e = pool[i]
 		beams.append({"a": e.position + Vector2(0, -500), "b": e.position, "t": 0.0, "life": 0.45})
-		add_ring(e.position, Color(1.0, 0.95, 0.6), 70.0, 0.4)
 		hit_enemy(e, 80 + mag_bonus * 3, Vector2.DOWN, 150.0, Color(1.0, 0.95, 0.6))
 	sfx("crack", 4.0, 0.9)
 	sfx("boom", 0.0, 1.1)
@@ -4152,7 +4420,7 @@ func cleric_sanctum() -> void:
 			e.stun_t = 1.5
 			e.knock = d.normalized() * 500.0
 	lantern_hp = mini(lantern_max, lantern_hp + int(lantern_max * 0.05))
-	add_ring(lantern_pos, Color(1.0, 0.9, 0.5), 290.0, 0.6)
+	vfx_add("dome_gold", lantern_pos, Vector2(290.0, 0), 1.4)
 	sfx("note", 2.0, 1.2)
 	sfx("rise", -2.0, 1.0)
 
@@ -4180,15 +4448,7 @@ func knight_q() -> void:
 	if cds[0] > 0.0: return
 	cds[0] = 5.0 * cdm()
 	var f := facing.normalized()
-	slashes.append({"pos": player_pos, "dir": f, "t": 0.0, "life": 0.35})
-	slashes.append({"pos": player_pos + f * 30.0, "dir": f.rotated(0.55), "t": 0.0, "life": 0.4})
-	slashes.append({"pos": player_pos + f * 30.0, "dir": f.rotated(-0.55), "t": 0.0, "life": 0.4})
-	fx_burst(player_pos + f * 150.0, Color(1.0, 0.6, 0.3), 8, 20.0, 150.0, f.angle())
-	for gi in 4: ghosts.append({"pos": player_pos + f * (gi * 40.0), "t": 0.0, "life": 0.3})
-	if fx_power() > 0.4:
-		for xi in 2: slashes.append({"pos": player_pos + f * 60.0, "dir": f.rotated((xi * 2 - 1) * 1.0), "t": 0.0, "life": 0.45})
-	if fx_power() > 0.8 or rank >= 2:
-		for xi in 3: slashes.append({"pos": player_pos + f * 90.0, "dir": f.rotated((xi - 1) * 0.28), "t": 0.0, "life": 0.5})
+	vfx_add("crescent", player_pos, f, 0.5)
 	var hit := false
 	for e in living():
 		var d: Vector2 = e.position - player_pos
@@ -4197,8 +4457,6 @@ func knight_q() -> void:
 			hit_enemy(e, 120 + atk_bonus * 3, d.normalized(), 900.0, Color(1.0, 0.5, 0.3))
 	shake = maxf(shake, 18.0)
 	sfx("crasher", 5.0)
-	add_ring(player_pos + f * 90.0, Color(1.0, 0.5, 0.3), 120.0, 0.45)
-	add_ring(player_pos + f * 160.0, Color(1.0, 0.3, 0.2), 90.0, 0.55)
 	Fx.popup_text(self, player_pos, "CRASHER!", Color(1.0, 0.5, 0.3))
 	player_pos += f * 20.0
 	if hit and is_inside_tree(): Fx.hitstop(get_tree(), 0.12)
@@ -4211,10 +4469,7 @@ func knight_e() -> void:
 		if d.length() <= 290.0:
 			e.stun_t = 1.5
 			e.knock = d.normalized() * 550.0
-	add_ring(player_pos, Color(1.0, 0.6, 0.2), 290.0, 0.5)
-	add_ring(player_pos, Color(1.0, 0.85, 0.4), 200.0, 0.4)
-	add_ring(player_pos, Color(1.0, 0.4, 0.15), 120.0, 0.3)
-	fx_burst(player_pos, Color(1.0, 0.7, 0.3), 12, 40.0, 290.0)
+	vfx_add("warcry", player_pos, facing.normalized(), 0.8)
 	shake = maxf(shake, 14.0)
 	sfx("warcry", 3.0)
 	Fx.popup_text(self, player_pos, "WAR CRY!", Color(1.0, 0.6, 0.2))
@@ -4223,13 +4478,7 @@ func knight_r() -> void:
 	if cds[2] > 0.0: return
 	cds[2] = 15.0 * cdm()
 	shield_t = 6.0
-	add_ring(lantern_pos, Color(0.5, 0.8, 1.0), 150.0, 0.6)
-	add_ring(lantern_pos, Color(0.8, 0.95, 1.0), 240.0, 0.8)
-	add_ring(player_pos, Color(0.6, 0.85, 1.0), 110.0, 0.5)
-	for wi in 10:
-		var wx := lantern_pos + Vector2.from_angle(wi * TAU / 10.0) * 150.0
-		beams.append({"a": wx, "b": wx + Vector2(0, -150), "t": 0.0, "life": 0.6})
-	fx_burst(lantern_pos, Color(0.6, 0.85, 1.0), 8, 60.0, 160.0)
+	vfx_add("dome_blue", lantern_pos, Vector2(170.0, 0), 1.6)
 	shake = maxf(shake, 8.0)
 	sfx("rise", 0.0, 0.8)
 	Fx.popup_text(self, lantern_pos, "IRON WALL", Color(0.6, 0.85, 1.0))
@@ -4279,7 +4528,7 @@ func cleric_q() -> void:
 	cds[0] = 12.0 * cdm()
 	prayer_t = 4.0
 	prayer_tick = 0.0
-	add_ring(lantern_pos, Color(1.0, 0.9, 0.5), 160.0, 0.8)
+	vfx_add("prayer", lantern_pos, Vector2.UP, 1.2)
 	sfx("note", 0.0, 1.0)
 	Fx.popup_text(self, lantern_pos, "PRAYER", Color(1.0, 0.95, 0.6))
 
@@ -4301,7 +4550,7 @@ func cleric_r() -> void:
 		var d: Vector2 = e.position - player_pos
 		if d.length() <= 175.0:
 			hit_enemy(e, 30 + mag_bonus * 2, d.normalized(), 600.0, Color(1.0, 1.0, 0.8))
-	add_ring(player_pos, Color(1.0, 1.0, 0.8), 175.0, 0.45)
+	vfx_add("radiance", player_pos, facing, 0.6)
 	meteor_flash = 0.1
 	sfx("note", 2.0, 2.0)
 	sfx("boom", -2.0, 1.3)
@@ -4316,7 +4565,7 @@ func wizard_e() -> void:
 			e.stun_t = 2.0
 			e.frozen = true
 			hit_enemy(e, 15 + mag_bonus * 2, d.normalized(), 100.0, Color(0.6, 0.9, 1.0))
-	add_ring(player_pos, Color(0.6, 0.9, 1.0), 265.0, 0.5)
+	vfx_add("frost", player_pos, facing, 0.9)
 	sfx("crack", 3.0, 1.8)
 	sfx("rise", -4.0, 1.4)
 	shake = maxf(shake, 10.0)
