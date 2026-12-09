@@ -395,12 +395,26 @@ static func hitstop(tree: SceneTree, seconds: float) -> void:
 	await tree.create_timer(seconds, true, false, true).timeout
 	Engine.time_scale = base_speed
 
+static func fmt(n: int) -> String:
+	var a := absf(float(n))
+	if a < 100000.0: return str(n)
+	var units := ["K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc"]
+	var i := -1
+	while a >= 1000.0 and i < units.size() - 1:
+		a /= 1000.0
+		i += 1
+	return ("%.2f" % a).rstrip("0").rstrip(".") + units[i] if n >= 0 else "-" + ("%.2f" % a).rstrip("0").rstrip(".") + units[i]
+
+static var dn_live := 0
+
 static func damage_number(parent: Node, pos: Vector2, amount: int, crit := false) -> void:
+	if dn_live > 70 and amount < 1000: return
+	dn_live += 1
 	var l := Label.new()
 	amount = int(amount * last_mult)
 	crit = crit or last_crit
 	if last_crit: amount = amount
-	l.text = str(amount) + ("!" if last_crit else "")
+	l.text = fmt(amount) + ("!" if last_crit else "")
 	l.position = pos + Vector2(-10, -30)
 	l.z_index = 100
 	var fs := int(clampf(13.0 + sqrt(float(amount)) * 0.3, 13.0, 22.0)) + (4 if crit else 0)
@@ -417,7 +431,9 @@ static func damage_number(parent: Node, pos: Vector2, amount: int, crit := false
 	t.tween_property(l, "scale", Vector2.ONE, 0.18).set_ease(Tween.EASE_OUT)
 	t.tween_property(l, "position:y", l.position.y - 40, 0.5).set_ease(Tween.EASE_OUT)
 	t.tween_property(l, "modulate:a", 0.0, 0.5).set_delay(0.2)
-	t.chain().tween_callback(l.queue_free)
+	t.chain().tween_callback(func():
+		dn_live -= 1
+		l.queue_free())
 
 static func sparks(parent: Node, pos: Vector2, dir: Vector2, big := false, col := Color(1.0, 0.9, 0.5)) -> void:
 	var p := CPUParticles2D.new()

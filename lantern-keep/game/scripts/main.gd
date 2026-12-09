@@ -2260,12 +2260,18 @@ func char_kills_next() -> int:
 	var n := char_lv()
 	return 20 * n * n
 
+const LEVEL_MAX := 5000
+const WAVE_MAX := 100000
+
 func xp_need() -> int:
-	return int(10.0 * pow(1.3, level - 1))
+	return int(10.0 * pow(1.3, mini(level - 1, 30)) + 3000.0 * maxi(level - 30, 0))
 
 func gain_xp(n: int) -> void:
+	if level >= LEVEL_MAX:
+		xp = 0
+		return
 	xp += n
-	while xp >= xp_need():
+	while xp >= xp_need() and level < LEVEL_MAX:
 		xp -= xp_need()
 		level += 1
 		atk_bonus += 1
@@ -2424,7 +2430,7 @@ func sfx(kind: String, db := 0.0, pitch := 1.0) -> void:
 	p.finished.connect(p.queue_free)
 
 func castle_max(w: int) -> int:
-	return int(50.0 * pow(1.5, maxi(w - 1, 0)) * castle_mult * keep_hp_mult())
+	return int(minf(50.0 * pow(1.5, mini(maxi(w - 1, 0), 120)) * castle_mult * keep_hp_mult(), 4.0e18))
 
 func start_night() -> void:
 	phase = "night"
@@ -2438,7 +2444,7 @@ func start_night() -> void:
 	var old_max := lantern_max
 	lantern_max = castle_max(wave)
 	lantern_hp += lantern_max - old_max
-	to_spawn = int(5.0 * pow(1.8, wave - 1) * (1.0 + 1.5 * exp(-float(wave - 1) / 4.5)))
+	to_spawn = int(minf(5.0 * pow(1.8, mini(wave - 1, 40)) * (1.0 + 1.5 * exp(-float(wave - 1) / 4.5)), 300.0 + 60.0 * sqrt(float(wave))))
 	wave_total = to_spawn
 	spawn_cd = 0.0
 	if wave % 10 == 0: spawn_boss()
@@ -4307,7 +4313,7 @@ func _draw_hud() -> void:
 	hudc.draw_circle(Vector2(32, 52), 12, Color(0.1, 0.07, 0.0))
 	hudc.draw_circle(Vector2(32, 52), 10, Color(1.0, 0.82, 0.2))
 	hudc.draw_arc(Vector2(32, 52), 6, 0.4, 2.6, 8, Color(1.0, 0.97, 0.7), 2.0)
-	hds(font, Vector2(52, 60), "%d" % gold, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color(1.0, 0.85, 0.3))
+	hds(font, Vector2(52, 60), Fx.fmt(gold), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color(1.0, 0.85, 0.3))
 	hds(font, Vector2(20, 82), "%s  [%s]" % [L(WEAPONS[job][weapon_tier()]), L(["Novice", "Class Change", "Promoted"][rank])], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.8, 0.9, 1.0))
 	hds(font, Vector2(20, 96), L("Element: %s%s") % [L(Fx.hero_elem), L("  + Prism Necklace") if Fx.necklace else ""], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Fx.elem_color(Fx.hero_elem))
 	for si in inv_cap():
