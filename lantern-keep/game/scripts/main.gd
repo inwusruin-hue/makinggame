@@ -2180,6 +2180,7 @@ func _process(delta: float) -> void:
 	if not catalog_on and Input.is_key_pressed(KEY_X): use_adv(1)
 	if auto_on:
 		var an = nearest_enemy(true)
+		if an != null and an.position.distance_to(player_pos) > 460.0: an = null
 		if an != null:
 			for ai in 4:
 				if level >= skill_unlock(ai) and cds[ai] <= 0.0 and req_ok(ai):
