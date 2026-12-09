@@ -3922,7 +3922,7 @@ func show_cards() -> void:
 			var is_main: bool = MAIN_STAT[job] == c.id
 			ctext = L("%s +%d") % [cname.split(" ")[0], val] + "\n" + L(si[1] if is_main else si[2]) + "\n" + L("Main stat of: %s") % L(JOBS[si[0]].name)
 			if is_main: cname = "★ " + cname + " " + L("(Recommended)")
-		cur_cards.append({"id": c.id, "val": val, "name": cname, "text": ctext})
+		cur_cards.append({"id": c.id, "val": val, "name": cname, "text": ctext, "rec": STAT_INFO.has(c.id) and MAIN_STAT[job] == c.id})
 	if card_mode > 0 and cur_cards.size() > 0:
 		var ai: int = randi() % cur_cards.size() if card_mode == 3 else mini(card_mode - 1, cur_cards.size() - 1)
 		if card_mode == 4:
@@ -3944,6 +3944,9 @@ func show_cards() -> void:
 		b.custom_minimum_size = Vector2(250, 170)
 		b.add_theme_font_size_override("font_size", 22)
 		b.pressed.connect(pick_card.bind(i))
+		if cc.get("rec", false):
+			for cn in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+				b.add_theme_color_override(cn, Color(1.0, 0.25, 0.25))
 		card_row.add_child(b)
 	card_t = 5.0
 	card_box.visible = true
