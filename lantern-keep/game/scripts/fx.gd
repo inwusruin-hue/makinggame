@@ -1060,6 +1060,20 @@ static func skill_glyph(ci: CanvasItem, nm: String, c: Vector2, col: Color, a :=
 	var w := Color(1, 1, 1, a)
 	var k := Color(col.r, col.g, col.b, a)
 	match nm:
+		"Power Shot", "Multishot", "Heavy Shot":
+			ci.draw_line(c + Vector2(-14, 6), c + Vector2(12, -6), w, 4)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(14, -7), c + Vector2(6, -8), c + Vector2(9, -1)]), k)
+			ci.draw_arc(c + Vector2(-8, 0), 11.0, -1.2, 1.2, 8, k, 3)
+		"Arrow Rain", "Arrow Storm":
+			for i in 4:
+				ci.draw_line(c + Vector2(-10 + i * 7, -12), c + Vector2(-13 + i * 7, 6), w, 3)
+				ci.draw_circle(c + Vector2(-13 + i * 7, 7), 2.5, k)
+		"Gale Step":
+			for i in 3: ci.draw_line(c + Vector2(-13, -6 + i * 6), c + Vector2(8 - i * 3, -6 + i * 6), w if i == 1 else k, 3)
+			ci.draw_circle(c + Vector2(12, 0), 4, k)
+		"Sky Barrage":
+			for i in 3: ci.draw_line(c + Vector2(-12, 8), c + Vector2(-2 + i * 9, -12), w, 2)
+			ci.draw_circle(c + Vector2(-12, 8), 4, k)
 		"Chain Kick":
 			ci.draw_line(c + Vector2(-12, 8), c + Vector2(10, -6), w, 5)
 			ci.draw_circle(c + Vector2(12, -7), 5, k)

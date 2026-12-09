@@ -8,6 +8,7 @@ const JOBS := {
 	"knight": {"name": "Bladeguard", "desc": "Sword swings\nSlayer, War cry\nIron wall, Charge", "robe": Color(0.55, 0.62, 0.75), "hair": Color(0.35, 0.25, 0.15), "col": Color(0.7, 0.8, 1.0), "skills": [["Slayer", 5.0], ["War Cry", 10.0], ["Iron Wall", 15.0], ["Charge", 9.0]]},
 	"ranger": {"name": "Nightstalker", "desc": "Stealth backstab\nExecute, Knives\nVanish, Shadow Clone", "robe": Color(0.25, 0.5, 0.3), "hair": Color(0.45, 0.3, 0.1), "col": Color(0.4, 0.9, 0.5), "skills": [["Execute", 6.0], ["Knives", 8.0], ["Vanish", 5.0], ["Shadow Clone", 12.0]]},
 	"cleric": {"name": "Hymnweaver", "desc": "Music attack\nPrayer, Holy light\nJudgment, Sanctum", "robe": Color(0.95, 0.95, 0.9), "hair": Color(0.9, 0.75, 0.2), "col": Color(1.0, 0.9, 0.5), "skills": [["Prayer", 12.0], ["Holy", 10.0], ["Judge", 12.0], ["Sanctum", 14.0]]},
+	"bowman": {"name": "Galebow", "desc": "Bow shots\nPower shot, Arrow rain\nGale step, Sky barrage", "robe": Color(0.3, 0.6, 0.45), "hair": Color(0.85, 0.8, 0.5), "col": Color(0.5, 1.0, 0.75), "skills": [["Power Shot", 5.0], ["Arrow Rain", 8.0], ["Gale Step", 6.0], ["Sky Barrage", 10.0]]},
 	"wizard": {"name": "Starcaller", "desc": "Staff fireball\nMeteor, CURSE\nFrost, Lightning", "robe": Color(0.4, 0.3, 0.7), "hair": Color(0.8, 0.8, 0.9), "col": Color(0.5, 0.7, 1.0), "skills": [["Meteor", 15.0], ["Curse", 3.0], ["Frost", 9.0], ["Chain", 6.0]]},
 }
 const CARDS := [
@@ -65,6 +66,7 @@ const ADV := {
 	"ranger": [["Poison Dart", 8.0], ["Death Mark", 25.0]],
 	"cleric": [["Smite", 10.0], ["Divine Wrath", 30.0]],
 	"wizard": [["Big Fireball", 8.0], ["Earthquake", 12.0]],
+	"bowman": [["Multishot", 8.0], ["Arrow Storm", 25.0]],
 }
 const ADV_DESC := {
 	"monk": ["Rake a line of enemies ahead with golden claws.", "Heaven Fist: a giant fist crushes the strongest enemy."],
@@ -72,6 +74,7 @@ const ADV_DESC := {
 	"ranger": ["Three poison darts at the nearest enemies.", "Death Mark: curse the strongest enemy and deal 30% max HP."],
 	"cleric": ["Smite 5 random enemies with light.", "Divine Wrath: holy blast across the whole area."],
 	"wizard": ["Hurl a huge fireball that explodes for massive area damage.", "Earthquake: the ground splits open, 3 tremors."],
+	"bowman": ["Loose a fan of 7 piercing arrows from your bow.", "Arrow Storm: three waves of arrows burst out in every direction."],
 }
 # evolved names for tier 2 / tier 3 of each of the 6 slots (Q E R F Z X)
 const EVO := {
@@ -79,14 +82,16 @@ const EVO := {
 	"knight": [["Great Slayer", "Dawn Slayer"], ["Battle Roar", "Warlord Cry"], ["Steel Wall", "Bastion"], ["Lancer Charge", "Gallant Rush"], ["Tempest", "Blade Storm"], ["Judgment II", "Final Verdict"]],
 	"ranger": [["Sure Kill", "Reaper's Mark"], ["Blade Fan", "Blade Storm"], ["Shade", "Void Cloak"], ["Twin Shade", "Phantom Legion"], ["Venom Darts", "Plague Rain"], ["Death Mark II", "Doom Mark"]],
 	"cleric": [["Litany", "Hymn of Light"], ["Radiance", "Sunburst"], ["Gavel", "Divine Verdict"], ["Haven", "Holy Sanctuary"], ["Holy Lance", "Heaven's Spear"], ["Wrath II", "Judgment Day"]],
+	"bowman": [["Heavy Shot", "Dragon Piercer"], ["Arrow Monsoon", "Arrow Tempest"], ["Gust Step", "Tempest Step"], ["Sky Volley", "Heaven Volley"], ["Fan Shot", "Hundred Arrows"], ["Storm II", "Storm of Ten Thousand"]],
 	"wizard": [["Meteor Swarm", "Starfall"], ["Hex", "Doom Curse"], ["Glacier", "Absolute Zero"], ["Storm Chain", "Thunder God"], ["Inferno Sphere", "Sun Orb"], ["Quake II", "World Breaker"]],
 }
-const ELEM := {"monk": "fire", "knight": "earth", "ranger": "wind", "cleric": "water", "wizard": "fire"}
+const ELEM := {"monk": "fire", "knight": "earth", "ranger": "wind", "bowman": "wind", "cleric": "water", "wizard": "fire"}
 const WEAPONS := {
 	"monk": ["Cloth Wraps", "Iron Knuckles", "Steel Gauntlets", "Dragon Fists", "Heaven Fists"],
 	"knight": ["Iron Sword", "Steel Sword", "Knight Blade", "Hero Sword", "Dawn Blade"],
 	"ranger": ["Rusty Dagger", "Steel Dagger", "Chain Whip", "Venom Whip", "Shadow Edge"],
 	"cleric": ["Wood Lute", "Silver Lute", "Harp", "Holy Harp", "Angel Harp"],
+	"bowman": ["Short Bow", "Hunter Bow", "Gale Bow", "Storm Bow", "Sky Bow"],
 	"wizard": ["Oak Staff", "Crystal Staff", "Arcane Staff", "Star Staff", "Sage Staff"],
 }
 const SHOP_ITEMS := {"potion": ["Potion (castle +25%, you +50%)", 80], "bomb": ["Bomb (hits all)", 150], "haste": ["Haste (8s fast attacks)", 120], "shield": ["Aegis (8s half damage)", 130], "freeze": ["Frost Bomb (freeze all)", 160], "elixir": ["Elixir (reset cooldowns)", 200], "mega": ["Mega Potion (full heal)", 300]}
@@ -398,7 +403,7 @@ func draw_castle_stage() -> void:
 		draw_arc(lantern_pos, 190.0 * pu, 0, TAU, 48, Color(1.0, 0.95, 0.6, 0.6), 4)
 		draw_arc(lantern_pos, 212.0 * pu, 0, TAU, 48, Color(0.8, 0.9, 1.0, 0.35), 2)
 var stats := {"str": 0, "dex": 0, "con": 0, "int": 0, "wis": 0}
-const MAIN_STAT := {"monk": "con", "knight": "str", "ranger": "dex", "cleric": "wis", "wizard": "int"}
+const MAIN_STAT := {"monk": "con", "knight": "str", "ranger": "dex", "bowman": "dex", "cleric": "wis", "wizard": "int"}
 var cur_cards: Array = []
 var auto_on := false
 var auto_btn: Button
@@ -426,6 +431,7 @@ const SKILL_DESC := {
 	"knight": ["Heavy forward crash strike with shockwaves.", "Stun nearby enemies and knock them back.", "Castle takes half damage for 6 seconds.", "Dash forward through enemies."],
 	"ranger": ["Execute: 60% of one target's max HP (boss 15%). Your HP drops to 30%.", "Throw a fan of knives.", "Dash forward and turn invisible.", "Summon shadow clones that strike nearby enemies. Also smokes and stuns."],
 	"cleric": ["Channel a prayer that hurts enemies.", "Burst of holy light.", "Judgment strikes down on enemies.", "Sanctuary that protects the castle."],
+	"bowman": ["A huge piercing arrow that punches through a whole line.", "A ring of arrows flies out from your bow in every direction.", "Leap back on the wind, shooting as you go. Move faster for 2 seconds.", "Arrows streak out of your bow and lock on to the nearest enemies."],
 	"wizard": ["Blue meteors fall on every enemy.", "Curse all enemies: lowers AC, no damage, red mark.", "Freeze nearby enemies.", "Chain lightning jumps between enemies."],
 }
 const ITEM_DESC := {"potion": "Heals castle 25% and you 50%.", "bomb": "Damages every enemy on screen.", "haste": "Faster attacks for 8 seconds.", "shield": "Castle and you take half damage for 8s.", "freeze": "Freezes every enemy for 4 seconds.", "elixir": "All skill cooldowns reset instantly.", "mega": "Castle and you fully healed."}
@@ -1136,11 +1142,11 @@ func _ready() -> void:
 	var srow := HBoxContainer.new()
 	srow.add_theme_constant_override("separation", 14)
 	svb.add_child(srow)
-	for jk in ["monk", "knight", "ranger", "cleric", "wizard"]:
+	for jk in ["monk", "knight", "ranger", "bowman", "cleric", "wizard"]:
 		var jb := Button.new()
 		jb.text = L("%s\n\n%s" % [L(JOBS[jk].name), L(JOBS[jk].desc)]) + "\n\n" + L("Character Lv %d") % char_lv_of(int(ck.get(jk, 0)))
-		jb.custom_minimum_size = Vector2(220, 190)
-		jb.add_theme_font_size_override("font_size", 20)
+		jb.custom_minimum_size = Vector2(190, 190)
+		jb.add_theme_font_size_override("font_size", 18)
 		jb.pressed.connect(start_job.bind(jk))
 		srow.add_child(jb)
 	var lbtn := Button.new()
@@ -1377,15 +1383,15 @@ func weapon_tier() -> int:
 	return weapon_lv
 
 var passive_on := false
-const PASSIVE_NAMES := {"monk": "Asura Mode", "knight": "Crusher Mode", "ranger": "Berserker Mode", "cleric": "Hymn Mode", "wizard": "Starburst Mode"}
-const PASSIVE_DESC := {"monk": "Attack speed x1.5, damage x1.1, damage taken x1.25, lose 2% HP per second", "knight": "Damage x2, damage taken x1.5, lose 5% HP per second", "ranger": "Damage x1.6, crit +25%, attack speed x1.4, damage taken x1.5, lose 3% HP per second", "cleric": "Castle regen 2%/s, you regen 1%/s, damage taken x0.8, damage x0.8", "wizard": "Skill damage x1.9, cooldowns x1.3, damage taken x1.3"}
+const PASSIVE_NAMES := {"monk": "Asura Mode", "knight": "Crusher Mode", "ranger": "Berserker Mode", "bowman": "Hawkeye Mode", "cleric": "Hymn Mode", "wizard": "Starburst Mode"}
+const PASSIVE_DESC := {"monk": "Attack speed x1.5, damage x1.1, damage taken x1.25, lose 2% HP per second", "knight": "Damage x2, damage taken x1.5, lose 5% HP per second", "ranger": "Damage x1.6, crit +25%, attack speed x1.4, damage taken x1.5, lose 3% HP per second", "bowman": "Damage x1.5, crit +20%, attack speed x1.3, damage taken x1.3", "cleric": "Castle regen 2%/s, you regen 1%/s, damage taken x0.8, damage x0.8", "wizard": "Skill damage x1.9, cooldowns x1.3, damage taken x1.3"}
 
 func passive_taken() -> float:
 	if not passive_on: return 1.0
 	match job:
 		"knight", "ranger": return 1.5
 		"monk": return 1.25
-		"wizard": return 1.3
+		"wizard", "bowman": return 1.3
 		"cleric": return 0.8
 	return 1.0
 
@@ -1403,7 +1409,7 @@ func refresh_power() -> void:
 	var main_pow: float = 0.03 * float(stats[MAIN_STAT[job]])
 	if job == "monk": main_pow += 0.03 * 0.8 * float(stats.str)
 	Fx.dmg_mult = (1.0 + 0.2 * weapon_tier() + [0.0, 0.25, 0.75][rank] + main_pow) * (1.0 + 0.05 * float(weapon_enh))
-	Fx.crit_chance = minf(0.8, (0.30 if job == "ranger" else 0.05) + 0.005 * stats.dex)
+	Fx.crit_chance = minf(0.8, (0.30 if job == "ranger" else (0.2 if job == "bowman" else 0.05)) + 0.005 * stats.dex)
 	Fx.dmg_mult += 0.01 * keep_tot
 	Fx.dmg_mult *= 1.0 + 0.02 * float(char_lv() - 1)
 	if job == "ranger": Fx.dmg_mult *= 1.12
@@ -1416,6 +1422,9 @@ func refresh_power() -> void:
 				Fx.crit_chance = minf(0.9, Fx.crit_chance + 0.25)
 				Fx.dmg_mult *= 1.6
 			"cleric": Fx.dmg_mult *= 0.8
+			"bowman":
+				Fx.crit_chance = minf(0.9, Fx.crit_chance + 0.2)
+				Fx.dmg_mult *= 1.5
 			"wizard": Fx.int_mult *= 1.9
 	player_max = int((100 + 30 * level + 8 * stats.con + 100 * rank) * (1.5 if job == "ranger" else 1.0) * (1.0 + 0.03 * float(char_lv() - 1)) * pow(1.03, minf(float(level), 150.0)) * (1.0 + 0.2 * float(earrings)))
 
@@ -2060,7 +2069,7 @@ func build_shop() -> void:
 				shop_card("keep", "Sky Palace", "Top tier. Keep enhancing forever.", "MAX", false, func(): pass)
 		3:
 			if rank == 0:
-				for jk in ["monk", "knight", "ranger", "cleric", "wizard"]:
+				for jk in ["monk", "knight", "ranger", "bowman", "cleric", "wizard"]:
 					if jk != job: shop_card("class", L("Learn %s") % JOBS[jk].skills[0][0], L("Class change: use %s's first skill (key T). Needs Lv 10.") % L(JOBS[jk].name), "400g", level >= 10 and gold >= 400, class_change.bind(jk))
 			if rank == 1: pass
 			if rank < 2:
@@ -2455,7 +2464,7 @@ func start_job(j: String) -> void:
 	new_slot()
 	Fx.hero_elem = ELEM[j]
 	refill_barrier()
-	Fx.crit_chance = 0.30 if j == "ranger" else 0.05
+	Fx.crit_chance = 0.30 if j == "ranger" else (0.2 if j == "bowman" else 0.05)
 	stats = {"str": 0, "dex": 0, "con": 0, "int": 0, "wis": 0}
 	Fx.necklace = false
 	earrings = 0
@@ -2525,7 +2534,7 @@ func _process(delta: float) -> void:
 		var ne = nearest_enemy(true)
 		if ne != null:
 			var dv: Vector2 = ne.position - player_pos
-			var ranged: bool = job == "wizard" or job == "cleric"
+			var ranged: bool = job == "wizard" or job == "cleric" or job == "bowman"
 			if dv.length() < (480.0 if ranged else 150.0):
 				auto_near = true
 			if dv.length() < 560.0:
@@ -2562,7 +2571,7 @@ func _process(delta: float) -> void:
 		player_pos += v * 276.0 * speed_mult * (1.5 if move_buff_t > 0.0 else 1.0) * delta
 	player_pos = player_pos.clamp(Vector2(80, 90), WORLD - Vector2(80, 80))
 	# attack
-	atk_cd -= delta * (1.5 if (passive_on and job == "monk") else (1.4 if (passive_on and job == "ranger") else 1.0))
+	atk_cd -= delta * (1.5 if (passive_on and job == "monk") else (1.4 if (passive_on and job == "ranger") else (1.3 if (passive_on and job == "bowman") else 1.0)))
 	if passive_on and job == "cleric" and phase == "night":
 		lantern_hp = mini(lantern_max, lantern_hp + int(ceil(lantern_max * 0.02 * delta)))
 		player_hp = mini(player_max, player_hp + int(ceil(player_max * 0.01 * delta)))
@@ -3721,6 +3730,7 @@ func attack() -> void:
 		"cleric": shoot("note")
 		"ranger": attack_stab()
 		"wizard": shoot("fire")
+		"bowman": shoot("bow")
 		_: attack_melee(1.15, 0.0)
 
 func shoot(kind: String) -> void:
@@ -3748,9 +3758,71 @@ func shoot(kind: String) -> void:
 		var src := player_pos + Vector2(sgn * 19.0, -34.0)
 		bolts.append({"pos": src, "dir": (f * 700.0 + player_pos - src).normalized() if best == null else (best.position - src).normalized(), "dmg": 24 + int(mag_bonus * 2.0), "kind": "fire", "life": 1.1, "ph": 0.0})
 		sfx("fireball", -2.0, randf_range(0.9, 1.2))
+	elif kind == "bow":
+		atk_cd = 0.32
+		var ba := f.angle()
+		if best == null: ba = facing.angle()
+		fire_arrow(ba, 24 + atk_bonus * 2, 0.9, 1 + (1 if level >= 15 else 0) + (1 if rank >= 1 else 0), 1.0 + 0.1 * float(mini(rank, 2)))
+		if rank >= 2: fire_arrow(ba + 0.12, 18 + atk_bonus * 2, 0.9, 1, 1.0)
+		sfx("whoosh", -5.0, randf_range(1.4, 1.8))
 	else:
 		bolts.append({"pos": player_pos + f * 20.0, "dir": f, "dmg": 9 + atk_bonus, "kind": "arrow", "life": 0.9, "ph": 0.0})
 		sfx("whoosh", -6.0, 1.3)
+
+func bow_pos() -> Vector2:
+	var sgn := 1.0 if face_x >= 0.0 else -1.0
+	return player_pos + Vector2(sgn * 19.0, -24.0)
+
+func fire_arrow(ang: float, dmg: int, life: float, pierce_n: int, sz: float) -> void:
+	var dirv := Vector2.from_angle(ang)
+	bolts.append({"pos": bow_pos() + dirv * 14.0, "dir": dirv, "dmg": dmg, "kind": "arrow", "life": life, "ph": 0.0, "pierce": true, "pierce_n": pierce_n, "hits": [], "sz": sz})
+
+func bow_power() -> void:
+	if cds[0] > 0.0: return
+	cds[0] = 5.0 * cdm()
+	var b := adv_base()
+	fire_arrow(facing.angle(), int(b * 1.8), 1.3, 9, 2.6)
+	swing = 0.3
+	swing_len = 0.3
+	vfx_add("pillar", bow_pos(), facing.normalized(), 0.3)
+	sfx("whoosh", 2.0, 0.8)
+	sfx("crack", 0.0, 1.6)
+	shake = maxf(shake, 8.0)
+	Fx.popup_text(self, player_pos + Vector2(0, -50), "POWER SHOT!", Color(0.6, 1.0, 0.8))
+
+func bow_rain() -> void:
+	if cds[1] > 0.0: return
+	cds[1] = 8.0 * cdm()
+	var b := adv_base()
+	for wv in 2:
+		ult_q.append({"job": "bowman", "t": -0.3 * wv, "n": 14, "dmg": int(b * 0.7), "pierce": 3, "off": wv * 0.22 + randf() * 0.2, "fired": false, "sz": 1.3})
+	vfx_add("volley", player_pos, facing.normalized(), 0.5)
+	Fx.popup_text(self, player_pos + Vector2(0, -50), "ARROW RAIN", Color(0.6, 1.0, 0.8))
+
+func bow_gale() -> void:
+	if cds[2] > 0.0: return
+	cds[2] = 6.0 * cdm()
+	var f := facing.normalized()
+	var start := player_pos
+	player_pos = (player_pos - f * 240.0).clamp(Vector2(80, 90), WORLD - Vector2(80, 80))
+	for i in 5: ghosts.append({"pos": start.lerp(player_pos, i / 5.0), "t": 0.0, "life": 0.35})
+	vfx_add("vanish", start, f, 0.6)
+	var b := adv_base()
+	for k in 3: fire_arrow(f.angle() + (k - 1) * 0.16, int(b * 0.8), 1.0, 3, 1.3)
+	move_buff_t = 2.0
+	sfx("vanish", 2.0)
+
+func bow_sky() -> void:
+	if cds[3] > 0.0: return
+	var cands: Array = living()
+	if cands.is_empty(): return
+	cds[3] = 10.0 * cdm()
+	cands.sort_custom(func(a, c): return a.position.distance_to(player_pos) < c.position.distance_to(player_pos))
+	var b := adv_base()
+	for i in mini(12, cands.size()):
+		ult_q.append({"job": "bowman", "t": -0.06 * i, "tgt": cands[i], "fired": false, "dmg": int(b * 1.1), "pierce": 2, "sz": 1.4})
+	sfx("rise", 0.0, 1.2)
+	Fx.popup_text(self, player_pos + Vector2(0, -50), "SKY BARRAGE", Color(0.6, 1.0, 0.8))
 
 func attack_stab() -> void:
 	atk_cd = 0.4
@@ -3817,7 +3889,7 @@ func update_bolts(delta: float) -> void:
 		b.life -= delta
 		var done: bool = b.life <= 0.0
 		if not done:
-			var pierce: bool = b.kind == "note" and bool(b.get("pierce", false))
+			var pierce: bool = (b.kind == "note" or b.kind == "arrow") and bool(b.get("pierce", false))
 			var rad := 28.0 if b.kind == "fire" else ((24.0 * float(b.get("sz", 1.0)) + 8.0) if pierce else 24.0)
 			for e in enemies:
 				if e.dead: continue
@@ -3826,13 +3898,13 @@ func update_bolts(delta: float) -> void:
 					if pierce:
 						var nh: int = b.hits.size()
 						b.hits.append(e)
-						var pd: int = maxi(1, int(b.dmg * [1.0, 0.7, 0.5, 0.2][nh]))
+						var pd: int = maxi(1, int(b.dmg * [1.0, 0.8, 0.65, 0.5, 0.4, 0.35, 0.3, 0.25, 0.2, 0.2, 0.2, 0.2][mini(nh, 11)] if b.kind == "arrow" else b.dmg * [1.0, 0.7, 0.5, 0.2][mini(nh, 3)]))
 						e.take_hit(pd, b.dir, 160.0)
 						Fx.damage_number(self, e.position, pd)
 						Fx.sparks(self, e.position, b.dir, nh == 0, Color(1.0, 0.95, 0.5))
 						sfx("hit", -6.0, 1.1 + 0.15 * nh)
 						add_ring(e.position, Color(1.0, 0.95, 0.5), 50.0 - 8.0 * nh, 0.25)
-						if b.hits.size() >= 4:
+						if b.hits.size() >= int(b.get("pierce_n", 4)):
 							done = true
 							break
 						continue
@@ -4079,6 +4151,14 @@ func use_adv(e: int) -> void:
 			quakes.append({"pos": player_pos, "t": 0.0, "seed": randf() * 10.0, "dmg": int(b * 1.0), "pulse": 0})
 			sfx("thump", 4.0, 0.5)
 			shake = maxf(shake, 10.0)
+		"Multishot":
+			for mi in 7:
+				fire_arrow(facing.angle() + (mi - 3) * 0.1, int(b * 0.9), 1.0, 3, 1.4)
+			sfx("whoosh", 0.0, 1.4)
+		"Arrow Storm":
+			for wv in 3:
+				ult_q.append({"job": "bowman", "t": -0.3 * wv, "n": 22, "dmg": int(b * 0.8), "pierce": 4, "off": wv * 0.14, "fired": false, "sz": 1.5})
+			shake = maxf(shake, 10.0)
 		"Blink":
 			adv_aoe(player_pos, 150.0, b, col)
 			vfx_add("blink", player_pos, f, 0.7)
@@ -4090,7 +4170,7 @@ func use_adv(e: int) -> void:
 var ult_on := true
 var ult_cd := 0.0
 const ULT_POS := Vector2(1228, 580)
-const ULT_NAMES := {"monk": "Dragon's Wrath", "knight": "Heaven Splitter", "ranger": "Phantom Requiem", "cleric": "Final Hymn", "wizard": "Starfall Doom"}
+const ULT_NAMES := {"monk": "Dragon's Wrath", "knight": "Heaven Splitter", "ranger": "Phantom Requiem", "bowman": "Heaven Volley", "cleric": "Final Hymn", "wizard": "Starfall Doom"}
 
 const ULT_LEVEL := 30
 
@@ -4118,6 +4198,10 @@ func use_ult() -> void:
 		# Absolute-defence bubble wraps the body, then bursts outward one second later
 		ult_q.append({"job": "knight", "t": 0.0, "dmg": dmg, "col": col, "rad": rad_u, "fired": false})
 		shield_t = maxf(shield_t, 1.4)
+	elif job == "bowman":
+		# the bow looses ring after ring of piercing arrows
+		for wv in 4:
+			ult_q.append({"job": "bowman", "t": -0.25 * wv, "n": 28, "dmg": int(dmg * 0.4), "pierce": 10, "off": wv * 0.11, "fired": false, "sz": 2.0})
 	elif job == "monk":
 		# fiery fists rain from the sky like meteors, one per enemy
 		var order: Array = []
@@ -4137,7 +4221,7 @@ func use_ult() -> void:
 	flash_t = maxf(flash_t, 0.25)
 	shake = maxf(shake, 20.0)
 	cam_punch = maxf(cam_punch, 0.06)
-	sfx("roar_" + job, 9.0, 1.0)
+	sfx("roar_" + ("ranger" if job == "bowman" else job), 9.0, 1.2 if job == "bowman" else 1.0)
 	if is_inside_tree(): Fx.hitstop(get_tree(), 0.15)
 
 var ult_shows: Array = []
@@ -4146,7 +4230,19 @@ var ult_q: Array = []
 func update_ult_q(delta: float) -> void:
 	for q in ult_q.duplicate():
 		q.t += delta
-		if q.job == "knight":
+		if q.job == "bowman":
+			if q.t >= 0.0 and not q.fired:
+				q.fired = true
+				if q.has("tgt"):
+					if is_instance_valid(q.tgt) and not q.tgt.dead:
+						fire_arrow((q.tgt.position - bow_pos()).angle(), q.dmg, 1.2, q.pierce, q.sz)
+				else:
+					for ai in int(q.n):
+						fire_arrow(float(ai) * TAU / float(q.n) + float(q.off), q.dmg, 1.1, q.pierce, q.sz)
+				sfx("whoosh", -2.0, randf_range(1.0, 1.5))
+				shake = maxf(shake, 6.0)
+			if q.t > 0.05: ult_q.erase(q)
+		elif q.job == "knight":
 			if q.t >= 1.0 and not q.fired:
 				q.fired = true
 				for e in living():
@@ -4371,6 +4467,15 @@ func draw_ult_shows() -> void:
 						var fx0: float = o.x + (fmod(u.seed * (fe + 3.0), 700.0) - 350.0)
 						var fy0: float = o.y - 500.0 + wk * 650.0 + fe * 12.0
 						draw_circle(Vector2(fx0, fy0), 5.0, Color(1.0, 1.0, 0.85, 0.8 * (1.0 - wk)))
+			"bowman":
+				draw_circle(o, 800.0, Color(0.0, 0.1, 0.08, 0.35 * sin(k * PI)))
+				for ri in 5:
+					var rk: float = clampf((k - ri * 0.08) / 0.6, 0.0, 1.0)
+					if rk <= 0.0: continue
+					draw_arc(o, 60.0 + 620.0 * sc * rk, 0, TAU, 56, Color(0.6, 1.0, 0.8, (1.0 - rk) * 0.9), 8.0 - ri)
+				for ai in 28:
+					var aa: float = ai * TAU / 28.0
+					draw_line(o + Vector2.from_angle(aa) * (80.0 + 500.0 * k), o + Vector2.from_angle(aa) * (160.0 + 700.0 * k), Color(0.85, 1.0, 0.9, 1.0 - k), 4)
 			"wizard":
 				draw_circle(o, 800.0, Color(0.05, 0.0, 0.12, 0.35 * sin(k * PI)))
 				var mr: float = 240.0 * sc * minf(k * 4.0, 1.0)
@@ -4435,6 +4540,12 @@ func cast(j: String, i: int) -> void:
 				1: cleric_r()
 				2: cleric_judgment()
 				3: cleric_sanctum()
+		"bowman":
+			match i:
+				0: bow_power()
+				1: bow_rain()
+				2: bow_gale()
+				3: bow_sky()
 		"wizard":
 			match i:
 				0: skill_meteor()
@@ -4476,6 +4587,7 @@ const WOPT_BY_JOB := {
 	"ranger": ["exec", "vamp", "frost", "thunder", "giant"],
 	"cleric": ["vamp", "frost", "blast", "thunder", "giant"],
 	"wizard": ["frost", "blast", "thunder", "exec", "giant"],
+	"bowman": ["exec", "giant", "thunder", "frost", "vamp"],
 }
 var vamp_cd := 0.0
 var crash_acc := 0.0
@@ -4525,7 +4637,7 @@ func hit_enemy(e, dmg: int, dir: Vector2, force: float, col := Color(1.0, 0.9, 0
 
 var last_imp_ms := 0
 var last_kill_ms := 0
-const CLASS_HIT := {"monk": "punch", "knight": "clang", "ranger": "thwip", "cleric": "chime", "wizard": "zap"}
+const CLASS_HIT := {"monk": "punch", "knight": "clang", "ranger": "thwip", "bowman": "thwip", "cleric": "chime", "wizard": "zap"}
 
 func later_sfx(delay: float, kind: String, db: float, pitch: float) -> void:
 	if not is_inside_tree(): return
@@ -5453,8 +5565,15 @@ func _draw() -> void:
 	for b in bolts:
 		match b.kind:
 			"arrow":
-				draw_line(b.pos - b.dir * 22.0, b.pos, Color(0.95, 0.9, 0.7), 3)
-				draw_circle(b.pos, 3, Color(1.0, 1.0, 1.0))
+				var asz: float = float(b.get("sz", 1.0))
+				if b.has("pierce_n"):
+					draw_line(b.pos - b.dir * 60.0 * asz, b.pos, Color(0.5, 1.0, 0.75, 0.35), 8.0 * asz)
+					draw_line(b.pos - b.dir * 30.0 * asz, b.pos, Color(0.7, 1.0, 0.85, 0.8), 4.0 * asz)
+					draw_line(b.pos, b.pos - b.dir.rotated(0.5) * 9.0 * asz, Color(0.8, 1.0, 0.9), 2.0)
+					draw_line(b.pos, b.pos - b.dir.rotated(-0.5) * 9.0 * asz, Color(0.8, 1.0, 0.9), 2.0)
+				else:
+					draw_line(b.pos - b.dir * 22.0, b.pos, Color(0.95, 0.9, 0.7), 3)
+				draw_circle(b.pos, 3.0 * asz, Color(1.0, 1.0, 1.0))
 			"bigfire":
 				for tr in 10:
 					draw_circle(b.pos - b.dir * (tr * 16.0), 40 - tr * 3.5, Color(1.0, 0.35 + tr * 0.05, 0.05, 0.45 - tr * 0.04))
@@ -5552,7 +5671,7 @@ func _draw() -> void:
 		draw_circle(hp + Vector2(12, -4), 6, Color(1, 1, 1, fade))
 		draw_circle(hp + Vector2(-12, -4), 3, Color(0.1, 0.2, 0.6, fade))
 		draw_circle(hp + Vector2(12, -4), 3, Color(0.1, 0.2, 0.6, fade))
-	if swing > 0.0 and job != "knight" and job != "ranger" and job != "cleric" and job != "wizard":
+	if swing > 0.0 and job != "knight" and job != "ranger" and job != "cleric" and job != "wizard" and job != "bowman":
 		draw_arc(player_pos, 60, facing.angle() - 0.9, facing.angle() + 0.9, 12, Color(1, 1, 1, 0.8), 6)
 	for sh in eshots:
 		draw_line(sh.pos, sh.pos - sh.dir * 26.0, Color(1.0, 0.5, 0.2, 0.5), 5)
@@ -5633,6 +5752,7 @@ func weapon_glow() -> void:
 		"ranger": gp = base + Vector2(sgn * 5, -8)
 		"cleric": gp = base + Vector2(sgn * 4, 6)
 		"wizard": gp = base + Vector2(sgn * 4, -30)
+		"bowman": gp = base + Vector2(sgn * 8, -16)
 		"monk": gp = player_pos + facing * 26.0
 	var col := Fx.elem_color(Fx.hero_elem)
 	var pul := 1.0 + 0.2 * sin(Time.get_ticks_msec() * 0.012)
