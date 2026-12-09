@@ -3312,7 +3312,7 @@ func use_adv(e: int) -> void:
 
 var ult_on := true
 var ult_cd := 0.0
-const ULT_POS := Vector2(724, 664)
+const ULT_POS := Vector2(1228, 580)
 const ULT_NAMES := {"monk": "Dragon's Wrath", "knight": "Heaven Splitter", "ranger": "Phantom Requiem", "cleric": "Final Hymn", "wizard": "Starfall Doom"}
 
 func use_ult() -> void:

@@ -19,6 +19,6 @@ func _process(_d: float) -> bool:
 		m.use_ult()
 	if frame == 8:
 		print("after ", m.player_hp, " enemy ", m.enemies[0].hp, " cd ", m.ult_cd)
-		root.get_texture().get_image().save_png("/tmp/ult.png")
+		root.get_texture().get_image().save_png("/tmp/ult2.png")
 		quit()
 	return false
