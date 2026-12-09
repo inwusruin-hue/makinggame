@@ -1297,7 +1297,7 @@ func refresh_power() -> void:
 	Fx.dmg_mult *= 1.0 + 0.02 * float(char_lv() - 1)
 	if job == "ranger": Fx.dmg_mult *= 1.12
 	Fx.int_mult = 1.0 + main_pow + 0.015 * stats.int + 0.01 * keep_tot
-	player_max = int((100 + 30 * level + 8 * stats.con + 100 * rank) * (1.5 if job == "ranger" else 1.0) * (1.0 + 0.03 * float(char_lv() - 1)))
+	player_max = int((100 + 30 * level + 8 * stats.con + 100 * rank) * (1.5 if job == "ranger" else 1.0) * (1.0 + 0.03 * float(char_lv() - 1)) * pow(1.03, minf(float(level), 150.0)))
 
 func toggle_shop() -> void:
 	if not chosen or over: return
@@ -2217,7 +2217,7 @@ func _process(delta: float) -> void:
 			coin_fx.erase(cf)
 			if randf() < 0.3: sfx("hit", -16.0, 2.8)
 	calm_t += delta
-	player_max = int((100 + 30 * level + 8 * stats.con + 100 * rank) * (1.5 if job == "ranger" else 1.0))
+	player_max = int((100 + 30 * level + 8 * stats.con + 100 * rank) * (1.5 if job == "ranger" else 1.0) * pow(1.03, minf(float(level), 150.0)))
 	if calm_t > 5.0 and player_hp < player_max and int(calm_t * 2.0) != int((calm_t - delta) * 2.0): player_hp = mini(player_max, player_hp + maxi(1, player_max / 150))
 	if bgm != null and (boss_ref != null) != bgm_boss:
 		bgm_boss = boss_ref != null
@@ -2518,7 +2518,10 @@ func sfx(kind: String, db := 0.0, pitch := 1.0) -> void:
 	p.finished.connect(p.queue_free)
 
 func castle_max(w: int) -> int:
-	return maxi(10, int(minf(50.0 * 0.3 * pow(1.5, mini(maxi(w - 1, 0), 120)) * castle_mult * keep_hp_mult(), 4.0e18)))
+	# tracks monster damage growth (1.14/wave up to wave 150, then polynomial)
+	var gw: float = pow(1.14, mini(maxi(w - 1, 0), 150))
+	if w > 151: gw *= pow(float(w) / 151.0, 6.0)
+	return maxi(10, int(minf(15.0 * gw * castle_mult * keep_hp_mult(), 4.0e18)))
 
 func start_night() -> void:
 	phase = "night"
@@ -2756,7 +2759,7 @@ const BARRIER_R := 290.0
 
 func barrier_cap() -> int:
 	# hut: very weak shield, grows with the keep ("full defense" at the citadel)
-	return maxi(1, int(lantern_max * [0.12, 0.25, 0.45, 0.75, 1.2, 2.0, 3.0, 4.2, 5.6, 7.5][keep_stage]))
+	return maxi(1, int(lantern_max * [0.12, 0.16, 0.2, 0.26, 0.33, 0.42, 0.52, 0.64, 0.78, 1.0][keep_stage]))
 
 func update_barrier(delta: float) -> void:
 	barrier_max = barrier_cap()
