@@ -3356,14 +3356,24 @@ func cleric_sanctum() -> void:
 	sfx("rise", -2.0, 1.0)
 
 func fx_burst(pos: Vector2, col: Color, n: int, r0: float, r1: float, rot := 0.0) -> void:
-	# radial light spokes + sparks; richer with fx power
-	var k := n + int(fx_power() * n)
-	for bi in k:
-		if beams.size() > 70: break
-		var an := rot + bi * TAU / float(k)
-		beams.append({"a": pos + Vector2.from_angle(an) * r0, "b": pos + Vector2.from_angle(an) * r1, "t": 0.0, "life": 0.28 + 0.1 * randf()})
-	for si in 3:
-		Fx.sparks(self, pos, Vector2.from_angle(rot + si * 2.1), true, col)
+	# radial light spokes + sparks; grows lavish with level (fx power) and promotion
+	var p := fx_power()
+	var big := lerpf(1.0, 1.8, p) * (1.5 if rank >= 2 else 1.0)
+	var k := n + int(p * n * 1.5)
+	var layers := 1 + (1 if p > 0.4 else 0) + (1 if p > 0.8 or rank >= 2 else 0)
+	for ly in layers:
+		for bi in k:
+			if beams.size() > 90: break
+			var an := rot + bi * TAU / float(k) + ly * 0.2
+			var rr := r1 * big * (1.0 - 0.25 * ly)
+			beams.append({"a": pos + Vector2.from_angle(an) * r0, "b": pos + Vector2.from_angle(an) * rr, "t": 0.0, "life": 0.28 + 0.1 * randf() + 0.05 * ly})
+	for si in 3 + int(p * 6.0) + (4 if rank >= 2 else 0):
+		Fx.sparks(self, pos, Vector2.from_angle(rot + si * 2.1), true, col if si % 2 == 0 else col.lightened(0.5))
+	if p > 0.5:
+		add_ring(pos, col.lightened(0.3), r1 * big * 0.8, 0.55)
+	if p > 0.85 or rank >= 2:
+		add_ring(pos, Color(1.0, 0.9, 0.5), r1 * big * 1.1, 0.7)
+		shake = maxf(shake, 10.0 + 10.0 * p)
 
 func knight_q() -> void:
 	if cds[0] > 0.0: return
@@ -3374,6 +3384,10 @@ func knight_q() -> void:
 	slashes.append({"pos": player_pos + f * 30.0, "dir": f.rotated(-0.55), "t": 0.0, "life": 0.4})
 	fx_burst(player_pos + f * 150.0, Color(1.0, 0.6, 0.3), 8, 20.0, 150.0, f.angle())
 	for gi in 4: ghosts.append({"pos": player_pos + f * (gi * 40.0), "t": 0.0, "life": 0.3})
+	if fx_power() > 0.4:
+		for xi in 2: slashes.append({"pos": player_pos + f * 60.0, "dir": f.rotated((xi * 2 - 1) * 1.0), "t": 0.0, "life": 0.45})
+	if fx_power() > 0.8 or rank >= 2:
+		for xi in 3: slashes.append({"pos": player_pos + f * 90.0, "dir": f.rotated((xi - 1) * 0.28), "t": 0.0, "life": 0.5})
 	var hit := false
 	for e in living():
 		var d: Vector2 = e.position - player_pos
