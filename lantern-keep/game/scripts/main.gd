@@ -4655,6 +4655,10 @@ func build_prio() -> void:
 		ob.item_selected.connect(func(idx: int): prio_pick(i, ids[idx]))
 		prio_box.add_child(ob)
 
+const CARD_COL := {"str": "#55e055", "dex": "#ffd84a", "con": "#ff9a3c", "int": "#c58cff", "wis": "#5aa8ff",
+	"atk": "#ffb08a", "mag": "#9aa0ff", "castle": "#c9b79a", "speed": "#7ff0e0", "cd": "#f0f08a", "drop": "#ffc85a", "restore": "#8affb0",
+	"m_fire": "#ff8a3c", "m_water": "#4cc4ff", "m_wind": "#8affd0", "m_earth": "#c8a060"}
+
 func show_cards() -> void:
 	choosing = true
 	for ch in card_row.get_children(): ch.queue_free()
@@ -4711,7 +4715,8 @@ func show_cards() -> void:
 		var title: String = str(cc.name).replace("[", "(").replace("]", ")")
 		if cc.get("rec", false): title = title.replace(rec_txt, "[color=#ff3030]" + rec_txt + "[/color]")
 		var body: String = str(cc.text).replace("[", "(").replace("]", ")")
-		rtl.text = "[center][%s]  %s\n\n%s[/center]" % [["Q", "W", "E"][i], title, body]
+		var ccol: String = CARD_COL.get(cc.id, "#ffffff")
+		rtl.text = "[center][color=%s][%s]  %s\n\n%s[/color][/center]" % [ccol, ["Q", "W", "E"][i], title, body]
 		rtl.text = rtl.text.replace("[Q]", "(Q)").replace("[W]", "(W)").replace("[E]", "(E)")
 		b.add_child(rtl)
 		card_row.add_child(b)
