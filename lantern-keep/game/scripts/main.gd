@@ -411,7 +411,7 @@ var cd_mult := 1.0
 func cdm() -> float:
 	return cd_mult * (1.0 - minf(0.3, 0.006 * stats.wis))
 var speed_mult := 1.0
-var drop_rate := 0.4
+var drop_rate := 0.3
 var castle_mult := 1.0
 var shield_t := 0.0
 var buff_t := 0.0
@@ -1927,6 +1927,7 @@ func save_game(silent := false, snapshot_name := "") -> void:
 	c.set_value("s", "speed_mult", speed_mult)
 	c.set_value("s", "cd_mult", cd_mult)
 	c.set_value("s", "drop", drop_rate)
+	c.set_value("s", "drop30", true)
 	c.set_value("s", "necklace", Fx.necklace)
 	c.set_value("s", "weapon", weapon_lv)
 	c.set_value("s", "stats", stats)
@@ -1998,7 +1999,8 @@ func load_game(path: String) -> void:
 	castle_mult = float(c.get_value("s", "castle_mult", 1.0))
 	speed_mult = float(c.get_value("s", "speed_mult", 1.0))
 	cd_mult = float(c.get_value("s", "cd_mult", 1.0))
-	drop_rate = float(c.get_value("s", "drop", 0.4))
+	drop_rate = float(c.get_value("s", "drop", 0.3))
+	if not bool(c.get_value("s", "drop30", false)): drop_rate = maxf(0.3, drop_rate - 0.1)
 	Fx.necklace = bool(c.get_value("s", "necklace", false))
 	weapon_lv = int(c.get_value("s", "weapon", 0))
 	stats = {"str": 0, "dex": 0, "con": 0, "int": 0, "wis": 0}
