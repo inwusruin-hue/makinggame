@@ -459,4 +459,5 @@ const D := {
 	"Raise your level to enhance more": "레벨을 올려야 더 강화할 수 있어요",
 	"Hide list": "목록 숨기기",
 	"Show list": "목록 보기",
+	"Priority 1-5 (pick)": "우선순위 1~5 (선택)",
 }

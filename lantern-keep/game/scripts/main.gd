@@ -713,25 +713,27 @@ func _ready() -> void:
 	cl.add_child(svb2)
 	card_mode_btn = Button.new()
 	card_mode_btn.text = L("Auto Reward Select: Off")
-	card_mode_btn.position = Vector2(900, 100)
-	card_mode_btn.custom_minimum_size = Vector2(180, 30)
-	card_mode_btn.size = Vector2(180, 30)
+	card_mode_btn.position = Vector2(1112, 158)
+	card_mode_btn.custom_minimum_size = Vector2(160, 26)
+	card_mode_btn.size = Vector2(160, 26)
+	card_mode_btn.add_theme_font_size_override("font_size", 12)
 	card_mode_btn.focus_mode = Control.FOCUS_NONE
 	card_mode_btn.pressed.connect(cycle_card_mode)
 	cl.add_child(card_mode_btn)
 	prio_box = VBoxContainer.new()
 	prio_hide_btn = Button.new()
 	prio_hide_btn.text = L("Hide list")
-	prio_hide_btn.position = Vector2(900, 132)
-	prio_hide_btn.custom_minimum_size = Vector2(180, 26)
-	prio_hide_btn.size = Vector2(180, 26)
+	prio_hide_btn.position = Vector2(1112, 186)
+	prio_hide_btn.custom_minimum_size = Vector2(160, 22)
+	prio_hide_btn.size = Vector2(160, 22)
+	prio_hide_btn.add_theme_font_size_override("font_size", 12)
 	prio_hide_btn.focus_mode = Control.FOCUS_NONE
 	prio_hide_btn.visible = false
 	prio_hide_btn.pressed.connect(func():
 		prio_hidden = not prio_hidden
 		build_prio())
 	cl.add_child(prio_hide_btn)
-	prio_box.position = Vector2(900, 162)
+	prio_box.position = Vector2(1112, 210)
 	prio_box.add_theme_constant_override("separation", 2)
 	prio_box.visible = false
 	cl.add_child(prio_box)
@@ -3482,11 +3484,12 @@ func card_name(id: String) -> String:
 		if c.id == id: return L(str(c.name))
 	return id
 
-func prio_up(i: int) -> void:
-	if i <= 0: return
-	var t = prio[i]
-	prio[i] = prio[i - 1]
-	prio[i - 1] = t
+func prio_pick(slot: int, id: String) -> void:
+	var j := prio.find(id)
+	if j < 0 or j == slot: return
+	var t = prio[slot]
+	prio[slot] = prio[j]
+	prio[j] = t
 	build_prio()
 
 func build_prio() -> void:
@@ -3497,18 +3500,21 @@ func build_prio() -> void:
 		prio_hide_btn.visible = card_mode == 4
 		prio_hide_btn.text = L("Show list") if prio_hidden else L("Hide list")
 	if card_mode != 4 or prio_hidden: return
+	var ids: Array = prio.duplicate()
+	ids.sort()
 	var hl := Label.new()
-	hl.text = L("Priority (click = move up)")
-	hl.add_theme_font_size_override("font_size", 12)
+	hl.text = L("Priority 1-5 (pick)")
+	hl.add_theme_font_size_override("font_size", 11)
 	prio_box.add_child(hl)
-	for i in prio.size():
-		var b := Button.new()
-		b.text = L("%d. %s" % [i + 1, card_name(prio[i])])
-		b.custom_minimum_size = Vector2(180, 20)
-		b.focus_mode = Control.FOCUS_NONE
-		b.add_theme_font_size_override("font_size", 12)
-		b.pressed.connect(prio_up.bind(i))
-		prio_box.add_child(b)
+	for i in 5:
+		var ob := OptionButton.new()
+		ob.focus_mode = Control.FOCUS_NONE
+		ob.custom_minimum_size = Vector2(160, 22)
+		ob.add_theme_font_size_override("font_size", 12)
+		for k in ids.size(): ob.add_item("%d. %s" % [i + 1, card_name(ids[k])], k)
+		ob.select(ids.find(prio[i]))
+		ob.item_selected.connect(func(idx: int): prio_pick(i, ids[idx]))
+		prio_box.add_child(ob)
 
 func show_cards() -> void:
 	choosing = true
