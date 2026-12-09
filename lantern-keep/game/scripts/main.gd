@@ -5062,7 +5062,7 @@ func meteor_land(m: Dictionary) -> void:
 		if e.curse_t > 0.0:
 			mdmg = 999 + mag_bonus
 		else:
-			mdmg = mini(int(e.max_hp * 0.5) + 1 + mag_bonus, e.max_hp - 1) + e.cur_ac()
+			mdmg = mini(int(e.max_hp * lerpf(0.12, 0.5, clampf(meteor_pow() * 1.2, 0.0, 1.0))) + 1 + mag_bonus, e.max_hp - 1) + e.cur_ac()
 		e.take_hit(mdmg, (e.position - m.pos + Vector2(0.1, 0)).normalized(), 450.0)
 		Fx.damage_number(self, m.pos + Vector2(randf_range(-20, 20), randf_range(-10, 10)), randi_range(105000, 109999) + mag_bonus if e.curse_t > 0.0 else mdmg - e.cur_ac(), true)
 	Fx.sparks(self, m.pos, Vector2.UP, true)
@@ -5455,47 +5455,59 @@ func _draw() -> void:
 		var off := Vector2(-300, -760)
 		var head: Vector2 = m.pos + off * (1.0 - ff)
 		# ground shadow/target growing as it nears
-		draw_circle(m.pos, 16 + 46 * ff, Color(0.0, 0.0, 0.1, 0.25 + 0.3 * ff))
-		draw_arc(m.pos, 20 + 50 * (1.0 - f), 0, TAU, 20, Color(0.5, 0.8, 1.0, 0.4 + 0.5 * f), 2.5)
+		draw_circle(m.pos, 16 + 46 * ff, mt(0.0, 0.0, 0.1, 0.25 + 0.3 * ff))
+		draw_arc(m.pos, 20 + 50 * (1.0 - f), 0, TAU, 20, mt(0.5, 0.8, 1.0, 0.4 + 0.5 * f), 2.5)
 		# comet tail: embers streaming back along the path
 		for ti in 18:
 			var tf: float = float(ti) / 18.0
 			var tp: Vector2 = head - off.normalized() * tf * (140.0 + 260.0 * ff) + Vector2(sin(ti * 2.1 + m.t * 30.0) * 8.0 * tf, 0)
 			var tr: float = (26.0 - 24.0 * tf)
-			draw_circle(tp, tr * 1.6, Color(0.15, 0.35, 1.0, 0.18 * (1.0 - tf)))
-			draw_circle(tp, tr, Color(0.4 + 0.4 * (1.0 - tf), 0.7 + 0.2 * (1.0 - tf), 1.0, 0.7 * (1.0 - tf)))
+			draw_circle(tp, tr * 1.6, mt(0.15, 0.35, 1.0, 0.18 * (1.0 - tf)))
+			draw_circle(tp, tr, mt(0.4 + 0.4 * (1.0 - tf), 0.7 + 0.2 * (1.0 - tf), 1.0, 0.7 * (1.0 - tf)))
 		# glowing rocky core
-		draw_circle(head, 46, Color(0.2, 0.45, 1.0, 0.25))
-		draw_circle(head, 32, Color(0.35, 0.65, 1.0, 0.6))
+		draw_circle(head, 46, mt(0.2, 0.45, 1.0, 0.25))
+		draw_circle(head, 32, mt(0.35, 0.65, 1.0, 0.6))
 		var rot: float = m.t * 9.0
 		var rock := PackedVector2Array()
 		for ri in 9:
 			var ra: float = rot + ri * TAU / 9.0
 			rock.append(head + Vector2.from_angle(ra) * (20.0 + 5.0 * sin(ri * 3.3)))
-		draw_colored_polygon(rock, Color(0.12, 0.18, 0.4))
-		draw_circle(head + Vector2(3, 3), 11, Color(0.85, 0.95, 1.0, 0.95))
+		draw_colored_polygon(rock, mt(0.12, 0.18, 0.4))
+		draw_circle(head + Vector2(3, 3), 11, mt(0.85, 0.95, 1.0, 0.95))
 	for b in booms:
 		var k: float = minf(b.t / 0.6, 1.0)
 		var sc: float = clampf(1.0 - (b.t - 0.5) / 1.1, 0.0, 1.0)
 		# lingering crater scar
 		draw_set_transform(b.pos, 0, Vector2(1, 0.55))
-		draw_circle(Vector2.ZERO, 46, Color(0.02, 0.03, 0.08, 0.7 * sc))
-		draw_arc(Vector2.ZERO, 46, 0, TAU, 24, Color(0.4, 0.75, 1.0, 0.8 * sc), 3)
-		draw_circle(Vector2.ZERO, 30, Color(0.3, 0.6, 1.0, 0.35 * sc))
+		draw_circle(Vector2.ZERO, 46, mt(0.02, 0.03, 0.08, 0.7 * sc))
+		draw_arc(Vector2.ZERO, 46, 0, TAU, 24, mt(0.4, 0.75, 1.0, 0.8 * sc), 3)
+		draw_circle(Vector2.ZERO, 30, mt(0.3, 0.6, 1.0, 0.35 * sc))
 		draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
 		# flying debris
 		for di in 8:
 			var da: float = di * TAU / 8.0 + b.seed
 			var dd: float = 90.0 * k * (0.5 + 0.5 * fmod(b.seed * (di + 1), 1.0))
 			var dp: Vector2 = b.pos + Vector2(cos(da) * dd, sin(da) * dd * 0.6 - sin(k * PI) * 60.0)
-			draw_circle(dp, 5.0 * (1.0 - k) + 1.0, Color(0.5, 0.8, 1.0, 1.0 - k))
-		draw_circle(b.pos, 30 + 70 * k, Color(0.25, 0.5, 1.0, 0.6 * (1.0 - k)))
-		draw_circle(b.pos, 18 + 40 * k, Color(0.7, 0.9, 1.0, 0.9 * (1.0 - k)))
-		draw_arc(b.pos, 40 + 90 * k, 0, TAU, 24, Color(0.5, 0.8, 1.0, 1.0 - k), 5)
+			draw_circle(dp, 5.0 * (1.0 - k) + 1.0, mt(0.5, 0.8, 1.0, 1.0 - k))
+		draw_circle(b.pos, 30 + 70 * k, mt(0.25, 0.5, 1.0, 0.6 * (1.0 - k)))
+		draw_circle(b.pos, 18 + 40 * k, mt(0.7, 0.9, 1.0, 0.9 * (1.0 - k)))
+		draw_arc(b.pos, 40 + 90 * k, 0, TAU, 24, mt(0.5, 0.8, 1.0, 1.0 - k), 5)
 		# rising pillar of light
-		draw_rect(Rect2(b.pos.x - 14 * (1.0 - k), b.pos.y - 160 * k, 28 * (1.0 - k), 160 * k), Color(0.6, 0.85, 1.0, 0.5 * (1.0 - k)))
+		draw_rect(Rect2(b.pos.x - 14 * (1.0 - k), b.pos.y - 160 * k, 28 * (1.0 - k), 160 * k), mt(0.6, 0.85, 1.0, 0.5 * (1.0 - k)))
 	if meteor_flash > 0.0:
-		draw_rect(Rect2(cam.get_screen_center_position() - Vector2(900, 520), Vector2(1800, 1040)), Color(0.5, 0.8, 1.0, meteor_flash * 1.0))
+		draw_rect(Rect2(cam.get_screen_center_position() - Vector2(900, 520), Vector2(1800, 1040)), mt(0.5, 0.8, 1.0, meteor_flash * 1.0))
+
+func meteor_pow() -> float:
+	return fx_power()
+
+func mt(r: float, g: float, b: float, al := 1.0) -> Color:
+	# meteor colour deepens and shifts hue with level / promotion: pale cyan -> blue -> violet (rank 1) -> crimson (rank 2)
+	var p := meteor_pow()
+	var hue := lerpf(0.5, 0.62, p)
+	if rank >= 2: hue = 0.95
+	elif rank >= 1: hue = 0.78
+	var c := Color(r, g, b, al)
+	return Color.from_hsv(fposmod(c.h + hue - 0.6, 1.0), clampf(c.s * lerpf(0.45, 1.1, p), 0.0, 1.0), c.v, al)
 
 func weapon_glow() -> void:
 	var aura := Fx.elem_color(Fx.hero_elem)

@@ -40,10 +40,16 @@ func _init() -> void:
 	m.skill_meteor()
 	for i in 40: m.update_meteors(0.02)
 	if un.dead or un.hp <= 0: fails += 1; print("FAIL meteor uncursed should survive one")
-	m.cds[0] = 0.0
-	m.skill_meteor()
-	for i in 40: m.update_meteors(0.02)
-	if not un.dead: fails += 1; print("FAIL meteor uncursed should die in two")
+	# early meteors are weak: they take several hits; at full power two are enough
+	var hp1: int = un.hp
+	if hp1 <= 0 or hp1 >= un.max_hp: fails += 1; print("FAIL early meteor should chip, not kill")
+	m.level = 100
+	m.refresh_power()
+	for i in 3:
+		m.cds[0] = 0.0
+		m.skill_meteor()
+		for j in 40: m.update_meteors(0.02)
+	if not un.dead: fails += 1; print("FAIL meteor uncursed should die at full power")
 	m.spawn_enemy()
 	var te = m.enemies[0]
 	te.position = m.player_pos + Vector2(190, 0)
