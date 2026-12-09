@@ -1237,6 +1237,21 @@ func toggle_auto() -> void:
 	if auto_btn != null: auto_btn.text = L("Auto: %s (V)") % (L("ON") if auto_on else L("OFF"))
 
 const AUTO_R := 290.0
+var patrol_dir := 1.0
+var patrol_t := 3.0
+
+func auto_orbit(delta: float) -> Vector2:
+	# nothing right in front: circle the castle, clockwise or counter-clockwise at random, drifting a little past the blue ring
+	patrol_t -= delta
+	if patrol_t <= 0.0:
+		patrol_t = randf_range(3.0, 7.0)
+		patrol_dir = 1.0 if randf() < 0.5 else -1.0
+	var rv: Vector2 = player_pos - lantern_pos
+	if rv.length() < 1.0: rv = Vector2.RIGHT
+	var tang := Vector2(-rv.y, rv.x).normalized() * patrol_dir
+	var want := AUTO_R * 0.95 + 40.0 * sin(Time.get_ticks_msec() * 0.0007)
+	var radial := rv.normalized() * clampf((want - rv.length()) / 60.0, -1.0, 1.0)
+	return (tang + radial).normalized()
 const CAM_ZOOM := 0.75
 var card_t := 0.0
 var card_title: Label
@@ -2128,12 +2143,13 @@ func _process(delta: float) -> void:
 			if dv.length() < 560.0:
 				facing = dv.normalized()
 				if absf(dv.x) > 5.0: face_x = signf(dv.x)
-			var el: Vector2 = ne.position - lantern_pos
-			var stand: Vector2 = lantern_pos + el.normalized() * (AUTO_R if ranged else minf(maxf(el.length() - 40.0, 0.0), AUTO_R + 20.0))
-			if v == Vector2.ZERO and player_pos.distance_to(stand) > 30.0: v = (stand - player_pos).normalized()
-		elif v == Vector2.ZERO and player_pos.distance_to(lantern_pos + Vector2(0, 90)) > 80.0:
-			v = (lantern_pos + Vector2(0, 90) - player_pos).normalized()
-	if auto_on and v == Vector2.ZERO and player_pos.distance_to(lantern_pos) > AUTO_R + 80.0:
+			if v == Vector2.ZERO and not auto_near:
+				v = auto_orbit(delta)
+			elif v == Vector2.ZERO and player_pos.distance_to(lantern_pos) > AUTO_R + 140.0:
+				v = (lantern_pos - player_pos).normalized()
+		elif v == Vector2.ZERO:
+			v = auto_orbit(delta)
+	if auto_on and v == Vector2.ZERO and player_pos.distance_to(lantern_pos) > AUTO_R + 160.0:
 		v = (lantern_pos - player_pos).normalized()
 	if v != Vector2.ZERO:
 		var diag: bool = absf(v.x) > 0.1 and absf(v.y) > 0.1
