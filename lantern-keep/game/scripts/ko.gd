@@ -1,6 +1,9 @@
 extends RefCounted
 # Korean strings keyed by the exact English text
 const D := {
+	"THOR'S WRATH!": "천신의 분노!",
+	"CHAIN SHOCK!": "연쇄 충격!",
+	"THUNDER STRIKE!": "천둥 강타!",
 	"SHADOW CLONE": "그림자 분신!",
 	"Summon shadow clones that strike nearby enemies. Also smokes and stuns.": "그림자 분신을 소환해 근처 적을 벤다. 연막으로 적을 기절시키기도 한다.",
 	"Phantom Legion": "환영 군단",

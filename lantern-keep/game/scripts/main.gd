@@ -2232,6 +2232,7 @@ func _process(delta: float) -> void:
 	if chosen and not over and not catalog_on and "potion" in inv and (player_hp < player_max * 0.35 or lantern_hp < lantern_max * 0.35):
 		use_item(inv.find("potion"))
 	update_clones(delta)
+	update_boss_magic(delta)
 	update_meteors(delta)
 	update_eshots(delta)
 	update_vfx(delta)
@@ -2734,6 +2735,79 @@ func refill_barrier() -> void:
 func on_enemy_shot(origin: Vector2, dest: Vector2, dmg: int) -> void:
 	if eshots.size() > 60: return
 	eshots.append({"pos": origin, "dest": dest, "dir": (dest - origin).normalized(), "dmg": dmg, "life": 2.5})
+
+var boss_bolts: Array = []
+var boss_mt := 4.0
+var boss_phase := 0
+
+func boss_phase_of(e) -> int:
+	var r := float(e.hp) / float(maxi(e.max_hp, 1))
+	return 3 if r <= 0.25 else (2 if r <= 0.5 else (1 if r <= 0.75 else 0))
+
+func boss_strike(pos: Vector2, rad: float, warn: float, dmg: int) -> void:
+	if boss_bolts.size() > 40: return
+	boss_bolts.append({"pos": pos, "r": rad, "warn": warn, "t": 0.0, "dmg": dmg})
+
+func update_boss_magic(delta: float) -> void:
+	if boss_ref == null or not is_instance_valid(boss_ref) or boss_ref.dead:
+		boss_bolts.clear()
+		boss_phase = 0
+		boss_mt = 4.0
+		return
+	var b = boss_ref
+	var ph := boss_phase_of(b)
+	if ph > boss_phase:
+		boss_phase = ph
+		boss_mt = 1.5
+		var nm: String = ["", "THUNDER STRIKE!", "CHAIN SHOCK!", "THOR'S WRATH!"][ph]
+		Fx.popup_text(self, b.position + Vector2(0, -200), nm, Color(0.7, 0.85, 1.0))
+		flash_t = maxf(flash_t, 0.25)
+		shake = maxf(shake, 14.0)
+		sfx("boom", 6.0, 0.5)
+		add_ring(b.position, Color(0.6, 0.8, 1.0), 360.0, 0.7)
+	boss_mt -= delta
+	var bd := maxi(1, int(b.atk_dmg))
+	if ph >= 1 and boss_mt <= 0.0:
+		boss_mt = [0.0, 6.0, 5.0, 4.0][ph]
+		# thunder: strikes on you and around the castle
+		var n := 2 + ph
+		boss_strike(player_pos, 90.0, 1.1, bd * 2)
+		for i in n:
+			var tp := lantern_pos + Vector2.from_angle(randf() * TAU) * randf_range(60.0, 330.0)
+			boss_strike(tp, 90.0, 1.0 + 0.15 * i, bd * 2)
+		if ph >= 2:
+			# chain shock: a wide blast around the boss
+			boss_strike(b.position, 300.0, 1.4, bd * 3)
+		if ph >= 3:
+			for i in 8:
+				boss_strike(player_pos + Vector2.from_angle(randf() * TAU) * randf_range(40.0, 260.0), 80.0, 1.5 + 0.12 * i, bd * 2)
+	for bb in boss_bolts.duplicate():
+		bb.t += delta
+		if bb.t >= bb.warn:
+			boss_bolts.erase(bb)
+			var top: Vector2 = bb.pos + Vector2(randf_range(-40, 40), -620.0)
+			var pts: Array = [top]
+			for k in 5:
+				pts.append(top.lerp(bb.pos, (k + 1) / 6.0) + Vector2(randf_range(-26, 26), 0))
+			pts.append(bb.pos)
+			lightning.append({"pts": pts, "t": 0.0, "life": 0.4})
+			add_ring(bb.pos, Color(0.7, 0.85, 1.0), bb.r * 1.2, 0.4)
+			add_ring(bb.pos, Color(1.0, 1.0, 0.8), bb.r * 0.6, 0.25)
+			Fx.sparks(self, bb.pos, Vector2.UP, true, Color(0.8, 0.9, 1.0))
+			sfx("crack", 6.0, 1.3)
+			shake = maxf(shake, 10.0)
+			if Fx.player_visible and bb.pos.distance_to(player_pos) < bb.r:
+				on_player_hit(bb.dmg)
+			if bb.pos.distance_to(lantern_pos) < bb.r + 50.0:
+				on_lantern_hit(bb.dmg)
+
+func draw_boss_magic() -> void:
+	for bb in boss_bolts:
+		var p: float = clampf(bb.t / bb.warn, 0.0, 1.0)
+		var bl := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.02)
+		draw_circle(bb.pos, bb.r, Color(0.5, 0.7, 1.0, 0.08 + 0.1 * p))
+		draw_arc(bb.pos, bb.r, 0, TAU, 40, Color(0.8, 0.9, 1.0, 0.5 + 0.4 * bl), 3.0)
+		draw_arc(bb.pos, bb.r * p, 0, TAU, 40, Color(1.0, 1.0, 0.7, 0.9), 2.0)
 
 func update_eshots(delta: float) -> void:
 	for sh in eshots.duplicate():
@@ -4080,6 +4154,7 @@ func _draw() -> void:
 		jump_y = 6.0 if thunder_t > 0.55 else 0.0
 	var palpha := 0.3 if stealth_t > 0.0 else 1.0
 	if buff_t > 0.0: draw_circle(player_pos, 34 + 4 * sin(Time.get_ticks_msec() * 0.02), Color(1.0, 0.6, 0.2, 0.25))
+	draw_boss_magic()
 	for g in ghosts:
 		Fx.draw_hero(self, g.pos, face_x, job, false, "", 0.5 * (1.0 - g.t / g.life))
 	for cl in clones:
