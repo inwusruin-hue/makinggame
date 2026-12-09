@@ -2143,7 +2143,18 @@ func _process(delta: float) -> void:
 			if dv.length() < 560.0:
 				facing = dv.normalized()
 				if absf(dv.x) > 5.0: face_x = signf(dv.x)
-			if v == Vector2.ZERO and not auto_near:
+			var touch_e = null
+			var td := 1e9
+			for te in enemies:
+				if te.dead: continue
+				var tdl: float = te.position.distance_to(lantern_pos)
+				if tdl <= BARRIER_R + 50.0 and te.position.distance_to(player_pos) < td:
+					td = te.position.distance_to(player_pos)
+					touch_e = te
+			if v == Vector2.ZERO and not auto_near and touch_e != null:
+				var gv: Vector2 = touch_e.position - player_pos
+				v = gv.normalized()
+			elif v == Vector2.ZERO and not auto_near:
 				v = auto_orbit(delta)
 			elif v == Vector2.ZERO and player_pos.distance_to(lantern_pos) > AUTO_R + 140.0:
 				v = (lantern_pos - player_pos).normalized()

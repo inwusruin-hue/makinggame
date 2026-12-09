@@ -32,9 +32,20 @@ static func grow(base: float, wave: int, knee: int, power: float) -> float:
 	if wave <= knee: return pow(base, wave - 1)
 	return pow(base, knee - 1) * pow(float(wave) / float(knee), power)
 
+const NAMES := {
+	"slime": {"fire": "Ember Slime", "water": "Brook Slime", "wind": "Gale Slime", "earth": "Moss Slime"},
+	"bat": {"fire": "Cinder Bat", "water": "Mist Bat", "wind": "Squall Bat", "earth": "Cave Bat"},
+	"spider": {"fire": "Magma Spider", "water": "Frost Spider", "wind": "Razor Spider", "earth": "Stone Spider"},
+	"archer": {"fire": "Flame Sniper", "water": "Tide Sniper", "wind": "Gale Sniper", "earth": "Rock Sniper"},
+	"ogre": {"fire": "Lava Ogre", "water": "Tidal Ogre", "wind": "Storm Ogre", "earth": "Boulder Ogre"}}
+const BOSS_NAMES := ["Grimhorn the Ravager", "Vael Stormcaller", "Morgath Ironjaw", "Seraphine the Hollow", "Ashmaw Devourer"]
+var mname := ""
+
 func setup(k: String, wave: int) -> void:
 	kind = k
 	element = Fx.force_elem if Fx.force_elem != "" else Fx.ELEMS[randi() % 4]
+	if k == "boss": mname = BOSS_NAMES[(maxi(wave, 10) / 10 - 1) % BOSS_NAMES.size()]
+	else: mname = str(NAMES.get(k, {}).get(element, k))
 	var hp_m := 1.0
 	var sp_m := 1.0
 	match k:
@@ -245,5 +256,8 @@ func _draw() -> void:
 	var ec := Fx.elem_color(element)
 	draw_circle(Vector2(w / 2 + 7, bar_y + 3), 5, ec)
 	draw_arc(Vector2(w / 2 + 7, bar_y + 3), 5, 0, TAU, 12, Color.BLACK, 1.0)
+	var nmc := Color(1.0, 0.85, 0.4) if kind == "boss" else Color(0.85, 0.9, 1.0, 0.8)
+	var ntxt: String = Fx.L(mname)
+	draw_string(ThemeDB.fallback_font, Vector2(-w / 2, bar_y - 18), ntxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15 if kind == "boss" else 11, nmc)
 	var acc := Color(1.0, 0.4, 0.4) if curse_t > 0.0 else Color(0.8, 0.85, 0.9)
 	draw_string(ThemeDB.fallback_font, Vector2(-14, bar_y - 4), "AC %d" % cur_ac(), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, acc)
