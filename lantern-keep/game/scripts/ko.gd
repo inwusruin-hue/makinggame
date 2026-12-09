@@ -1,6 +1,14 @@
 extends RefCounted
 # Korean strings keyed by the exact English text
 const D := {
+	"Ultimate OFF": "필살기 끔",
+	"Ultimate ON": "필살기 켬",
+	"Not enough HP": "체력이 부족하다",
+	"Starfall Doom": "별의 종말",
+	"Final Hymn": "최후의 찬송",
+	"Phantom Requiem": "환영 진혼곡",
+	"Heaven Splitter": "천지개벽",
+	"Dragon's Wrath": "용의 분노",
 	"Ashmaw Devourer": "포식자 애시마우",
 	"Seraphine the Hollow": "공허의 세라핀",
 	"Morgath Ironjaw": "강철턱 모르가스",

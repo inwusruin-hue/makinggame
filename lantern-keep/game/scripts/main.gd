@@ -1127,6 +1127,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		toggle_pause()
 
 func click_skill(mp: Vector2) -> void:
+	if Rect2(ULT_POS - Vector2(32, 32), Vector2(64, 64)).has_point(mp):
+		use_ult()
+		return
+	if Rect2(ULT_POS + Vector2(-32, -58), Vector2(64, 20)).has_point(mp):
+		ult_on = not ult_on
+		return
 	for si3 in 5:
 		if Rect2(20 + si3 * 34, 108, 32, 32).has_point(mp):
 			use_item(si3)
@@ -1185,6 +1191,7 @@ func _input(event: InputEvent) -> void:
 			return
 		if event.keycode == KEY_V: toggle_auto()
 		if event.keycode == KEY_Y: spin_slot()
+		if event.keycode == KEY_C: use_ult()
 		if event.keycode == KEY_M: toggle_sound()
 		if event.keycode == KEY_B: toggle_shop()
 		if event.keycode == KEY_H: toggle_help()
@@ -1970,6 +1977,7 @@ func save_game(silent := false, snapshot_name := "") -> void:
 	c.set_value("s", "drop30", true)
 	c.set_value("s", "necklace", Fx.necklace)
 	c.set_value("s", "elem_pick", elem_pick)
+	c.set_value("s", "ult_on", ult_on)
 	c.set_value("s", "weapon", weapon_lv)
 	c.set_value("s", "stats", stats)
 	c.save("%s/%s.cfg" % [SAVE_DIR, sid])
@@ -2044,6 +2052,7 @@ func load_game(path: String) -> void:
 	if not bool(c.get_value("s", "drop30", false)): drop_rate = maxf(0.3, drop_rate - 0.1)
 	Fx.necklace = bool(c.get_value("s", "necklace", false))
 	elem_pick = str(c.get_value("s", "elem_pick", ""))
+	ult_on = bool(c.get_value("s", "ult_on", true))
 	if elem_pick != "": Fx.hero_elem = elem_pick
 	weapon_lv = int(c.get_value("s", "weapon", 0))
 	stats = {"str": 0, "dex": 0, "con": 0, "int": 0, "wis": 0}
@@ -2181,6 +2190,12 @@ func _process(delta: float) -> void:
 	if atk_cd <= 0.0 and (auto_near or atk_touch_id >= 0 or (touch_seen and atk_auto and enemy_in_reach()) or Input.is_key_pressed(KEY_SPACE) or Input.is_key_pressed(KEY_J)) and not catalog_on:
 		attack()
 	for ci in cds.size(): cds[ci] = maxf(0.0, cds[ci] - delta)
+	ult_cd = maxf(0.0, ult_cd - delta)
+	if auto_on and ult_on and ult_cd <= 0.0 and level >= 10 and player_hp >= int(player_max * 0.6):
+		var ucount := 0
+		for ue in enemies:
+			if not ue.dead and ue.position.distance_to(player_pos) < 400.0: ucount += 1
+		if ucount >= 8: use_ult()
 	Fx.skill_t = maxf(0.0, Fx.skill_t - delta)
 	saved_flash = maxf(0.0, saved_flash - delta)
 	if Time.get_ticks_msec() - last_save_ms > 10000 and wave > 0: save_game(true)
@@ -3260,6 +3275,46 @@ func use_adv(e: int) -> void:
 			adv_aoe(player_pos, 150.0, b, col)
 			player_pos = (player_pos + f * 300.0).clamp(Vector2(80, 90), WORLD - Vector2(80, 80))
 		"Arcane Storm": adv_strike(12, int(b * 1.5), col)
+
+var ult_on := true
+var ult_cd := 0.0
+const ULT_POS := Vector2(724, 664)
+const ULT_NAMES := {"monk": "Dragon's Wrath", "knight": "Heaven Splitter", "ranger": "Phantom Requiem", "cleric": "Final Hymn", "wizard": "Starfall Doom"}
+
+func use_ult() -> void:
+	if not ult_on or over or not chosen: return
+	if level < 10:
+		if ult_cd <= 0.0:
+			Fx.popup_text(self, player_pos, L("Unlocks at Lv %d") % 10, Color(0.8, 0.8, 0.9))
+			ult_cd = 1.0
+		return
+	if ult_cd > 0.0: return
+	if player_hp < int(player_max * 0.3):
+		Fx.popup_text(self, player_pos, L("Not enough HP"), Color(1.0, 0.5, 0.5))
+		ult_cd = 1.0
+		return
+	var main_stat: int = int(stats[MAIN_STAT[job]])
+	var dmg: int = player_hp + 2 * main_stat
+	player_hp = maxi(1, int(player_max * 0.15))
+	calm_t = 0.0
+	ult_cd = 25.0 * cdm()
+	var col: Color = JOBS[job].col
+	for e in living():
+		var d: Vector2 = e.position - player_pos
+		if d.length() <= 520.0 * (1.5 if rank >= 2 else 1.0):
+			hit_enemy(e, dmg, d.normalized() if d.length() > 1.0 else Vector2.RIGHT, 700.0, col.lightened(0.4))
+	for r in 4: add_ring(player_pos, col.lightened(0.2 * r), 160.0 + 120.0 * r, 0.5 + 0.12 * r)
+	add_ring(player_pos, Color(1, 1, 1), 90.0, 0.3)
+	fx_burst(player_pos, col, 16, 30.0, 520.0)
+	fx_burst(player_pos, Color(1.0, 0.9, 0.6), 10, 20.0, 380.0, 0.3)
+	Fx.popup_text(self, player_pos + Vector2(0, -80), L(str(ULT_NAMES[job])), Color(1.0, 0.9, 0.5))
+	Fx.popup_text(self, player_pos + Vector2(0, -40), "%s" % Fx.fmt(dmg), Color(1.0, 0.4, 0.3))
+	flash_t = maxf(flash_t, 0.3)
+	shake = maxf(shake, 16.0)
+	cam_punch = maxf(cam_punch, 0.06)
+	sfx("boom", 8.0, 0.6)
+	sfx("crasher", 4.0, 0.7)
+	if is_inside_tree(): Fx.hitstop(get_tree(), 0.15)
 
 func use_sub() -> void:
 	if rank < 1 or sub_job == "" or cds[4] > 0.0: return
@@ -4548,6 +4603,23 @@ func _draw_hud() -> void:
 		var bc := col if ready else Color(0.35, 0.35, 0.4)
 		hudc.draw_rect(Rect2(c - Vector2(32, 32), Vector2(64, 64)), bc, false, 3.0)
 		hds(font, c + Vector2(-30, -37), keys[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
+	# ultimate slot (C) with on/off switch
+	var uc := ULT_POS
+	var ucol: Color = jd.col
+	hudc.draw_rect(Rect2(uc - Vector2(32, 32), Vector2(64, 64)), Color(0.12, 0.05, 0.05, 0.92))
+	hudc.draw_circle(uc + Vector2(0, -4), 18, ucol.darkened(0.1) if ult_on else Color(0.3, 0.3, 0.33))
+	hudc.draw_arc(uc + Vector2(0, -4), 12, 0, TAU, 20, Color(1, 1, 1, 0.8), 2.0)
+	hds(font, uc + Vector2(-30, 28), L(str(ULT_NAMES[job])), HORIZONTAL_ALIGNMENT_LEFT, 60, 11, Color(1.0, 0.85, 0.7))
+	if level < 10:
+		hudc.draw_rect(Rect2(uc - Vector2(32, 32), Vector2(64, 64)), Color(0, 0, 0, 0.75))
+		hds(font, uc + Vector2(-17, 6), L("Lv %d") % 10, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.8, 0.8, 0.9))
+	elif ult_cd > 0.0 or not ult_on:
+		hudc.draw_rect(Rect2(uc - Vector2(32, 32), Vector2(64, 64)), Color(0, 0, 0, 0.6))
+		if ult_cd > 0.0: hds(font, uc + Vector2(-8, 8), str(ceili(ult_cd)), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color.WHITE)
+	hudc.draw_rect(Rect2(uc - Vector2(32, 32), Vector2(64, 64)), Color(1.0, 0.45, 0.3) if (ult_on and ult_cd <= 0.0 and level >= 10) else Color(0.35, 0.35, 0.4), false, 3.0)
+	hds(font, uc + Vector2(-30, -37), "C", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
+	hudc.draw_rect(Rect2(uc + Vector2(-32, -58), Vector2(64, 20)), Color(0.1, 0.4, 0.2, 0.9) if ult_on else Color(0.3, 0.1, 0.1, 0.9))
+	hds(font, uc + Vector2(-28, -43), L("Ultimate ON") if ult_on else L("Ultimate OFF"), HORIZONTAL_ALIGNMENT_LEFT, 60, 11, Color.WHITE)
 	# gold / weapon / items / sub skill
 	hudc.draw_circle(Vector2(32, 52), 12, Color(0.1, 0.07, 0.0))
 	hudc.draw_circle(Vector2(32, 52), 10, Color(1.0, 0.82, 0.2))
