@@ -581,6 +581,7 @@ var booms: Array = []
 var meteor_flash := 0.0
 var face_x := 1.0
 var face_vis := 0.0
+var diag_t := 0.0
 var kick_t := 0.0
 var items: Array = []
 var heal_cd := 5.0
@@ -1963,6 +1964,7 @@ func _process(delta: float) -> void:
 	last_atk_cd = atk_cd
 	atk_anim = maxf(0.0, atk_anim - delta)
 	Fx.punch_prog = 1.0 - atk_anim / 0.3 if atk_anim > 0.0 else 1.0
+	diag_t = maxf(0.0, diag_t - delta)
 	var auto_near := false
 	if auto_on:
 		var ne = nearest_enemy(true)
@@ -1982,8 +1984,14 @@ func _process(delta: float) -> void:
 	if auto_on and v == Vector2.ZERO and player_pos.distance_to(lantern_pos) > AUTO_R + 80.0:
 		v = (lantern_pos - player_pos).normalized()
 	if v != Vector2.ZERO:
-		facing = v.normalized()
-		if absf(v.x) > 0.1: face_x = signf(v.x)
+		var diag: bool = absf(v.x) > 0.1 and absf(v.y) > 0.1
+		if diag:
+			diag_t = 0.2
+			facing = v.normalized()
+			if absf(v.x) > 0.1: face_x = signf(v.x)
+		elif diag_t <= 0.0 or auto_on:
+			facing = v.normalized()
+			if absf(v.x) > 0.1: face_x = signf(v.x)
 		player_pos += v * 230.0 * speed_mult * (1.5 if move_buff_t > 0.0 else 1.0) * delta
 	player_pos = player_pos.clamp(Vector2(80, 90), WORLD - Vector2(80, 80))
 	# attack
