@@ -2779,7 +2779,7 @@ func shoot(kind: String) -> void:
 	if kind == "note":
 		for i in 3:
 			var ang := f.angle() + (i - 1) * 0.28
-			bolts.append({"pos": player_pos + Vector2.from_angle(ang) * 24.0, "dir": Vector2.from_angle(ang), "dmg": 7 + mag_bonus, "kind": "note", "life": 1.0, "ph": randf() * 6.0, "pierce": level >= 20, "hits": []})
+			bolts.append({"pos": player_pos + Vector2.from_angle(ang) * 24.0, "dir": Vector2.from_angle(ang), "dmg": 7 + mag_bonus, "kind": "note", "life": 1.0, "ph": randf() * 6.0, "pierce": level >= 20, "hits": [], "sz": (1.2 + 0.1 * float((level - 20) / 10)) if level >= 20 else 1.0})
 		sfx("harp", -4.0, randf_range(0.8, 1.6))
 		sfx("harp", -9.0, randf_range(1.6, 2.2))
 	elif kind == "fire":
@@ -2857,7 +2857,7 @@ func update_bolts(delta: float) -> void:
 		var done: bool = b.life <= 0.0
 		if not done:
 			var pierce: bool = b.kind == "note" and bool(b.get("pierce", false))
-			var rad := 28.0 if b.kind == "fire" else (40.0 if pierce else 24.0)
+			var rad := 28.0 if b.kind == "fire" else ((24.0 * float(b.get("sz", 1.0)) + 8.0) if pierce else 24.0)
 			for e in enemies:
 				if e.dead: continue
 				if pierce and b.hits.has(e): continue
@@ -4001,7 +4001,7 @@ func _draw() -> void:
 				draw_circle(b.pos, 7, Color(1.0, 0.85, 0.4))
 				draw_circle(b.pos, 3, Color(1.0, 1.0, 0.9))
 			"note":
-				var nsz: float = 2.0 if bool(b.get("pierce", false)) else 1.0
+				var nsz: float = minf(float(b.get("sz", 1.0)), 4.0)
 				if nsz > 1.0:
 					for tr in 5: draw_circle(b.pos - b.dir * (tr * 12.0), (10.0 - tr * 1.6) * nsz, Color(1.0, 0.9, 0.4, 0.28 - tr * 0.04))
 				draw_circle(b.pos, 8 * nsz, Color(1.0, 0.95, 0.5, 0.35))
