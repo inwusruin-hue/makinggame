@@ -1600,7 +1600,8 @@ func draw_hero_figure(c: Control) -> void:
 	else:
 		pxv = "_front"
 	if ft != null:
-		var fs := 2.3
+		var fs := 2.3 * (1.28 if pxv == "" else 1.0)
+		c.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if pxv == "" else CanvasItem.TEXTURE_FILTER_PARENT_NODE
 		var fw: float = ft.get_width() * fs
 		var fh: float = ft.get_height() * fs
 		Fx.gear_tier = gear_tier_map()

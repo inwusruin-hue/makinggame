@@ -5,7 +5,8 @@ from PIL import Image, ImageDraw, ImageFilter
 import numpy as np
 SRC = sys.argv[1] if len(sys.argv) > 1 else '/mnt/project-files/lantern-keep/concepts/pixel'
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'game', 'art')
-JOBS = {'monk': ('monk', 124), 'knight': ('knight', 124), 'ranger': ('ranger', 124), 'cleric': ('cleric', 130), 'wizard': ('wizard', 130), 'bowman': ('archer', 124)}
+# true low-res pixel sprites: ~96 rows tall, hard alpha edge, limited palette (drawn 1 texel = 1 screen px)
+JOBS = {'monk': ('monk', 96), 'knight': ('knight', 96), 'ranger': ('ranger', 96), 'cleric': ('cleric', 100), 'wizard': ('wizard', 100), 'bowman': ('archer', 96)}
 
 def cut(im, THR=34):
     im = im.convert('RGB'); w, h = im.size; mark = (255, 0, 255); work = im.copy()
@@ -20,6 +21,9 @@ for name, (f, th) in JOBS.items():
         im = cut(Image.open(os.path.join(SRC, '%s%s.jpg' % (f, '_side' if suf == '' else '_back'))))
         bb = im.getchannel('A').point(lambda v: 255 if v > 40 else 0).getbbox()
         im = im.crop(bb); s = th / im.height
-        im = im.resize((max(1, round(im.width * s)), th), Image.LANCZOS)
-        c = Image.new('RGBA', (im.width + 8, th + 4), (0, 0, 0, 0)); c.alpha_composite(im, (4, 0))
+        im = im.resize((max(1, round(im.width * s)), th), Image.BOX)
+        al = np.array(im.getchannel('A')) > 110
+        rgb = im.convert('RGB').quantize(colors=44, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).convert('RGB')
+        out = rgb.convert('RGBA'); out.putalpha(Image.fromarray(np.where(al, 255, 0).astype(np.uint8)))
+        c = Image.new('RGBA', (im.width + 4, th + 4), (0, 0, 0, 0)); c.alpha_composite(out, (2, 2))
         c.save(os.path.join(OUT, 'px_%s%s.png' % (name, suf))); print(name, suf, c.size)

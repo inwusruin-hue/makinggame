@@ -16,7 +16,7 @@ static var hero_tier := 0
 static var power := 0.0
 static var int_mult := 1.0
 static var use_sprites := true
-static var pixel_skin := true
+static var pixel_skin := false  # pixel skins lack front view + animated arms/weapons: off until those exist
 static var _tex := {}
 static var punch_prog := 1.0
 static var hero_moving := false
@@ -117,6 +117,8 @@ static func ai_hero(ci: CanvasItem, p: Vector2, fx: float, style: String, pose: 
 	var sc := (0.75 + 0.02 * hero_tier)
 	var px: bool = pixel_skin and tex("px_" + style) != null
 	var name := ("px_" if px else "ai_") + style
+	var gsc := sc
+	if px: sc *= 128.0 / 100.0
 	if face_vy < -0.45 and tex(name + "_back") != null: name += "_back"
 	elif face_vy > 0.5 and tex(name + "_front") != null: name += "_front"
 	# glow behind the sprite for rare / epic gear
@@ -124,7 +126,7 @@ static func ai_hero(ci: CanvasItem, p: Vector2, fx: float, style: String, pose: 
 		var gcol := Color(0.55, 0.8, 1.0, (0.22 + 0.12 * pulse) * a) if epics == 0 else Color(0.85, 0.55, 1.0, (0.30 + 0.15 * pulse) * a)
 		for d in [Vector2(2, 0), Vector2(-2, 0), Vector2(0, 2), Vector2(0, -2)]:
 			ai_draw(ci, name, feet, flip, gcol, sc * 1.03, bob, tilt, sx, sy, off + d)
-	var gh := 128.0 * sc
+	var gh := 128.0 * gsc
 	var gfeet := feet + off + Vector2(0, bob)
 	var gview: String = name.substr(("ai_" + style).length())
 	gear_overlay(ci, gfeet, gh, flip, a, gview, true)
