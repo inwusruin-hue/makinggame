@@ -87,6 +87,8 @@ const WEAPONS := {
 }
 const SHOP_ITEMS := {"potion": ["Potion (castle +25%, you +50%)", 80], "bomb": ["Bomb (hits all)", 150], "haste": ["Haste (8s fast attacks)", 120], "shield": ["Aegis (8s half damage)", 130], "freeze": ["Frost Bomb (freeze all)", 160], "elixir": ["Elixir (reset cooldowns)", 200], "mega": ["Mega Potion (full heal)", 300]}
 const NECKLACE_COST := 1000
+const ELEM_NECK_COST := 400
+var elem_pick := ""
 var weapon_lv := 0
 var cur_theme := 0
 const THEMES := [
@@ -558,7 +560,7 @@ func buy_keep() -> void:
 	add_ring(lantern_pos, Color(1.0, 0.85, 0.4), 260.0, 0.8)
 	sfx("boom", 2.0, 0.8)
 	build_shop()
-const GEAR_SLOTS := ["Helm", "Armor", "Gloves", "Boots", "Cape", "Belt", "Ring", "Earring", "Necklace"]
+const GEAR_SLOTS := ["Helm", "Armor", "Gloves", "Boots", "Cape", "Belt", "Ring", "Earring", "Necklace", "Shoulders", "Bracers", "Greaves", "Mask", "Crown", "Tabard", "Sash", "Anklet", "Bracelet", "Charm", "Amulet", "Talisman", "Badge", "Brooch", "Pendant", "Scarf", "Mantle", "Hood", "Visor", "Gorget", "Tassets", "Spurs", "Quiver", "Tome", "Orb", "Lantern", "Banner", "Totem", "Relic", "Sigil"]
 const GEAR_EPIC := ["Dragon", "Phoenix", "Abyss", "Titan", "Leviathan", "Griffin", "Eclipse", "Valkyrie", "Inferno", "Glacier", "Thunder", "Sovereign", "Starfall", "Reaper"]
 const GEAR_RARE := ["Silver", "Azure", "Crimson", "Jade", "Iron", "Bronze", "Frost", "Ember", "Storm", "Moss", "Amber", "Onyx", "Ivory", "Cobalt"]
 var select_box: Control
@@ -1310,8 +1312,8 @@ func toggle_equip() -> void:
 var bag: Array = []
 var equip_sel := "Weapon"
 const BAG_CAP := 24
-const SLOT_POS := {"Helm": Vector2(20, 10), "Necklace": Vector2(20, 105), "Armor": Vector2(20, 200), "Weapon": Vector2(20, 295), "Ring": Vector2(20, 390), "Cape": Vector2(280, 10), "Gloves": Vector2(280, 105), "Belt": Vector2(280, 200), "Earring": Vector2(280, 295), "Boots": Vector2(280, 390)}
-const SLOT_ICON := {"Helm": "HEL", "Necklace": "NEC", "Cape": "CAP", "Armor": "ARM", "Weapon": "WPN", "Gloves": "GLV", "Belt": "BLT", "Ring": "RNG", "Earring": "EAR", "Boots": "BTS"}
+const GEAR_SLOTS_NEW := ["Shoulders", "Bracers", "Greaves", "Mask", "Crown", "Tabard", "Sash", "Anklet", "Bracelet", "Charm", "Amulet", "Talisman", "Badge", "Brooch", "Pendant", "Scarf", "Mantle", "Hood", "Visor", "Gorget", "Tassets", "Spurs", "Quiver", "Tome", "Orb", "Lantern", "Banner", "Totem", "Relic", "Sigil"]
+const SLOT_ORDER := ["Weapon", "Helm", "Armor", "Gloves", "Boots", "Cape", "Belt", "Ring", "Earring", "Necklace", "Shoulders", "Bracers", "Greaves", "Mask", "Crown", "Tabard", "Sash", "Anklet", "Bracelet", "Charm", "Amulet", "Talisman", "Badge", "Brooch", "Pendant", "Scarf", "Mantle", "Hood", "Visor", "Gorget", "Tassets", "Spurs", "Quiver", "Tome", "Orb", "Lantern", "Banner", "Totem", "Relic", "Sigil"]
 
 func sell_price(g: Dictionary) -> int:
 	return int((int(g.atk) + int(g.mag)) * (6 if g.epic else 2))
@@ -1430,27 +1432,30 @@ func build_equip() -> void:
 	row.add_theme_constant_override("separation", 24)
 	equip_list.add_child(row)
 	var fig := Control.new()
-	fig.custom_minimum_size = Vector2(380, 480)
-	fig.draw.connect(draw_hero_figure.bind(fig))
+	fig.custom_minimum_size = Vector2(210, 460)
+	fig.draw.connect(func(): fig.draw_set_transform(Vector2.ZERO, 0.0, Vector2(0.55, 0.55)); draw_hero_figure(fig))
 	row.add_child(fig)
-	for sl in SLOT_POS:
+	var sgrid := GridContainer.new()
+	sgrid.columns = 5
+	sgrid.add_theme_constant_override("h_separation", 4)
+	sgrid.add_theme_constant_override("v_separation", 4)
+	row.add_child(sgrid)
+	for sl in SLOT_ORDER:
 		var b := Button.new()
-		b.position = SLOT_POS[sl]
-		b.size = Vector2(80, 80)
-		b.custom_minimum_size = Vector2(80, 80)
+		b.custom_minimum_size = Vector2(62, 54)
 		b.focus_mode = Control.FOCUS_NONE
 		var col := Color(0.5, 0.5, 0.58)
-		var txt := "%s\n+" % L(SLOT_ICON[sl])
+		var txt := "%s\n+" % L(sl)
 		if sl == "Weapon":
 			col = Fx.elem_color(Fx.hero_elem)
-			txt = L("WPN\n%s") % L(Fx.hero_elem)
+			txt = "%s\n%s" % [L("Weapon"), L(Fx.hero_elem)]
 		elif gear.has(sl):
 			col = gear_col(gear[sl])
-			txt = L("%s\nATK%d") % [L(SLOT_ICON[sl]), gear[sl].atk]
+			txt = L("%s\nATK%d") % [L(sl), gear[sl].atk]
 		else:
-			txt = "%s\n-" % L(SLOT_ICON[sl])
+			txt = "%s\n-" % L(sl)
 		b.text = L(txt)
-		b.add_theme_font_size_override("font_size", 15)
+		b.add_theme_font_size_override("font_size", 12)
 		var sbx := StyleBoxFlat.new()
 		sbx.bg_color = Color(0.1, 0.11, 0.16) if sl != equip_sel else Color(0.18, 0.2, 0.3)
 		sbx.border_color = col
@@ -1461,9 +1466,9 @@ func build_equip() -> void:
 			if g.slot == sl: bn += 1
 		if bn > 0: b.text += " +%d" % bn
 		b.pressed.connect(pick_slot.bind(sl))
-		fig.add_child(b)
+		sgrid.add_child(b)
 	var det := VBoxContainer.new()
-	det.custom_minimum_size = Vector2(560, 0)
+	det.custom_minimum_size = Vector2(400, 0)
 	det.add_theme_constant_override("separation", 8)
 	row.add_child(det)
 	var t := Label.new()
@@ -1536,7 +1541,7 @@ func build_equip() -> void:
 		sa.pressed.connect(sell_all_bag)
 		det.add_child(sa)
 	var nl := Label.new()
-	nl.text = L(L("Click a slot. Rare gear drops every 3 waves, Epic (3%) from bosses.\nBetter pieces auto-equip; weaker ones go to your bag."))
+	nl.text = L(L("Click a slot. Rare gear drops every wave, Epic (3%) from bosses.\nBetter pieces auto-equip; weaker ones go to your bag."))
 	nl.add_theme_font_size_override("font_size", 13)
 	nl.add_theme_color_override("font_color", Color(0.7, 0.75, 0.85))
 	equip_list.add_child(nl)
@@ -1741,7 +1746,10 @@ func build_shop() -> void:
 				shop_card("weapon", L(WEAPONS[job][weapon_lv + 1]), L("Stronger hits, glows %s. Needs Lv %d.") % [L(Fx.hero_elem), 5 * (weapon_lv + 1)], L("%dg") % wp, gold >= wp and level >= 5 * (weapon_lv + 1), buy_weapon)
 			else:
 				shop_card("weapon", "Weapon maxed", "Best weapon equipped.", "MAX", false, func(): pass)
-			shop_card("necklace", "Prism Necklace", "Beats all elements.", "OWNED" if Fx.necklace else L("%dg") % NECKLACE_COST, not Fx.necklace and gold >= NECKLACE_COST, buy_necklace)
+			shop_card("necklace", "Prism Necklace", "Beats all elements. Needs Lv 50.", "OWNED" if Fx.necklace else L("%dg") % NECKLACE_COST, not Fx.necklace and gold >= NECKLACE_COST and level >= 50, buy_necklace)
+			for el in ["fire", "water", "wind", "earth"]:
+				var on: bool = elem_pick == el or (elem_pick == "" and ELEM[job] == el)
+				shop_card("necklace", L("%s Necklace") % L(el), "Switch your element. Needs Lv 10.", "WORN" if on else L("%dg") % ELEM_NECK_COST, not on and gold >= ELEM_NECK_COST and level >= 10, buy_elem_neck.bind(el))
 		1:
 			for k in SHOP_ITEMS:
 				var nm: String = str(L(SHOP_ITEMS[k][0])).split(" (")[0]
@@ -1791,8 +1799,16 @@ func buy_weapon() -> void:
 	sfx("crasher", -4.0, 1.4)
 	build_shop()
 
+func buy_elem_neck(el: String) -> void:
+	if gold < ELEM_NECK_COST or level < 10: return
+	gold -= ELEM_NECK_COST
+	elem_pick = el
+	Fx.hero_elem = el
+	sfx("note", 2.0, 1.6)
+	build_shop()
+
 func buy_necklace() -> void:
-	if gold < NECKLACE_COST: return
+	if gold < NECKLACE_COST or level < 50: return
 	gold -= NECKLACE_COST
 	Fx.necklace = true
 	sfx("note", 2.0, 1.8)
@@ -1928,6 +1944,7 @@ func save_game(silent := false, snapshot_name := "") -> void:
 	c.set_value("s", "drop", drop_rate)
 	c.set_value("s", "drop30", true)
 	c.set_value("s", "necklace", Fx.necklace)
+	c.set_value("s", "elem_pick", elem_pick)
 	c.set_value("s", "weapon", weapon_lv)
 	c.set_value("s", "stats", stats)
 	c.save("%s/%s.cfg" % [SAVE_DIR, sid])
@@ -2001,6 +2018,8 @@ func load_game(path: String) -> void:
 	drop_rate = float(c.get_value("s", "drop", 0.3))
 	if not bool(c.get_value("s", "drop30", false)): drop_rate = maxf(0.3, drop_rate - 0.1)
 	Fx.necklace = bool(c.get_value("s", "necklace", false))
+	elem_pick = str(c.get_value("s", "elem_pick", ""))
+	if elem_pick != "": Fx.hero_elem = elem_pick
 	weapon_lv = int(c.get_value("s", "weapon", 0))
 	stats = {"str": 0, "dex": 0, "con": 0, "int": 0, "wis": 0}
 	var ss: Dictionary = Dictionary(c.get_value("s", "stats", {}))
@@ -2032,6 +2051,7 @@ func start_job(j: String) -> void:
 	Fx.crit_chance = 0.30 if j == "ranger" else 0.05
 	stats = {"str": 0, "dex": 0, "con": 0, "int": 0, "wis": 0}
 	Fx.necklace = false
+	elem_pick = ""
 	Fx.dmg_mult = 1.0
 	Fx.skill_t = 0.0
 	bgm_streams = {"normal": Fx.synth_music(false), "boss": Fx.synth_music(true)}
@@ -2338,6 +2358,7 @@ func on_enemy_died(e) -> void:
 		for bi in 3:
 			apply_drop(kinds2[bi], e.position + Vector2(randf_range(-60, 60), randf_range(-40, 40)))
 		return
+	if randf() < 0.006: drop_gear(false, e.position)
 	if randf() < drop_rate:
 		var kinds := ["heal", "atk", "mag"]
 		apply_drop(kinds[randi() % 3], e.position)
@@ -2452,7 +2473,7 @@ func start_night() -> void:
 	wave_total = to_spawn
 	spawn_cd = 0.0
 	if wave % 10 == 0: spawn_boss()
-	if wave % 3 == 0: drop_gear(false, lantern_pos + Vector2(0, 70))
+	drop_gear(false, lantern_pos + Vector2(0, 70))
 
 func pick_kind() -> String:
 	var kinds := ["slime"]
@@ -4239,11 +4260,9 @@ func _draw_hud() -> void:
 	if keep_report_t > 0.0 and keep_report.size() > 0:
 		keep_report_t -= get_process_delta_time()
 		var ra := clampf(keep_report_t, 0.0, 1.0)
-		var rp := Vector2(490, 154)
-		hudc.draw_rect(Rect2(rp, Vector2(300, 130)), Color(0.08, 0.07, 0.04, 0.72 * ra))
-		hudc.draw_rect(Rect2(rp, Vector2(300, 130)), Color(1.0, 0.85, 0.35, ra), false, 2.0)
+		var rp := Vector2(520, 150)
 		for ri in keep_report.size():
-			hds(font, rp + Vector2(14, 30 + ri * 30), str(keep_report[ri]), HORIZONTAL_ALIGNMENT_LEFT, 280, 22 if ri == 0 else 17, Color(1.0, 0.92 if ri == 0 else 0.8, 0.5, ra))
+			hds(font, rp + Vector2(14, 16 + ri * 17), str(keep_report[ri]), HORIZONTAL_ALIGNMENT_LEFT, 220, 14 if ri == 0 else 11, Color(1.0, 0.92 if ri == 0 else 0.8, 0.5, ra))
 	if touch_seen and chosen and not over:
 		var so := stick_o if stick_id >= 0 else Vector2(150, 560)
 		hudc.draw_circle(so, 90.0, Color(1, 1, 1, 0.08))

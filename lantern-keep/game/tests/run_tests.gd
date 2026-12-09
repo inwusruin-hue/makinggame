@@ -15,6 +15,8 @@ func _init() -> void:
 	e.max_hp = 30
 	e.hp = 30
 	e.position = m.player_pos + Vector2(40, 0)
+	m.atk_bonus = 0
+	m.mag_bonus = 0
 	m.facing = Vector2.RIGHT
 	m.attack()
 	if e.hp != 30 - (12 - e.ac): fails += 1; print("FAIL hit dmg ", e.hp)
@@ -174,6 +176,7 @@ func _init() -> void:
 	m.level = 30
 	m.promote()
 	if m.rank != 2 or m.inv_cap() != 5: fails += 1; print("FAIL promote")
+	m.level = 50
 	m.buy_necklace()
 	if not Fx.necklace: fails += 1; print("FAIL necklace")
 	m.items.append({"pos": m.player_pos, "kind": "coin", "val": 7, "t": 0.0})
