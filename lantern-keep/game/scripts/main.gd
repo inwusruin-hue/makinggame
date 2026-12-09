@@ -653,7 +653,7 @@ func _ready() -> void:
 		var kth := Theme.new()
 		kth.default_font = kfont
 		if is_inside_tree(): get_tree().root.theme = kth
-	for k in ["boom", "whistle", "hit", "whoosh", "thump", "curse", "note", "punch", "slash", "stab", "fireball", "harp", "crack", "rise", "crasher", "assassin", "warcry", "vanish", "clang", "thwip", "chime", "zap", "bassboom", "crunch", "bignum", "heavy"]: sounds[k] = Fx.synth(k)
+	for k in ["roar_monk", "roar_knight", "roar_ranger", "roar_cleric", "roar_wizard", "boom", "whistle", "hit", "whoosh", "thump", "curse", "note", "punch", "slash", "stab", "fireball", "harp", "crack", "rise", "crasher", "assassin", "warcry", "vanish", "clang", "thwip", "chime", "zap", "bassboom", "crunch", "bignum", "heavy"]: sounds[k] = Fx.synth(k)
 	cam = Camera2D.new()
 	cam.position = player_pos
 	cam.limit_left = 0
@@ -3312,8 +3312,7 @@ func use_ult() -> void:
 	flash_t = maxf(flash_t, 0.3)
 	shake = maxf(shake, 16.0)
 	cam_punch = maxf(cam_punch, 0.06)
-	sfx("boom", 8.0, 0.6)
-	sfx("crasher", 4.0, 0.7)
+	sfx("roar_" + job, 9.0, 1.0)
 	if is_inside_tree(): Fx.hitstop(get_tree(), 0.15)
 
 func use_sub() -> void:

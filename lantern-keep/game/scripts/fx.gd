@@ -518,6 +518,11 @@ static func synth(kind: String) -> AudioStreamWAV:
 		"crunch": dur = 0.22
 		"bignum": dur = 0.8
 		"heavy": dur = 0.45
+		"roar_monk": dur = 1.3
+		"roar_knight": dur = 1.2
+		"roar_ranger": dur = 1.4
+		"roar_cleric": dur = 1.5
+		"roar_wizard": dur = 1.4
 	var n := int(rate * dur)
 	var data := PackedByteArray()
 	data.resize(n * 2)
@@ -577,6 +582,35 @@ static func synth(kind: String) -> AudioStreamWAV:
 				ph += TAU * (95.0 + 25.0 * sin(t * 30.0)) / rate
 				y = y * 0.7 + randf_range(-1, 1) * 0.3
 				v = (sin(ph) * 0.6 + sin(ph * 2.0) * 0.3 + y * 0.4) * sin(PI * minf(k * 1.2, 1.0)) * (1.0 - k * 0.4)
+			"roar_monk":
+				# deep tiger roar: low chesty growl with rough noise
+				var f1: float = 62.0 + 70.0 * sin(PI * minf(k * 1.4, 1.0)) - 25.0 * k
+				ph += TAU * f1 / rate
+				y = y * 0.75 + randf_range(-1, 1) * 0.25
+				v = (sin(ph) * 0.5 + sin(ph * 2.0) * 0.35 * sign(sin(t * 38.0)) + sin(ph * 3.0) * 0.2 + y * 0.55) * sin(PI * minf(k * 1.1, 1.0)) * (1.0 - k * 0.5)
+			"roar_knight":
+				# battle bellow: rising then falling mid roar with a metallic edge
+				var f2: float = 105.0 + 90.0 * sin(PI * k * 0.9) + 8.0 * sin(t * 40.0)
+				ph += TAU * f2 / rate
+				y = y * 0.6 + randf_range(-1, 1) * 0.4
+				v = (sign(sin(ph)) * 0.25 + sin(ph) * 0.4 + sin(ph * 2.0) * 0.3 + y * 0.35) * sin(PI * minf(k * 1.25, 1.0)) * (1.0 - k * 0.35)
+			"roar_ranger":
+				# predator howl: rising shriek with vibrato and a hissing tail
+				var f3: float = 280.0 + 520.0 * pow(k, 0.7) + 25.0 * sin(t * 34.0)
+				ph += TAU * f3 / rate
+				y = y * 0.8 + randf_range(-1, 1) * 0.2
+				v = (sin(ph) * 0.45 + sin(ph * 1.5) * 0.2 + y * (0.25 + 0.5 * k)) * sin(PI * minf(k * 1.5, 1.0)) * (1.0 - 0.5 * k)
+			"roar_cleric":
+				# wailing holy cry: layered voices with slow vibrato
+				var f4: float = 380.0 + 140.0 * sin(PI * k) + 18.0 * sin(t * 22.0)
+				ph += TAU * f4 / rate
+				v = (sin(ph) * 0.35 + sin(ph * 2.01) * 0.25 + sin(ph * 3.02) * 0.18 + sin(ph * 0.5) * 0.2 + randf_range(-1, 1) * 0.08) * sin(PI * minf(k * 1.3, 1.0)) * (1.0 - k * 0.3)
+			"roar_wizard":
+				# unearthly screech: detuned saws falling in pitch, noisy
+				var f5: float = 900.0 - 640.0 * k + 40.0 * sin(t * 50.0)
+				ph += TAU * f5 / rate
+				y = y * 0.5 + randf_range(-1, 1) * 0.5
+				v = ((fmod(ph / TAU, 1.0) - 0.5) * 0.6 + (fmod(ph * 1.013 / TAU, 1.0) - 0.5) * 0.5 + sin(ph * 0.5) * 0.3 + y * 0.3) * sin(PI * minf(k * 1.6, 1.0)) * (1.0 - k * 0.4)
 			"vanish":
 				ph += TAU * (1800.0 - 1500.0 * k) / rate
 				y = y * 0.9 + randf_range(-1, 1) * 0.1
