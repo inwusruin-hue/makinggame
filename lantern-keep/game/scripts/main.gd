@@ -293,6 +293,47 @@ func draw_building(st: int, dim: float) -> void:
 			draw_colored_polygon(PackedVector2Array([Vector2(cx, oy - 14), Vector2(cx + 10, oy), Vector2(cx, oy + 14), Vector2(cx - 10, oy)]), Color(0.7, 0.95, 1.0))
 			draw_arc(Vector2(cx, oy), 30, 0, TAU, 24, Color(1.0, 0.95, 0.6, 0.6), 3)
 
+# torch flames change look as the keep evolves: colour, size, number of tongues, sparks
+const FLAME_STYLES := [
+	[Color(1.0, 0.6, 0.15), Color(1.0, 0.92, 0.5), 1.0, 1],
+	[Color(1.0, 0.7, 0.15), Color(1.0, 0.95, 0.6), 1.15, 1],
+	[Color(1.0, 0.85, 0.2), Color(1.0, 1.0, 0.7), 1.25, 2],
+	[Color(1.0, 0.25, 0.1), Color(1.0, 0.75, 0.3), 1.35, 3],
+	[Color(0.3, 0.6, 1.0), Color(0.9, 0.97, 1.0), 1.45, 3],
+	[Color(0.2, 0.95, 0.85), Color(0.9, 1.0, 1.0), 1.5, 3],
+	[Color(0.4, 1.0, 0.3), Color(0.95, 1.0, 0.7), 1.55, 3],
+	[Color(0.75, 0.4, 1.0), Color(1.0, 0.9, 1.0), 1.6, 3],
+	[Color(1.0, 0.95, 0.7), Color(1.0, 1.0, 1.0), 1.7, 3],
+	[Color(1.0, 0.5, 0.5), Color(1.0, 1.0, 1.0), 1.8, 3],
+]
+
+func flame_style(stage: int) -> Array:
+	var st: Array = FLAME_STYLES[clampi(stage, 0, FLAME_STYLES.size() - 1)]
+	if stage >= 9:
+		var hue: float = fmod(Time.get_ticks_msec() * 0.0004, 1.0)
+		return [Color.from_hsv(hue, 0.8, 1.0), Color.from_hsv(fmod(hue + 0.5, 1.0), 0.2, 1.0), st[2], st[3]]
+	return st
+
+func draw_flame(base: Vector2, fl: float, stage: int, seed_v: float) -> void:
+	var st: Array = flame_style(stage)
+	var c1: Color = st[0]
+	var c2: Color = st[1]
+	var sz: float = float(st[2])
+	var tg: int = int(st[3])
+	draw_circle(base + Vector2(0, -8), 34.0 * sz * fl, Color(c1.r, c1.g, c1.b, 0.10))
+	draw_circle(base + Vector2(0, -8), 20.0 * sz * fl, Color(c1.r, c1.g, c1.b, 0.14))
+	var tm2 := Time.get_ticks_msec() * 0.001
+	for ti in tg:
+		var off: float = 0.0 if tg == 1 else (ti - (tg - 1) * 0.5) * 7.0 * sz
+		var hh: float = (16.0 if ti == tg / 2 else 11.0) * fl * sz * (1.0 + 0.2 * sin(tm2 * 8.0 + seed_v + ti))
+		var sway: float = sin(tm2 * 6.0 + seed_v * 1.3 + ti * 2.0) * 3.0
+		draw_colored_polygon(PackedVector2Array([base + Vector2(off - 6.0 * sz, -2), base + Vector2(off + sway, -hh), base + Vector2(off + 6.0 * sz, -2)]), c1)
+		draw_colored_polygon(PackedVector2Array([base + Vector2(off - 3.0 * sz, -2), base + Vector2(off + sway * 0.6, -hh * 0.55), base + Vector2(off + 3.0 * sz, -2)]), c2)
+	if stage >= 5:
+		for pi in 3:
+			var pp: float = fmod(tm2 * 0.9 + pi * 0.33 + seed_v * 0.1, 1.0)
+			draw_circle(base + Vector2(sin(seed_v + pi * 2.0 + tm2) * 8.0, -10.0 - pp * 34.0), 1.8 * (1.0 - pp) + 0.4, Color(c2.r, c2.g, c2.b, 1.0 - pp))
+
 func draw_keep_extras(cs: float, dim: float) -> void:
 	var tms2 := Time.get_ticks_msec() * 0.001
 	var tint := keep_tint()
@@ -5018,10 +5059,10 @@ func _draw() -> void:
 		var fl := 0.7 + 0.3 * sin(Time.get_ticks_msec() * 0.012 + ti)
 		for tp2 in [Vector2(tx, 70), Vector2(tx, WORLD.y - 70)]:
 			if not vr.has_point(tp2): continue
-			draw_circle(tp2, 90 * fl, Color(1, 0.6, 0.2, 0.12 if night else 0.06))
+			var fc: Color = flame_style(keep_stage)[0]
+			draw_circle(tp2, 90 * fl, Color(fc.r, fc.g, fc.b, 0.12 if night else 0.06))
 			draw_rect(Rect2(tp2.x - 3, tp2.y - 8, 6, 16), Color(0.3, 0.2, 0.1))
-			draw_circle(tp2 + Vector2(0, -12), 8 * fl, Color(1, 0.7, 0.2))
-			draw_circle(tp2 + Vector2(0, -12), 4 * fl, Color(1, 0.95, 0.6))
+			draw_flame(tp2 + Vector2(0, -8), fl, keep_stage, float(ti))
 	# castle: octagon platform, steps, banners, brazier
 	var fl2 := 0.8 + 0.2 * sin(Time.get_ticks_msec() * 0.015)
 	draw_circle(lantern_pos, 170 * fl2, Color(1, 0.8, 0.3, 0.07 + 0.08 * lantern_hp / lantern_max))
@@ -5057,11 +5098,8 @@ func _draw() -> void:
 		var ta := ti * TAU / 10.0 + 0.2
 		var tp := lantern_pos + Vector2.from_angle(ta) * 300.0
 		var fl := 1.0 + 0.25 * sin(tms * 9.0 + ti * 1.7)
-		draw_circle(tp, 46.0 * fl, Color(1.0, 0.5, 0.15, 0.07))
-		draw_circle(tp, 26.0 * fl, Color(1.0, 0.55, 0.15, 0.12))
 		draw_rect(Rect2(tp.x - 3, tp.y - 2, 6, 18), Color(0.25, 0.17, 0.1))
-		draw_colored_polygon(PackedVector2Array([tp + Vector2(-6, -2), tp + Vector2(0, -16 * fl), tp + Vector2(6, -2)]), Color(1.0, 0.6, 0.15))
-		draw_colored_polygon(PackedVector2Array([tp + Vector2(-3, -2), tp + Vector2(0, -9 * fl), tp + Vector2(3, -2)]), Color(1.0, 0.92, 0.5))
+		draw_flame(tp, fl, keep_stage, float(ti) * 1.7)
 	for ei in 34:
 		var ex := fmod(ei * 137.5 + tms * (6.0 + ei % 5), WORLD.x)
 		var ey := fmod(WORLD.y - fmod(ei * 91.3 + tms * (14.0 + ei % 7 * 3.0), WORLD.y), WORLD.y)
