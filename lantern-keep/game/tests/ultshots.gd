@@ -1,7 +1,7 @@
 extends SceneTree
 var m
 var frame := 0
-var jobs := ["monk","knight","ranger","cleric","wizard"]
+var jobs := ["knight","monk"]
 var ji := 0
 var phase := 0
 func _process(_d: float) -> bool:

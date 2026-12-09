@@ -1,7 +1,7 @@
 extends Node2D
 ## Lantern Keep prototype: day (prep) -> night (waves), Monk with 3-hit combo.
 
-const DAY_TIME := 6.0
+const DAY_TIME := 1.0
 const WORLD := Vector2(2560, 1440)
 const JOBS := {
 	"monk": {"name": "Ironfist", "desc": "Punch combo\nChain kick, Dragon\nFocus, Whirl", "robe": Color(0.9, 0.55, 0.2), "hair": Color(0.1, 0.1, 0.1), "col": Color(1.0, 0.7, 0.2), "skills": [["Chain Kick", 4.0], ["Dragon", 6.0], ["Focus", 12.0], ["Whirl", 9.0]]},
@@ -4110,10 +4110,24 @@ func use_ult() -> void:
 	calm_t = 0.0
 	ult_cd = 25.0 * cdm()
 	var col: Color = JOBS[job].col
-	for e in living():
-		var d: Vector2 = e.position - player_pos
-		if d.length() <= 520.0 * (1.5 if rank >= 2 else 1.0):
-			hit_enemy(e, dmg, d.normalized() if d.length() > 1.0 else Vector2.RIGHT, 700.0, col.lightened(0.4))
+	var rad_u: float = 520.0 * (1.5 if rank >= 2 else 1.0)
+	if job == "knight":
+		# Absolute-defence bubble wraps the body, then bursts outward one second later
+		ult_q.append({"job": "knight", "t": 0.0, "dmg": dmg, "col": col, "rad": rad_u, "fired": false})
+		shield_t = maxf(shield_t, 1.4)
+	elif job == "monk":
+		# fiery fists rain from the sky like meteors, one per enemy
+		var order: Array = []
+		for e in living():
+			if (e.position - player_pos).length() <= rad_u * 1.4: order.append(e)
+		order.sort_custom(func(a, b): return a.position.distance_to(player_pos) < b.position.distance_to(player_pos))
+		for qi in order.size():
+			ult_q.append({"job": "monk", "t": -(0.3 + minf(float(qi), 23.0) * 0.06), "dmg": dmg, "col": col, "e": order[qi], "fired": false})
+	else:
+		for e in living():
+			var d: Vector2 = e.position - player_pos
+			if d.length() <= rad_u:
+				hit_enemy(e, dmg, d.normalized() if d.length() > 1.0 else Vector2.RIGHT, 700.0, col.lightened(0.4))
 	start_ult_show(col)
 	Fx.popup_text(self, player_pos + Vector2(0, -80), L(str(ULT_NAMES[job])), Color(1.0, 0.9, 0.5))
 	Fx.popup_text(self, player_pos + Vector2(0, -40), "%s" % Fx.fmt(dmg), Color(1.0, 0.4, 0.3))
@@ -4124,6 +4138,34 @@ func use_ult() -> void:
 	if is_inside_tree(): Fx.hitstop(get_tree(), 0.15)
 
 var ult_shows: Array = []
+var ult_q: Array = []
+
+func update_ult_q(delta: float) -> void:
+	for q in ult_q.duplicate():
+		q.t += delta
+		if q.job == "knight":
+			if q.t >= 1.0 and not q.fired:
+				q.fired = true
+				for e in living():
+					var d: Vector2 = e.position - player_pos
+					if d.length() <= q.rad:
+						hit_enemy(e, q.dmg, d.normalized() if d.length() > 1.0 else Vector2.RIGHT, 900.0, q.col.lightened(0.4))
+				shake = maxf(shake, 34.0)
+				flash_t = maxf(flash_t, 0.3)
+				cam_punch = maxf(cam_punch, 0.1)
+				sfx("boom", 6.0, 0.8)
+			if q.t > 1.5: ult_q.erase(q)
+		else:
+			if q.t >= 0.55 and not q.fired:
+				q.fired = true
+				var te = q.e
+				if is_instance_valid(te) and not te.dead:
+					hit_enemy(te, q.dmg, Vector2.DOWN, 700.0, Color(1.0, 0.6, 0.2))
+					add_ring(te.position, Color(1.0, 0.55, 0.15), 110.0, 0.4)
+				shake = maxf(shake, 18.0)
+				sfx("boom", 3.0, randf_range(0.8, 1.1))
+				cam_punch = maxf(cam_punch, 0.05)
+			if q.t > 0.9: ult_q.erase(q)
 
 func start_ult_show(col: Color) -> void:
 	var sc: float = 1.0 + fx_power() * 0.6 + 0.25 * rank
@@ -4142,10 +4184,11 @@ func start_ult_show(col: Color) -> void:
 			q += Vector2.from_angle(a) * rng.randf_range(40.0, 70.0) * sc
 			pts.append(q)
 		cracks.append(pts)
-	var life: float = 1.7
-	ult_shows.append({"job": job, "pos": player_pos, "t": 0.0, "life": life, "sc": sc, "col": col, "tg": tg, "cracks": cracks, "seed": rng.randf() * 100.0, "p1": false})
+	var life: float = 1.9 if job == "knight" else (2.1 if job == "monk" else 1.7)
+	ult_shows.append({"job": (job + "_ult") if (job == "knight" or job == "monk") else job, "pos": player_pos, "t": 0.0, "life": life, "sc": sc, "col": col, "tg": tg, "cracks": cracks, "seed": rng.randf() * 100.0, "p1": false})
 
 func update_ult_shows(delta: float) -> void:
+	update_ult_q(delta)
 	for u in ult_shows.duplicate():
 		u.t += delta
 		var k: float = u.t / u.life
@@ -4174,6 +4217,61 @@ func draw_ult_shows() -> void:
 		var sc: float = u.sc
 		var fade: float = 1.0 - smoothstep(0.7, 1.0, k)
 		match u.job:
+			"knight_ult":
+				var kt: float = u.t
+				if kt < 1.0:
+					var kc: float = clampf(kt / 0.35, 0.0, 1.0)
+					var br: float = (70.0 + 12.0 * sin(kt * 18.0)) * sc * kc
+					draw_circle(o, br, Color(0.5, 0.8, 1.0, 0.18 + 0.22 * kt))
+					for si in 12:
+						var sa: float = si * TAU / 12.0 + kt * 4.0
+						draw_arc(o, br, sa, sa + 0.34, 8, Color(1.0, 0.95, 0.7, 0.9 * kc), 7.0)
+					draw_arc(o, br + 8.0, 0, TAU, 40, Color(0.6, 0.85, 1.0, 0.8 * kc), 3.0)
+					for pi2 in 10:
+						var pa: float = pi2 * TAU / 10.0 + u.seed
+						var pr2: float = lerpf(240.0, br, fmod(kt * 1.4 + pi2 * 0.1, 1.0))
+						draw_circle(o + Vector2.from_angle(pa) * pr2, 4.0, Color(1.0, 0.95, 0.7, 0.8))
+				else:
+					var bk: float = clampf((kt - 1.0) / 0.9, 0.0, 1.0)
+					var bf: float = 1.0 - bk
+					var brad: float = 560.0 * sc * pow(bk, 0.55)
+					draw_circle(o, brad, Color(0.6, 0.85, 1.0, 0.25 * bf))
+					draw_arc(o, brad, 0, TAU, 64, Color(1, 1, 1, bf), 30.0 * bf + 3.0)
+					draw_arc(o, brad * 0.88, 0, TAU, 64, Color(1.0, 0.9, 0.5, 0.8 * bf), 14.0 * bf + 2.0)
+					draw_arc(o, brad * 0.7, 0, TAU, 64, Color(0.5, 0.8, 1.0, 0.6 * bf), 8.0 * bf)
+					for ri in 24:
+						var ra: float = ri * TAU / 24.0 + u.seed
+						draw_line(o + Vector2.from_angle(ra) * brad * 0.85, o + Vector2.from_angle(ra) * brad * 1.05, Color(1, 1, 1, 0.8 * bf), 4.0)
+			"monk_ult":
+				var tg3: Array = u.tg
+				for mi in tg3.size():
+					var md: float = 0.3 + minf(float(mi), 23.0) * 0.06
+					var mf: float = clampf((u.t - md) / 0.55, 0.0, 1.0)
+					var mp: Vector2 = tg3[mi]
+					if u.t < md - 0.05: continue
+					if mf < 1.0:
+						draw_circle(mp, 14.0 + 40.0 * mf * mf, Color(0.3, 0.05, 0.0, 0.25 + 0.3 * mf))
+						draw_arc(mp, 24.0 + 40.0 * (1.0 - mf), 0, TAU, 20, Color(1.0, 0.6, 0.2, 0.5 + 0.4 * mf), 3.0)
+						var moff := Vector2(-260, -720)
+						var mh: Vector2 = mp + moff * (1.0 - mf * mf)
+						for ti in 14:
+							var tf: float = float(ti) / 14.0
+							var tp: Vector2 = mh - moff.normalized() * tf * (120.0 + 240.0 * mf) + Vector2(sin(ti * 2.1 + u.t * 30.0) * 7.0 * tf, 0)
+							var tr: float = 24.0 - 21.0 * tf
+							draw_circle(tp, tr * 1.5, Color(1.0, 0.3, 0.05, 0.2 * (1.0 - tf)))
+							draw_circle(tp, tr, Color(1.0, 0.65 + 0.3 * (1.0 - tf), 0.15, 0.7 * (1.0 - tf)))
+						draw_circle(mh, 34.0, Color(1.0, 0.4, 0.05, 0.3))
+						draw_circle(mh, 24.0, Color(0.25, 0.1, 0.08))
+						for ki in 4:
+							draw_circle(mh + Vector2((ki - 1.5) * 9.0, -16.0), 6.0, Color(0.35, 0.15, 0.1))
+						draw_circle(mh, 14.0, Color(1.0, 0.8, 0.3, 0.9))
+					else:
+						var ek: float = clampf((u.t - md - 0.55) / 0.45, 0.0, 1.0)
+						if ek < 1.0:
+							draw_circle(mp, (30.0 + 80.0 * ek) * sc, Color(1.0, 0.5, 0.1, 0.6 * (1.0 - ek)))
+							draw_circle(mp, (16.0 + 40.0 * ek) * sc, Color(1.0, 0.95, 0.6, 0.9 * (1.0 - ek)))
+							draw_arc(mp, (40.0 + 110.0 * ek) * sc, 0, TAU, 24, Color(1.0, 0.7, 0.2, 1.0 - ek), 6.0)
+							draw_rect(Rect2(mp.x - 12.0 * (1.0 - ek), mp.y - 150.0 * ek, 24.0 * (1.0 - ek), 150.0 * ek), Color(1.0, 0.6, 0.2, 0.5 * (1.0 - ek)))
 			"monk":
 				var hh: float = clampf(k / 0.6, 0.0, 1.0)
 				for i in 46:
