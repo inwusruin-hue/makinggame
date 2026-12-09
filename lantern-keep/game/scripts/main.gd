@@ -2994,6 +2994,7 @@ func spawn_enemy(ang := -99.0) -> void:
 	e.position = e.position.clamp(Vector2(90, 100), WORLD - Vector2(90, 90))
 	e.target = lantern_pos
 	e.setup(pick_kind(), wave)
+	if wave >= 3 and randf() < 0.15: e.make_big()
 	e.died.connect(on_enemy_died)
 	e.hit_lantern.connect(on_lantern_hit)
 	e.hit_player.connect(on_player_hit)
@@ -3143,7 +3144,7 @@ func update_bolts(delta: float) -> void:
 		if done: bolts.erase(b)
 
 func body_r(e) -> float:
-	return {"slime": 20.0, "bat": 18.0, "spider": 22.0, "archer": 18.0, "ogre": 34.0, "boss": 66.0}.get(e.kind, 18.0)
+	return {"slime": 20.0, "bat": 18.0, "spider": 22.0, "archer": 18.0, "ogre": 34.0, "boss": 66.0}.get(e.kind, 18.0) * e.size_mult
 
 func reach_mult() -> float:
 	return minf(1.7, 0.85 + 0.03 * (level - 1) + 0.10 * rank + 0.015 * gear.size() + 0.05 * weapon_lv) * (2.0 if rank >= 2 else 1.0)

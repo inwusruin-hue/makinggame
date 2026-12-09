@@ -40,6 +40,14 @@ const NAMES := {
 	"ogre": {"fire": "Lava Ogre", "water": "Tidal Ogre", "wind": "Storm Ogre", "earth": "Boulder Ogre"}}
 const BOSS_NAMES := ["Grimhorn the Ravager", "Vael Stormcaller", "Morgath Ironjaw", "Seraphine the Hollow", "Ashmaw Devourer"]
 var mname := ""
+var size_mult := 1.0
+var big := false
+
+func make_big() -> void:
+	big = true
+	size_mult = 2.0
+	max_hp *= 3
+	hp = max_hp
 
 func setup(k: String, wave: int) -> void:
 	kind = k
@@ -197,7 +205,7 @@ func _legacy_draw() -> float:
 			bar_y = -40.0
 		"ogre", "boss":
 			var sc := 1.0 if kind == "ogre" else 1.8
-			draw_set_transform(Vector2.ZERO, 0.0, Vector2(sc, sc))
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2(sc, sc) * size_mult)
 			draw_rect(Rect2(-24, 26, 48, 6), Color(0, 0, 0, 0.35))
 			var c := _col(Color(0.45, 0.5, 0.3) if kind == "ogre" else Color(0.55, 0.22, 0.28))
 			draw_rect(Rect2(-18, 16, 12, 14), c.darkened(0.3))
@@ -214,11 +222,12 @@ func _legacy_draw() -> float:
 			draw_rect(Rect2(4, -20, 4, 6), Color.WHITE)
 			if kind == "boss":
 				draw_colored_polygon(PackedVector2Array([Vector2(-13, -36), Vector2(-13, -50), Vector2(-6, -42), Vector2(0, -54), Vector2(6, -42), Vector2(13, -50), Vector2(13, -36)]), Color(1.0, 0.85, 0.2))
-			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE * size_mult)
 			bar_y = -52.0 * sc - (12.0 if kind == "boss" else 0.0)
 	return bar_y
 
 func _draw() -> void:
+	if size_mult != 1.0: draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE * size_mult)
 	var bar_y := -34.0
 	var bob := sin(Time.get_ticks_msec() * 0.01 + position.x) * 2.0
 	var ai_t: float = Time.get_ticks_msec() * 0.001 + position.x * 0.02
@@ -257,7 +266,7 @@ func _draw() -> void:
 	draw_circle(Vector2(w / 2 + 7, bar_y + 3), 5, ec)
 	draw_arc(Vector2(w / 2 + 7, bar_y + 3), 5, 0, TAU, 12, Color.BLACK, 1.0)
 	var nmc := Color(1.0, 0.85, 0.4) if kind == "boss" else Color(0.85, 0.9, 1.0, 0.8)
-	var ntxt: String = Fx.L(mname)
+	var ntxt: String = (Fx.L("Giant") + " " if big else "") + Fx.L(mname)
 	draw_string(ThemeDB.fallback_font, Vector2(-w / 2, bar_y - 18), ntxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15 if kind == "boss" else 11, nmc)
 	var acc := Color(1.0, 0.4, 0.4) if curse_t > 0.0 else Color(0.8, 0.85, 0.9)
 	draw_string(ThemeDB.fallback_font, Vector2(-14, bar_y - 4), "AC %d" % cur_ac(), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, acc)

@@ -1,6 +1,7 @@
 extends RefCounted
 # Korean strings keyed by the exact English text
 const D := {
+	"Giant": "거대",
 	"Earth attunement +%d (damage vs earth monsters)": "대지 친화 +%d (땅 속성 몬스터에게 데미지)",
 	"Wind attunement +%d (damage vs wind monsters)": "바람 친화 +%d (바람 속성 몬스터에게 데미지)",
 	"Water attunement +%d (damage vs water monsters)": "물 친화 +%d (물 속성 몬스터에게 데미지)",
