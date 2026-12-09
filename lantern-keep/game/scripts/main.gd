@@ -2262,9 +2262,9 @@ func _process(delta: float) -> void:
 			lantern_hp = mini(lantern_max, lantern_hp + int(lantern_max * 0.04))
 	if lantern_hp <= 0: end_game(false)
 	# shake
-	shake = move_toward(shake, 0.0, 40.0 * delta)
-	cam.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake * 0.28 + cam_shift
-	cam_punch = move_toward(cam_punch, 0.0, 0.5 * delta)
+	shake = minf(move_toward(shake, 0.0, 55.0 * delta), 16.0)
+	cam.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake * 0.14 + cam_shift
+	cam_punch = minf(move_toward(cam_punch, 0.0, 0.5 * delta), 0.06)
 	cam.zoom = Vector2.ONE * (CAM_ZOOM + cam_punch * 0.5)
 	flash_t = maxf(0.0, flash_t - delta)
 	kill_t -= delta
@@ -3248,8 +3248,8 @@ func impact_sound(pos: Vector2, dmg: int) -> void:
 
 func hit_juice(pos: Vector2, dmg: int, col: Color) -> void:
 	impact_sound(pos, dmg)
-	if rings.size() < 50: add_ring(pos, col, 36.0 + minf(float(dmg), 400.0) * 0.18, 0.22)
-	shake = maxf(shake, 3.0 + minf(float(dmg) * 0.02, 10.0))
+	if rings.size() < 30: add_ring(pos, col, 36.0 + minf(float(dmg), 400.0) * 0.18, 0.22)
+	shake = maxf(shake, 2.0 + minf(float(dmg) * 0.012, 6.0))
 	if dmg >= 30:
 		cam_punch = maxf(cam_punch, minf(0.02 + dmg * 0.00008, 0.1))
 		if is_inside_tree() and dmg < 150: Fx.hitstop(get_tree(), 0.025)

@@ -435,13 +435,17 @@ static func damage_number(parent: Node, pos: Vector2, amount: int, crit := false
 		dn_live -= 1
 		l.queue_free())
 
+static var sp_live := 0
+
 static func sparks(parent: Node, pos: Vector2, dir: Vector2, big := false, col := Color(1.0, 0.9, 0.5)) -> void:
+	if sp_live > (30 if not big else 45): return
+	sp_live += 1
 	var p := CPUParticles2D.new()
 	p.position = pos
 	p.emitting = true
 	p.one_shot = true
 	p.explosiveness = 1.0
-	p.amount = int((18 if big else 8) * (0.6 + 0.9 * power))
+	p.amount = int((14 if big else 6) * (0.6 + 0.9 * power))
 	p.lifetime = 0.35
 	p.direction = dir
 	p.spread = 50.0
@@ -453,7 +457,9 @@ static func sparks(parent: Node, pos: Vector2, dir: Vector2, big := false, col :
 	p.z_index = 90
 	parent.add_child(p)
 	var tr: SceneTree = parent.get_tree() if parent.is_inside_tree() else null
+	p.tree_exited.connect(func(): sp_live -= 1)
 	if tr: tr.create_timer(0.6).timeout.connect(p.queue_free)
+	else: sp_live -= 1
 
 # ---- classic-style pixel humanoid (placeholder art) ----
 static func draw_person(ci: CanvasItem, p: Vector2, fx: float, robe: Color, skin: Color, hair: Color, flash := false, pose := "", a := 1.0) -> void:
