@@ -2315,6 +2315,7 @@ func _process(delta: float) -> void:
 	if chosen and not over and not catalog_on and "potion" in inv and (player_hp < player_max * 0.35 or lantern_hp < lantern_max * 0.35):
 		use_item(inv.find("potion"))
 	update_clones(delta)
+	update_whirl(delta)
 	update_boss_magic(delta)
 	update_meteors(delta)
 	update_eshots(delta)
@@ -3290,8 +3291,11 @@ func use_adv(e: int) -> void:
 				vfx_add("heaven", hl[0].position, f, 1.0)
 			adv_strike(1, b * 3, col, true, 0.4)
 		"Whirlwind":
-			adv_aoe(player_pos, 180.0, b, col, 0.0, 400.0)
-			adv_aoe(player_pos, 150.0, b, col.lightened(0.3), 0.0, 400.0)
+			whirl_t = 1.5 + 0.2 * atier
+			whirl_tick = 0.0
+			whirl_dmg = int(b * 0.35)
+			whirl_ang = facing.angle()
+			add_ring(player_pos, col, 190.0 * (1.5 if rank >= 2 else 1.0), 0.4)
 		"Shield Bash": adv_line(170.0, 70.0, int(b * 1.1), col, 1.5)
 		"Rally":
 			buff_t = 8.0
@@ -3572,6 +3576,35 @@ func ranger_f() -> void:
 	fx_burst(player_pos, Color(0.6, 0.35, 0.9), 8, 20.0, 150.0)
 	sfx("rise", 0.0, 0.7)
 	Fx.popup_text(self, player_pos, "SHADOW CLONE", Color(0.7, 0.5, 0.9))
+
+var whirl_t := 0.0
+var whirl_tick := 0.0
+var whirl_dmg := 0
+var whirl_ang := 0.0
+
+func update_whirl(delta: float) -> void:
+	if whirl_t <= 0.0: return
+	whirl_t -= delta
+	whirl_tick -= delta
+	var rad: float = 190.0 * (1.5 if rank >= 2 else 1.0)
+	var col: Color = JOBS[job].col
+	while whirl_tick <= 0.0:
+		whirl_tick += 0.11
+		whirl_ang += 1.1
+		facing = Vector2.from_angle(whirl_ang)
+		if absf(facing.x) > 0.1: face_x = signf(facing.x)
+		swing = 0.12
+		swing_len = 0.12
+		slashes.append({"pos": player_pos, "dir": facing, "t": 0.0, "life": 0.22})
+		for e in living():
+			var d: Vector2 = e.position - player_pos
+			if d.length() <= rad + body_r(e):
+				hit_enemy(e, whirl_dmg, d.normalized() if d.length() > 1.0 else facing, 260.0, col.lightened(0.4))
+		if beams.size() < 60:
+			beams.append({"a": player_pos, "b": player_pos + facing * rad, "t": 0.0, "life": 0.12})
+		sfx("slash", -1.0, randf_range(1.0, 1.5))
+		shake = maxf(shake, 5.0)
+	if whirl_t <= 0.0: add_ring(player_pos, col.lightened(0.3), rad, 0.3)
 
 func update_clones(delta: float) -> void:
 	for c in clones.duplicate():
