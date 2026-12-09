@@ -713,14 +713,25 @@ func _ready() -> void:
 	cl.add_child(svb2)
 	card_mode_btn = Button.new()
 	card_mode_btn.text = L("Auto Reward Select: Off")
-	card_mode_btn.position = Vector2(1090, 158)
+	card_mode_btn.position = Vector2(900, 100)
 	card_mode_btn.custom_minimum_size = Vector2(180, 30)
 	card_mode_btn.size = Vector2(180, 30)
 	card_mode_btn.focus_mode = Control.FOCUS_NONE
 	card_mode_btn.pressed.connect(cycle_card_mode)
 	cl.add_child(card_mode_btn)
 	prio_box = VBoxContainer.new()
-	prio_box.position = Vector2(1090, 192)
+	prio_hide_btn = Button.new()
+	prio_hide_btn.text = L("Hide list")
+	prio_hide_btn.position = Vector2(900, 132)
+	prio_hide_btn.custom_minimum_size = Vector2(180, 26)
+	prio_hide_btn.size = Vector2(180, 26)
+	prio_hide_btn.focus_mode = Control.FOCUS_NONE
+	prio_hide_btn.visible = false
+	prio_hide_btn.pressed.connect(func():
+		prio_hidden = not prio_hidden
+		build_prio())
+	cl.add_child(prio_hide_btn)
+	prio_box.position = Vector2(900, 162)
 	prio_box.add_theme_constant_override("separation", 2)
 	prio_box.visible = false
 	cl.add_child(prio_box)
@@ -3436,6 +3447,8 @@ var card_mode_btn: Button
 
 var prio: Array = ["atk", "mag", "str", "dex", "con", "int", "wis", "cd", "castle", "speed", "drop", "restore"]
 var prio_box: VBoxContainer
+var prio_hide_btn: Button
+var prio_hidden := false
 
 func cycle_card_mode() -> void:
 	card_mode = (card_mode + 1) % 5
@@ -3457,8 +3470,11 @@ func prio_up(i: int) -> void:
 func build_prio() -> void:
 	if prio_box == null: return
 	for ch in prio_box.get_children(): ch.queue_free()
-	prio_box.visible = card_mode == 4
-	if card_mode != 4: return
+	prio_box.visible = card_mode == 4 and not prio_hidden
+	if prio_hide_btn != null:
+		prio_hide_btn.visible = card_mode == 4
+		prio_hide_btn.text = L("Show list") if prio_hidden else L("Hide list")
+	if card_mode != 4 or prio_hidden: return
 	var hl := Label.new()
 	hl.text = L("Priority (click = move up)")
 	hl.add_theme_font_size_override("font_size", 12)

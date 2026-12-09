@@ -457,4 +457,6 @@ const D := {
 	"Kills %d    Keep: %s    Char Lv %d": "처치 %d    성: %s    캐릭터 Lv %d",
 	"Needs level %d": "레벨 %d 필요",
 	"Raise your level to enhance more": "레벨을 올려야 더 강화할 수 있어요",
+	"Hide list": "목록 숨기기",
+	"Show list": "목록 보기",
 }
