@@ -1289,6 +1289,7 @@ func _input(event: InputEvent) -> void:
 			elif event.keycode == KEY_W: pick_card(1)
 			elif event.keycode == KEY_E: pick_card(2)
 			return
+		if event.keycode == KEY_F9: Fx.base_skin = not Fx.base_skin
 		if event.keycode == KEY_V: toggle_auto()
 		if event.keycode == KEY_Y: spin_slot()
 		if event.keycode == KEY_C: use_ult()
@@ -5964,6 +5965,7 @@ func _draw() -> void:
 		draw_circle(cpos, 6, Color(1.0, 0.82, 0.2))
 		draw_arc(cpos, 3.5, 0.4, 2.6, 8, Color(1.0, 0.97, 0.7), 1.5)
 	Fx.face_vy = 0.0
+	Fx.player_draw = false
 	Fx.hero_tier = 0
 	var cp := cleric_pos()
 	if job != "cleric":
@@ -5972,6 +5974,7 @@ func _draw() -> void:
 		draw_line(cp + Vector2(-8, 2), cp + Vector2(-22, -12), Color(0.45, 0.3, 0.12), 3)
 	face_vis = lerpf(face_vis, facing.y, 0.18)
 	Fx.face_vy = face_vis
+	Fx.player_draw = true
 	Fx.hero_tier = mini(3, (1 if level >= 10 else 0) + (1 if level >= 20 else 0) + (1 if rank >= 2 else 0))
 	for n in notes:
 		var np: Vector2 = n.pos
@@ -6003,6 +6006,7 @@ func _draw() -> void:
 		Fx.draw_hero(self, cl.pos, face_x, job, false, "", 0.55 * minf(1.0, cl.t))
 	var pose := "kick" if (kick_t > 0.0 or thunder_t > 0.55) else ("punch" if punch_t > 0.0 else "")
 	Fx.draw_hero(self, player_pos + Vector2(0, jump_y), face_x, job, false, pose, palpha)
+	Fx.player_draw = false
 	draw_weapon(palpha)
 	weapon_glow()
 	if shield_t > 0.0:

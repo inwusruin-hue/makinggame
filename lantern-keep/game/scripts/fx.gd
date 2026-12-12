@@ -18,6 +18,8 @@ static var power := 0.0
 static var int_mult := 1.0
 static var use_sprites := true
 static var pixel_skin := true
+static var base_skin := true  # new base-character look for the player (F9 switches back to the old art)
+static var player_draw := false
 static var _tex := {}
 static var punch_prog := 1.0
 static var hero_moving := false
@@ -158,11 +160,19 @@ static func ai_hero(ci: CanvasItem, p: Vector2, fx: float, style: String, pose: 
 		tilt += ln.x
 		off.x += sgn * ln.y
 	var sc := (0.75 + 0.02 * hero_tier)
-	var px: bool = pixel_skin and tex("px_" + style) != null
-	var name := ("px_" if px else "ai_") + style
+	var is_base: bool = base_skin and player_draw and tex("px_base") != null
+	var tstyle: String = "base" if is_base else style
+	var px: bool = is_base or (pixel_skin and tex("px_" + style) != null)
+	var name := ("px_" if px else "ai_") + tstyle
 	var gsc := sc
-	if px: sc *= 128.0 / 100.0
-	if face_vy < -0.45 and tex(name + "_back") != null: name += "_back"
+	if is_base: sc *= 1.067
+	elif px: sc *= 128.0 / 100.0
+	if is_base:
+		if face_vy > 0.8: name += "_front"
+		elif face_vy > 0.3: name += "_df"
+		elif face_vy < -0.8: name += "_back"
+		elif face_vy < -0.3: name += "_db"
+	elif face_vy < -0.45 and tex(name + "_back") != null: name += "_back"
 	elif face_vy > 0.5 and tex(name + "_front") != null: name += "_front"
 	# glow behind the sprite for rare / epic gear
 	if rares + epics > 0:
@@ -171,7 +181,20 @@ static func ai_hero(ci: CanvasItem, p: Vector2, fx: float, style: String, pose: 
 			ai_draw(ci, name, feet, flip, gcol, sc * 1.03, bob, tilt, sx, sy, off + d)
 	var gh := 128.0 * gsc
 	var gfeet := feet + off + Vector2(0, bob)
-	var gview: String = name.substr(("ai_" + style).length())
+	var gview: String = name.substr(("ai_" + tstyle).length())
+	if is_base and gview == "_df": gview = "_front"
+	elif is_base and gview == "_db": gview = "_back"
+	var base_walk := ""
+	if is_base and hero_moving:
+		var vtag := "s"
+		if gview == "_front": vtag = "f"
+		elif gview == "_back": vtag = "b"
+		var wph: float = (tm if walk_override < 0.0 else walk_override) * 13.0
+		base_walk = "base_walk_%s_%d" % [vtag, int(fposmod(wph, TAU) / TAU * 6.0) % 6]
+		if tex(base_walk) == null: base_walk = ""
+		else:
+			bob = 0.0; tilt = 0.0; sx = 1.0; sy = 1.0
+			gfeet = feet + off
 	gear_overlay_t(ci, gfeet, gh, flip, a, gview, true, tilt, sx, sy)
 	if rage_aura:
 		# flame aura that hugs the body outline, like a super form: stacked tinted copies of the sprite that lick upward
@@ -187,7 +210,9 @@ static func ai_hero(ci: CanvasItem, p: Vector2, fx: float, style: String, pose: 
 		for ei in 14:
 			var ph3 := fmod(tm * 1.3 + ei * 0.29, 1.0)
 			ci.draw_circle(p + Vector2(sin(ei * 2.7 + tm * 3.0) * 20.0, 28.0 - ph3 * 80.0), 3.2 * (1.0 - ph3) + 0.6, Color(spk[0], spk[1] + 0.4 * ph3, spk[2], (1.0 - ph3) * a))
-	if hero_moving:
+	if base_walk != "":
+		ai_draw(ci, base_walk, feet, flip, col, sc, 0.0, 0.0, 1.0, 1.0, off)
+	elif hero_moving:
 		var robed: bool = style == "wizard" or style == "cleric"
 		ai_draw_walk(ci, name, feet, flip, col, sc, bob, tilt, sx, sy, off, (tm if walk_override < 0.0 else walk_override) * 13.0, 3.0 if robed else 6.0, 0.25 if robed else 0.5)
 	else:
