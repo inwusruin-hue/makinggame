@@ -58,6 +58,25 @@ static func shadow(ci: CanvasItem, pos: Vector2, r: float, a: float) -> void:
 
 static var gear_tier := {}
 static var rage_aura := false
+# job-mode aura colours (outer -> inner), one per class; knight keeps the original crimson flame
+const AURA_BASE := {
+	"knight": [Color(0.8, 0.02, 0.0), Color(1.0, 0.1, 0.03), Color(1.0, 0.35, 0.06), Color(1.0, 0.7, 0.2)],
+	"monk": [Color(0.6, 0.15, 0.0), Color(0.95, 0.35, 0.0), Color(1.0, 0.6, 0.1), Color(1.0, 0.85, 0.35)],
+	"ranger": [Color(0.35, 0.0, 0.5), Color(0.55, 0.1, 0.8), Color(0.75, 0.3, 1.0), Color(0.9, 0.7, 1.0)],
+	"bowman": [Color(0.0, 0.45, 0.25), Color(0.1, 0.7, 0.4), Color(0.4, 0.95, 0.6), Color(0.85, 1.0, 0.8)],
+	"cleric": [Color(0.7, 0.55, 0.05), Color(1.0, 0.8, 0.2), Color(1.0, 0.92, 0.5), Color(1.0, 1.0, 0.85)],
+	"wizard": [Color(0.05, 0.1, 0.6), Color(0.15, 0.3, 0.95), Color(0.35, 0.6, 1.0), Color(0.8, 0.92, 1.0)],
+}
+const AURA_SPARK := {"knight": [1.0, 0.4, 0.08], "monk": [1.0, 0.55, 0.1], "ranger": [0.7, 0.2, 1.0], "bowman": [0.3, 0.9, 0.5], "cleric": [1.0, 0.85, 0.3], "wizard": [0.3, 0.55, 1.0]}
+const AURA_A := [0.28, 0.38, 0.5, 0.55]
+static func aura_layers(style: String) -> Array:
+	var cols: Array = AURA_BASE.get(style, AURA_BASE["knight"])
+	var sizes := [1.20, 1.13, 1.08, 1.04]
+	var out: Array = []
+	for i in 4:
+		var c: Color = cols[i]
+		out.append([sizes[i], Color(c.r, c.g, c.b, AURA_A[i]), 1.3 * i])
+	return out
 static var hero_rank := 0
 const GEAR_SLOTS_FX := ["cape", "armor", "helm", "gloves", "boots"]
 const KO := preload("res://scripts/ko.gd")
@@ -156,7 +175,7 @@ static func ai_hero(ci: CanvasItem, p: Vector2, fx: float, style: String, pose: 
 	gear_overlay_t(ci, gfeet, gh, flip, a, gview, true, tilt, sx, sy)
 	if rage_aura:
 		# flame aura that hugs the body outline, like a super form: stacked tinted copies of the sprite that lick upward
-		var layers := [[1.20, Color(0.8, 0.02, 0.0, 0.28), 0.0], [1.13, Color(1.0, 0.1, 0.03, 0.38), 1.3], [1.08, Color(1.0, 0.35, 0.06, 0.5), 2.6], [1.04, Color(1.0, 0.7, 0.2, 0.55), 3.9]]
+		var layers := aura_layers(style)
 		for ly in layers:
 			var wob: float = sin(tm * 11.0 + float(ly[2])) * 2.5
 			var rise: float = (3.0 + 4.0 * (0.5 + 0.5 * sin(tm * 8.0 + float(ly[2])))) * float(ly[0])
@@ -164,9 +183,10 @@ static func ai_hero(ci: CanvasItem, p: Vector2, fx: float, style: String, pose: 
 			lc.a *= a
 			ai_draw(ci, name + "_sil", feet, flip, lc, sc * float(ly[0]), bob - rise, tilt, sx, sy, off + Vector2(wob, 0.0))
 			ai_draw(ci, name + "_sil", feet, flip, Color(lc.r, lc.g, lc.b, lc.a * 0.6), sc * float(ly[0]) * 0.98, bob - rise * 1.8, tilt, sx, sy, off + Vector2(-wob, 0.0))
+		var spk: Array = AURA_SPARK.get(style, [1.0, 0.4, 0.08])
 		for ei in 14:
 			var ph3 := fmod(tm * 1.3 + ei * 0.29, 1.0)
-			ci.draw_circle(p + Vector2(sin(ei * 2.7 + tm * 3.0) * 20.0, 28.0 - ph3 * 80.0), 3.2 * (1.0 - ph3) + 0.6, Color(1.0, 0.4 + 0.4 * ph3, 0.08, (1.0 - ph3) * a))
+			ci.draw_circle(p + Vector2(sin(ei * 2.7 + tm * 3.0) * 20.0, 28.0 - ph3 * 80.0), 3.2 * (1.0 - ph3) + 0.6, Color(spk[0], spk[1] + 0.4 * ph3, spk[2], (1.0 - ph3) * a))
 	if hero_moving:
 		var robed: bool = style == "wizard" or style == "cleric"
 		ai_draw_walk(ci, name, feet, flip, col, sc, bob, tilt, sx, sy, off, (tm if walk_override < 0.0 else walk_override) * 13.0, 3.0 if robed else 6.0, 0.25 if robed else 0.5)

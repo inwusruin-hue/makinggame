@@ -2572,7 +2572,7 @@ func _process(delta: float) -> void:
 		gt[str(gsl).to_lower().replace(" ", "")] = 2 if gear[gsl].epic else 1
 	Fx.gear_tier = gt
 	Fx.gear_job = job
-	Fx.rage_aura = passive_on and (job == "knight" or job == "ranger" or job == "monk")
+	Fx.rage_aura = passive_on
 	if atk_cd > last_atk_cd + 0.01:
 		atk_anim = 0.3
 		Fx.atk_side = 1 - Fx.atk_side
@@ -2778,9 +2778,9 @@ func _process(delta: float) -> void:
 			if slot_btn != null: slot_btn.visible = true
 			if wave % Data.ACT_LEN == 0:
 				gold += bonus * 4
-				timer = 45.0
+				timer = 1.0
 				Fx.popup_text(self, player_pos + Vector2(0, -110), L("ACT %d CLEARED!  +%dg") % [act_idx() + 1, bonus * 4], Color(1.0, 0.9, 0.3))
-				show_tip(L("Rest stop: shop, gear and castle upgrades. The next act starts in 45 seconds."))
+				show_tip(L("Act cleared! The next wave starts right away. Open the shop with B any time."))
 				if not shop_open: toggle_shop()
 			save_game()
 			lantern_hp = mini(lantern_max, lantern_hp + int(lantern_max * 0.04))
@@ -3749,7 +3749,19 @@ func process_strikes(delta: float) -> void:
 			if Fx.player_visible and bb.pos.distance_to(player_pos) < bb.r:
 				on_player_hit(bb.dmg)
 			if bb.pos.distance_to(lantern_pos) < bb.r + 50.0:
-				on_lantern_hit(bb.dmg)
+				on_lantern_hit(capped_strike_dmg(bb.dmg))
+
+# boss lightning can never take more than 8% of castle max HP per hit, nor 15% within any 3 seconds
+var strike_log: Array = []
+func capped_strike_dmg(d: int) -> int:
+	var now := Time.get_ticks_msec() / 1000.0
+	strike_log = strike_log.filter(func(x): return now - x[0] < 3.0)
+	var used := 0
+	for x in strike_log: used += int(x[1])
+	var dd := mini(d, int(lantern_max * 0.08))
+	dd = maxi(0, mini(dd, int(lantern_max * 0.15) - used))
+	strike_log.append([now, dd])
+	return dd
 
 func update_boss_magic(delta: float) -> void:
 	update_mutants(delta)

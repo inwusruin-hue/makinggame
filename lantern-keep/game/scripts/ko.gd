@@ -696,7 +696,7 @@ const D := {
 	"Shielded monsters. Lava erupts now and then.": "보호막 몬스터가 나옵니다. 가끔 용암이 터집니다.",
 	"ACT %d: %s": "%d막: %s",
 	"ACT %d CLEARED!  +%dg": "%d막 클리어!  +%dg",
-	"Rest stop: shop, gear and castle upgrades. The next act starts in 45 seconds.": "정비 시간: 상점, 장비, 성 강화를 하세요. 45초 뒤 다음 막이 시작됩니다.",
+	"Act cleared! The next wave starts right away. Open the shop with B any time.": "막 클리어! 바로 다음 웨이브가 시작됩니다. 상점은 B키로 열 수 있어요.",
 	"Ember Set": "불씨 세트",
 	"Frost Set": "서리 세트",
 	"Storm Set": "폭풍 세트",
