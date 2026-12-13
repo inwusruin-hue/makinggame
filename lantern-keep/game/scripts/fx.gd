@@ -2,7 +2,7 @@ class_name Fx
 extends RefCounted
 static var base_speed := 1.0
 static var barrier_r := 0.0
-static var lantern_pos := Vector2(1280, 720)
+static var lantern_pos := Vector2(900, 506)
 static var dmg_mult := 1.0
 static var skill_boost := 1.0
 static var temp_mult := 1.0
@@ -165,10 +165,11 @@ static func ai_hero(ci: CanvasItem, p: Vector2, fx: float, style: String, pose: 
 		tilt += ln.x
 		off.x += sgn * ln.y
 	var sc := (0.75 + 0.02 * hero_tier)
-	var is_base: bool = base_skin and player_draw and tex("px_base") != null
-	var tstyle: String = "base" if is_base else style
+	var job_skin: bool = base_skin and player_draw and tex("pj_" + style) != null  # per-job 8-direction look
+	var is_base: bool = base_skin and player_draw and (job_skin or tex("px_base") != null)
+	var tstyle: String = style if job_skin else ("base" if is_base else style)
 	var px: bool = is_base or (pixel_skin and tex("px_" + style) != null)
-	var name := ("px_" if px else "ai_") + tstyle
+	var name := ("pj_" if job_skin else ("px_" if px else "ai_")) + tstyle
 	var gsc := sc
 	if is_base: sc *= 1.067
 	elif px: sc *= 128.0 / 100.0
@@ -190,7 +191,7 @@ static func ai_hero(ci: CanvasItem, p: Vector2, fx: float, style: String, pose: 
 	if is_base and gview == "_df": gview = "_front"
 	elif is_base and gview == "_db": gview = "_back"
 	var base_walk := ""
-	if is_base and hero_moving:
+	if is_base and not job_skin and hero_moving:
 		var vtag := "s"
 		if gview == "_front": vtag = "f"
 		elif gview == "_back": vtag = "b"

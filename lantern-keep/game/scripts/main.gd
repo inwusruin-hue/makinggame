@@ -2,7 +2,7 @@ extends Node2D
 ## Lantern Keep prototype: day (prep) -> night (waves), Monk with 3-hit combo.
 
 const DAY_TIME := 1.0
-const WORLD := Vector2(2560, 1440)
+const WORLD := Vector2(1800, 1012)  # 12-13: map shrunk ~30% so the whole field fits on one screen
 const JOBS := {
 	"monk": {"name": "Ironfist", "desc": "Punch combo\nChain kick, Dragon\nFocus, Whirl", "robe": Color(0.9, 0.55, 0.2), "hair": Color(0.1, 0.1, 0.1), "col": Color(1.0, 0.7, 0.2), "skills": [["Chain Kick", 4.0], ["Dragon", 6.0], ["Focus", 12.0], ["Whirl", 9.0]]},
 	"knight": {"name": "Bladeguard", "desc": "Sword swings\nSlayer, War cry\nIron wall, Charge", "robe": Color(0.55, 0.62, 0.75), "hair": Color(0.35, 0.25, 0.15), "col": Color(0.7, 0.8, 1.0), "skills": [["Slayer", 5.0], ["War Cry", 10.0], ["Iron Wall", 15.0], ["Charge", 9.0]]},
@@ -660,7 +660,7 @@ var stab_t := 0.0
 var stealth_t := 0.0
 var clones: Array = []
 var facing := Vector2.RIGHT
-var lantern_pos := Vector2(1280, 720)
+var lantern_pos := Vector2(900, 506)
 var lantern_hp := 50
 var aim_mark = null
 var recent_items: Array = []
@@ -742,13 +742,12 @@ func _ready() -> void:
 		var sg = load("res://sfx/hit_%s.wav" % jk2)
 		if sg is AudioStream: sounds["sig_" + jk2] = sg
 	cam = Camera2D.new()
-	cam.position = player_pos
+	cam.position = WORLD * 0.5
 	cam.limit_left = 0
 	cam.limit_top = 0
 	cam.limit_right = int(WORLD.x)
 	cam.limit_bottom = int(WORLD.y)
-	cam.position_smoothing_enabled = true
-	cam.position_smoothing_speed = 5.0
+	cam.position_smoothing_enabled = false
 	add_child(cam)
 	var cl := CanvasLayer.new()
 	cl.name = "CL"
@@ -1215,6 +1214,12 @@ func _ready() -> void:
 	card_row = HBoxContainer.new()
 	card_row.add_theme_constant_override("separation", 20)
 	cvb.add_child(card_row)
+	reroll_btn = Button.new()
+	reroll_btn.add_theme_font_size_override("font_size", 22)
+	reroll_btn.custom_minimum_size = Vector2(260, 48)
+	reroll_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	reroll_btn.pressed.connect(reroll_cards)
+	cvb.add_child(reroll_btn)
 	card_box.visible = false
 	cl.add_child(card_box)
 	add_child(cl)
@@ -1288,6 +1293,7 @@ func _input(event: InputEvent) -> void:
 			if event.keycode == KEY_Q: pick_card(0)
 			elif event.keycode == KEY_W: pick_card(1)
 			elif event.keycode == KEY_E: pick_card(2)
+			elif event.keycode == KEY_R: reroll_cards()
 			return
 		if event.keycode == KEY_F9: Fx.base_skin = not Fx.base_skin
 		if event.keycode == KEY_V: toggle_auto()
@@ -1361,8 +1367,15 @@ func auto_orbit(delta: float) -> Vector2:
 	var want := AUTO_R * 0.95 + 40.0 * sin(Time.get_ticks_msec() * 0.0007)
 	var radial := rv.normalized() * clampf((want - rv.length()) / 60.0, -1.0, 1.0)
 	return (tang + radial).normalized()
-const CAM_ZOOM := 0.75
+const CAM_ZOOM := 0.7111  # 1280/1800: whole map visible, fixed camera
 var card_t := 0.0
+var chest_tier := 0  # 0 common 1 rare 2 hero 3 legend (the lantern chest that holds the cards)
+var reroll_left := 1
+var reroll_act := -1
+var reroll_btn: Button
+const CHEST_NAMES := ["Common", "Rare", "Hero", "Legend"]
+const CHEST_COL := [Color(0.95, 0.95, 1.0), Color(0.45, 0.7, 1.0), Color(0.75, 0.5, 1.0), Color(1.0, 0.82, 0.3)]
+const CHEST_MULT := [1.0, 1.25, 1.6, 2.2]
 var card_title: Label
 
 func enemy_in_reach() -> bool:
@@ -2557,7 +2570,7 @@ func _process(delta: float) -> void:
 	Fx.player_solid = chosen and not over
 	if card_box.visible:
 		card_t -= delta / maxf(Engine.time_scale, 0.01)
-		if card_title != null: card_title.text = L("Level up! Pick a reward  (Q/W/E, auto-pick in %d)") % maxi(0, ceili(card_t))
+		if card_title != null: card_title.text = L("Fate Lantern Chest") + " - " + L(CHEST_NAMES[chest_tier]) + "   (%d)" % maxi(0, ceili(card_t))
 		if card_t <= 0.0 and cur_cards.size() > 0: pick_card(best_card_idx())
 	if paused or not chosen or choosing:
 		queue_redraw()
@@ -2795,7 +2808,7 @@ func _process(delta: float) -> void:
 	flash_t = maxf(0.0, flash_t - delta)
 	kill_t -= delta
 	if kill_t <= 0.0: kill_streak = 0
-	cam.position = player_pos
+	cam.position = WORLD * 0.5  # fixed camera: the whole field is always in view
 	hud.text = "LV.%d  " % level + L(L("%s   Wave %d  [%s %d]") % [L(JOBS[job].name), wave, phase, int(maxf(timer, 0))])
 	queue_redraw()
 	hudc.queue_redraw()
@@ -3185,7 +3198,7 @@ func retry_wave(drop := 0) -> void:
 	phase = "day"
 	timer = 3.0
 	to_spawn = 0
-	player_pos = Vector2(1180, 720)
+	player_pos = Vector2(800, 506)
 
 func cleric_pos() -> Vector2:
 	return lantern_pos + Vector2(96, 76)
@@ -3875,7 +3888,7 @@ func on_lantern_hit(d: int) -> void:
 
 func spawn_boss() -> void:
 	var e := Enemy.new()
-	e.position = Vector2(1280, 160)
+	e.position = Vector2(900, 160)
 	e.target = lantern_pos
 	e.setup("boss", wave)
 	e.died.connect(on_enemy_died)
@@ -3884,7 +3897,7 @@ func spawn_boss() -> void:
 	add_child(e)
 	enemies.append(e)
 	boss_ref = e
-	Fx.popup_text(self, Vector2(1280, 260), "BOSS APPEARS!", Color(1.0, 0.3, 0.3))
+	Fx.popup_text(self, Vector2(900, 260), "BOSS APPEARS!", Color(1.0, 0.3, 0.3))
 	sfx("boom", 4.0, 0.6)
 
 func spawn_enemy(ang := -99.0) -> void:
@@ -5477,8 +5490,24 @@ const CARD_COL := {"str": "#55e055", "dex": "#ffd84a", "con": "#ff9a3c", "int": 
 	"atk": "#ffb08a", "mag": "#9aa0ff", "castle": "#c9b79a", "speed": "#7ff0e0", "cd": "#f0f08a", "drop": "#ffc85a", "restore": "#8affb0",
 	"m_fire": "#ff8a3c", "m_water": "#4cc4ff", "m_wind": "#8affd0", "m_earth": "#c8a060"}
 
-func show_cards() -> void:
+func roll_chest() -> int:
+	var r := randf()
+	var t := 3 if r < 0.02 else (2 if r < 0.12 else (1 if r < 0.40 else 0))
+	if wave > 0 and wave % 10 == 0: t = maxi(t, 2)  # act boss chest: hero tier or better
+	return t
+
+func reroll_cards() -> void:
+	if not card_box.visible or reroll_left <= 0: return
+	reroll_left -= 1
+	show_cards(true)
+
+func show_cards(again := false) -> void:
 	choosing = true
+	var act := int((maxi(wave, 1) - 1) / 10)
+	if act != reroll_act:
+		reroll_act = act
+		reroll_left = 1
+	chest_tier = roll_chest()
 	for ch in card_row.get_children(): ch.queue_free()
 	var pool: Array = CARDS.duplicate()
 	pool.append(CARDS[7 + ["str", "dex", "con", "int", "wis"].find(MAIN_STAT[job])])
@@ -5498,7 +5527,7 @@ func show_cards() -> void:
 		if c.id == "mag" and not (job == "wizard" or job == "cleric"): continue
 		if c.id == "atk" and (job == "wizard" or job == "cleric"): continue
 		if cur_cards.size() >= 3: break
-		var val := randi_range(c.lo, c.hi) if c.hi > 0 else 0
+		var val := int(round(float(randi_range(c.lo, c.hi)) * float(CHEST_MULT[chest_tier]))) if c.hi > 0 else 0
 		var ctext: String = (L(c.desc) % val) if c.hi > 0 else L(c.desc)
 		var cname: String = L(c.name)
 		if STAT_INFO.has(c.id):
@@ -5553,6 +5582,14 @@ func show_cards() -> void:
 		card_row.add_child(b)
 	card_t = 5.0
 	card_box.visible = true
+	card_title.text = L("Fate Lantern Chest") + " - " + L(CHEST_NAMES[chest_tier])
+	card_title.add_theme_color_override("font_color", CHEST_COL[chest_tier])
+	reroll_btn.text = L("Reopen") + " (R) %d" % reroll_left
+	reroll_btn.disabled = reroll_left <= 0
+	if not again or chest_tier >= 1:
+		flash_t = 0.12 + 0.05 * chest_tier
+		add_ring(player_pos, CHEST_COL[chest_tier], 120.0 + 60.0 * chest_tier, 0.5)
+		sfx("chime", 0.0, 0.9 + 0.15 * chest_tier)
 
 func best_card_idx() -> int:
 	# no manual pick in time: choose what suits the class (main stat, then its attack type)
@@ -6576,7 +6613,7 @@ func _draw_hud() -> void:
 	if flash_t > 0.0:
 		hudc.draw_rect(Rect2(0, 0, 1280, 720), Color(1, 1, 1, flash_t * 1.2))
 	# minimap (top right): castle, hero, monsters, boss
-	var mm := Rect2(1090, 50, 180, 101)
+	var mm := Rect2(-400, -400, 180, 101)  # minimap hidden: the whole field is always on screen
 	var ms := mm.size.x / WORLD.x
 	hudc.draw_rect(mm.grow(3), Color(0, 0, 0, 0.8))
 	hudc.draw_rect(mm, Color(0.1, 0.11, 0.15, 0.92))
