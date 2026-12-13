@@ -4,7 +4,7 @@ extends Node2D
 const DAY_TIME := 1.0
 const WORLD := Vector2(2200, 1238)  # 12-13: map shrunk ~30% so the whole field fits on one screen
 # 12-13: ranger(야행자)/cleric(찬송사) retired from play (data kept so old code/refs/revival still work)
-const RETIRED_JOBS := ["ranger", "cleric"]
+const RETIRED_JOBS := ["ranger", "cleric", "monk"]
 const JOBS := {
 	"monk": {"name": "Ironfist", "desc": "Punch combo\nChain kick, Dragon\nFocus, Whirl", "robe": Color(0.9, 0.55, 0.2), "hair": Color(0.1, 0.1, 0.1), "col": Color(1.0, 0.7, 0.2), "skills": [["Chain Kick", 4.0], ["Dragon", 6.0], ["Focus", 12.0], ["Whirl", 9.0]]},
 	"knight": {"name": "Bladeguard", "desc": "Sword swings\nSlayer, War cry\nIron wall, Charge", "robe": Color(0.55, 0.62, 0.75), "hair": Color(0.35, 0.25, 0.15), "col": Color(0.7, 0.8, 1.0), "skills": [["Slayer", 5.0], ["War Cry", 10.0], ["Iron Wall", 15.0], ["Charge", 9.0]]},
@@ -1172,7 +1172,7 @@ func _ready() -> void:
 	var srow := HBoxContainer.new()
 	srow.add_theme_constant_override("separation", 14)
 	svb.add_child(srow)
-	for jk in ["monk", "knight", "bowman", "wizard"]:
+	for jk in ["knight", "bowman", "wizard"]:
 		var jb := Button.new()
 		jb.text = L("%s\n\n%s" % [L(JOBS[jk].name), L(JOBS[jk].desc)]) + "\n\n" + L("Character Lv %d") % char_lv_of(int(ck.get(jk, 0)))
 		jb.custom_minimum_size = Vector2(190, 190)
@@ -2134,7 +2134,7 @@ func build_shop() -> void:
 				shop_card("keep", "Sky Palace", "Top tier. Keep enhancing forever.", "MAX", false, func(): pass)
 		3:
 			if rank == 0:
-				for jk in ["monk", "knight", "bowman", "wizard"]:
+				for jk in ["knight", "bowman", "wizard"]:
 					if jk != job: shop_card("class", L("Learn %s") % JOBS[jk].skills[0][0], L("Class change: use %s's first skill (key T). Needs Lv 10 and act 2 cleared (wave 20).") % L(JOBS[jk].name), "400g", wave >= Data.CHANGE_WAVE and level >= 10 and gold >= 400, class_change.bind(jk))
 			if rank == 1: pass
 			if rank < 2:
