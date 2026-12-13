@@ -109,7 +109,7 @@ var tip_t := 0.0
 
 func show_tip(t: String) -> void:
 	tip_text = t
-	tip_t = 9.0
+	tip_t = 3.5
 	sfx("note", -2.0, 1.4)
 var earrings := 0
 var elem_pick := ""
@@ -3009,8 +3009,16 @@ func on_skill_cast() -> void:
 	if has_legend():
 		var lp: Array = living()
 		lp.shuffle()
+		# job-specific legendary effect (12-13: the blue meteor belongs to the wizard only)
 		for i in mini(3, lp.size()):
-			meteors.append({"e": lp[i], "t": -0.1 * i, "pos": lp[i].position, "mini": true})
+			if job == "wizard":
+				meteors.append({"e": lp[i], "t": -0.1 * i, "pos": lp[i].position, "mini": true})
+			elif job == "bowman":
+				beams.append({"a": player_pos + Vector2(0, -30), "b": lp[i].position, "t": 0.0, "life": 0.25})
+				hit_enemy(lp[i], int(adv_base() * 0.5), (lp[i].position - player_pos).normalized(), 120.0, Color(0.6, 1.0, 0.5))
+			else:
+				add_ring(lp[i].position, Color(1.0, 0.35, 0.25), 70.0, 0.3)
+				hit_enemy(lp[i], int(adv_base() * 0.5), (lp[i].position - player_pos).normalized(), 220.0, Color(1.0, 0.45, 0.3))
 
 func drop_gear(epic: bool, pos: Vector2, legend := false) -> void:
 	# rare every 3rd wave, epic from bosses (3%): auto-equipped if better than the current piece in that slot
@@ -3918,7 +3926,7 @@ func on_lantern_hit(d: int) -> void:
 
 func spawn_boss() -> void:
 	var e := Enemy.new()
-	e.position = Vector2(1100, 170)
+	e.position = Vector2(1100, 300)
 	e.target = lantern_pos
 	e.setup("boss", wave)
 	e.died.connect(on_enemy_died)
@@ -3927,7 +3935,7 @@ func spawn_boss() -> void:
 	add_child(e)
 	enemies.append(e)
 	boss_ref = e
-	Fx.popup_text(self, Vector2(1100, 270), "BOSS APPEARS!", Color(1.0, 0.3, 0.3))
+	Fx.popup_text(self, Vector2(1100, 420), "BOSS APPEARS!", Color(1.0, 0.3, 0.3))
 	sfx("boom", 4.0, 0.6)
 
 func spawn_enemy(ang := -99.0) -> void:
@@ -6423,7 +6431,6 @@ func _draw_hud() -> void:
 		hds(font, Vector2(520, 64), L("BARRIER %d/%d") % [barrier_hp, barrier_max], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
 	else:
 		hds(font, Vector2(560, 64), L("CASTLE HP %d/%d") % [maxi(lantern_hp, 0), lantern_max], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
-	hds(font, Vector2(480, 114), L("Cleric heal in %ds   Music -%d%%") % [ceili(heal_cd), int(music_pen * 100)], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.6, 1.0, 0.7))
 	hds(font, Vector2(850, 64), L("Castle %d/%d") % [maxi(lantern_hp, 0), lantern_max], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.6, 1.0, 0.7))
 	var nb := (wave / 10 + 1) * 10
 	var btxt := "BOSS WAVE!" if (wave % 10 == 0 and wave > 0) else L("Boss in %d wave%s") % [nb - wave, "" if (nb - wave == 1 or Fx.lang == "ko") else "s"]
@@ -6431,24 +6438,24 @@ func _draw_hud() -> void:
 	if tip_t > 0.0:
 		tip_t -= 0.016
 		var ta: float = clampf(tip_t / 1.0, 0.0, 1.0)
-		hudc.draw_rect(Rect2(250, 170, 780, 40), Color(0.25, 0.18, 0.02, 0.95 * ta))
-		hudc.draw_rect(Rect2(250, 170, 780, 40), Color(1.0, 0.8, 0.25, ta), false, 3.0)
-		hds(font, Vector2(270, 197), tip_text, HORIZONTAL_ALIGNMENT_LEFT, 740, 20, Color(1.0, 0.95, 0.6, ta))
+		hudc.draw_rect(Rect2(250, 236, 780, 30), Color(0.25, 0.18, 0.02, 0.95 * ta))
+		hudc.draw_rect(Rect2(250, 236, 780, 30), Color(1.0, 0.8, 0.25, ta), false, 3.0)
+		hds(font, Vector2(270, 258), tip_text, HORIZONTAL_ALIGNMENT_LEFT, 740, 20, Color(1.0, 0.95, 0.6, ta))
 	elif wave >= 35 and earrings < 2:
-		hudc.draw_rect(Rect2(250, 170, 780, 34), Color(0.3, 0.05, 0.05, 0.92))
-		hudc.draw_rect(Rect2(250, 170, 780, 34), Color(1.0, 0.3, 0.3), false, 3.0)
-		hds(font, Vector2(270, 194), L("Stuck? You MUST buy Life Earrings (shop B) - monsters are much stronger now!"), HORIZONTAL_ALIGNMENT_LEFT, 740, 18, Color(1.0, 0.8, 0.7))
+		hudc.draw_rect(Rect2(250, 236, 780, 30), Color(0.3, 0.05, 0.05, 0.92))
+		hudc.draw_rect(Rect2(250, 236, 780, 30), Color(1.0, 0.3, 0.3), false, 3.0)
+		hds(font, Vector2(270, 258), L("Stuck? You MUST buy Life Earrings (shop B) - monsters are much stronger now!"), HORIZONTAL_ALIGNMENT_LEFT, 740, 18, Color(1.0, 0.8, 0.7))
 	hds(font, Vector2(520, 92), L("ATK +%d    MAG +%d") % [atk_bonus, mag_bonus], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 0.9, 0.6))
 	if boss_ref != null and is_instance_valid(boss_ref) and not boss_ref.dead:
 		var br := clampf(float(boss_ref.hp) / boss_ref.max_hp, 0.0, 1.0)
-		hudc.draw_rect(Rect2(338, 130, 604, 22), Color.BLACK)
-		hudc.draw_rect(Rect2(340, 132, 600 * br, 18), Color(0.8, 0.15, 0.2))
-		hds(font, Vector2(590, 148), L("BOSS  %d/%d") % [boss_ref.hp, boss_ref.max_hp], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE)
+		hudc.draw_rect(Rect2(438, 76, 404, 14), Color.BLACK)
+		hudc.draw_rect(Rect2(440, 78, 400 * br, 10), Color(0.8, 0.15, 0.2))
+		hds(font, Vector2(600, 88), L("BOSS  %d/%d") % [boss_ref.hp, boss_ref.max_hp], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color.WHITE)
 	hds(font, Vector2(20, 158), L("Kills %d    Keep: %s    Char Lv %d") % [total_kills, L(KEEP_NAMES[keep_stage]), char_lv()], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1, 0.8, 0.8))
 	var xr := clampf(float(xp) / float(xp_need()), 0.0, 1.0)
-	hudc.draw_rect(Rect2(438, 130 if boss_ref == null else 160, 404, 14), Color.BLACK)
-	hudc.draw_rect(Rect2(440, (130 if boss_ref == null else 160) + 2, 400 * xr, 10), Color(0.5, 0.8, 1.0))
-	hds(font, Vector2(450, (130 if boss_ref == null else 160) + 11), L("LV %d   XP %d/%d") % [level, xp, xp_need()], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.WHITE)
+	hudc.draw_rect(Rect2(20, 700, 404, 14), Color.BLACK)
+	hudc.draw_rect(Rect2(22, 702, 400 * xr, 10), Color(0.5, 0.8, 1.0))
+	hds(font, Vector2(32, 712), L("LV %d   XP %d/%d") % [level, xp, xp_need()], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.WHITE)
 	var jd: Dictionary = JOBS[job]
 	var keys := ["Q", "E", "R", "F"]
 	var hso := slot_order()
