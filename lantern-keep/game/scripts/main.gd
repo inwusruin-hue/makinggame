@@ -1389,11 +1389,20 @@ func enemy_in_reach() -> bool:
 	return false
 
 func nearest_enemy(zone := false):
+	# zone=true (auto-hunt): enemies hitting the castle come first, then the nearest one anywhere on the map
 	var best = null
 	var bd := 1e9
+	if zone:
+		var cd := 1e9
+		for e in enemies:
+			if e.dead: continue
+			var dl: float = e.position.distance_to(lantern_pos)
+			if dl <= BARRIER_R + 90.0 and dl < cd:
+				cd = dl
+				best = e
+		if best != null: return best
 	for e in enemies:
 		if e.dead: continue
-		if zone and e.position.distance_to(lantern_pos) > AUTO_R + 512.0: continue
 		var d: float = e.position.distance_to(player_pos)
 		if d < bd:
 			bd = d
@@ -1451,7 +1460,7 @@ func refresh_power() -> void:
 	# main stat drives damage (3%/pt); monk also gets STR at 0.8x
 	var main_pow: float = 0.03 * float(stats[MAIN_STAT[job]])
 	if job == "monk": main_pow += 0.03 * 0.8 * float(stats.str)
-	Fx.dmg_mult = (1.0 + 0.2 * weapon_tier() + [0.0, 0.25, 0.75][rank] + main_pow) * (1.0 + 0.05 * float(weapon_enh))
+	Fx.dmg_mult = (1.0 + 0.2 * weapon_tier() + [0.0, 0.25, 0.75, 1.5, 2.5][rank] + main_pow) * (1.0 + 0.05 * float(weapon_enh))
 	Fx.dmg_mult *= pow(1.0 + Data.CARD_POW / 100.0, float(card_pow_n))
 	Fx.dmg_mult *= 1.0 + Data.EARLY_BONUS * exp(-float(maxi(wave, 1) - 1) / 6.0)
 	if job == "cleric" and song == 0: Fx.dmg_mult *= 1.2
@@ -2003,14 +2012,16 @@ func shop_label(text: String, size := 18, col := Color.WHITE) -> void:
 	shop_list.add_child(l)
 
 const TIER_PRE := ["Awakened", "Celestial", "Mythic"]
-const SKILL_MAX := 60
+const SKILL_MAX := 2000000000  # no skill level cap (12-13 user rule): tiers keep going forever
 
 func evo_name(i: int) -> String:
 	var base: String = str(JOBS[job].skills[i][0]) if i < 4 else str(ADV[job][i - 4][0])
 	var t := skill_tier(i)
 	if t == 0: return L(base)
 	if t <= 2: return L(str(EVO[job][i][t - 1]))
-	return L(TIER_PRE[mini(t - 3, 2)]) + " " + L(str(EVO[job][i][1]))
+	var nm: String = L(TIER_PRE[mini(t - 3, 2)]) + " " + L(str(EVO[job][i][1]))
+	if t > 5: nm += " +%d" % (t - 5)   # past Mythic the name keeps climbing
+	return nm
 
 func skill_tier(i: int) -> int:
 	return (skill_lv[i] - 1) / 10
@@ -2033,7 +2044,7 @@ func build_shop() -> void:
 	shl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	shl.pressed.connect(toggle_shop)
 	shr.add_child(shl)
-	shop_label(L("Weapon: %s     Rank: %s") % [L(WEAPONS[job][weapon_tier()]), L(["Novice", "Class Change", "Promoted"][rank])], 15, Color(0.8, 0.9, 1.0))
+	shop_label(L("Weapon: %s     Rank: %s") % [L(WEAPONS[job][weapon_tier()]), L(["Novice", "Class Change", "Promoted", "Promoted 2", "Promoted 3"][rank])], 15, Color(0.8, 0.9, 1.0))
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 8)
 	for ti in 6:
@@ -2126,8 +2137,13 @@ func build_shop() -> void:
 			if rank == 1: pass
 			if rank < 2:
 				shop_card("promote", "PROMOTION", L("Promotion: skill effects 1.5x bigger and flashier, basic attack range x2, +damage, +100 HP. Needs wave 25 and Lv 20."), "2000g", wave >= 25 and level >= 20 and gold >= 2000, promote)
+			elif rank < 4:
+				var pr: Array = PROMO[rank - 2]
+				shop_card("promote", "PROMOTION", L("Promotion %d: skill effects bigger and flashier again, +damage, +100 HP. Needs wave %d and Lv %d.") % [rank, pr[0], pr[1]], "%dg" % pr[2], wave >= pr[0] and level >= pr[1] and gold >= pr[2], promote)
 			else:
 				shop_card("promote", "Promoted", "You have reached the top rank.", "MAX", false, func(): pass)
+
+const PROMO := [[60, 60, 30000], [100, 120, 300000]]  # [wave, level, gold] for rank 3 and rank 4
 
 func buy_item_bulk(k: String, n: int) -> void:
 	var price: int = SHOP_ITEMS[k][1]
@@ -2291,12 +2307,15 @@ func power_up_fx(extra: String, col: Color, big := false) -> void:
 	sfx("rise", 2.0, 1.6)
 	if big: sfx("boom", -2.0, 1.2)
 
+
 func promote() -> void:
-	if gold < 2000 or wave < 25 or level < 20 or rank >= 2: return
-	gold -= 2000
-	rank = 2
+	if rank >= 4: return
+	var need: Array = [25, 20, 2000] if rank < 2 else PROMO[rank - 2]
+	if gold < need[2] or wave < need[0] or level < need[1]: return
+	gold -= need[2]
+	rank = 2 if rank < 2 else rank + 1
 	refresh_power()
-	power_up_fx(L("Promoted"), Color(1.0, 0.85, 0.3), true)
+	power_up_fx(L("Promoted") + ("" if rank < 3 else " %d" % (rank - 1)), Color(1.0, 0.85, 0.3), true)
 	build_shop()
 
 func use_item(idx: int) -> void:
@@ -2631,12 +2650,11 @@ func _process(delta: float) -> void:
 				var gv: Vector2 = touch_e.position - player_pos
 				v = gv.normalized()
 			elif v == Vector2.ZERO and not auto_near:
-				v = auto_orbit(delta)
-			elif v == Vector2.ZERO and player_pos.distance_to(lantern_pos) > AUTO_R + 140.0:
-				v = (lantern_pos - player_pos).normalized()
+				# no longer tied to the patrol ring: go after the target (castle attackers first)
+				v = dv.normalized() if dv.length() > 1.0 else auto_orbit(delta)
 		elif v == Vector2.ZERO:
 			v = auto_orbit(delta)
-	if auto_on and v == Vector2.ZERO and player_pos.distance_to(lantern_pos) > AUTO_R + 160.0:
+	if auto_on and v == Vector2.ZERO and not auto_near and nearest_enemy() == null and player_pos.distance_to(lantern_pos) > AUTO_R + 160.0:
 		v = (lantern_pos - player_pos).normalized()
 	if v != Vector2.ZERO:
 		var diag: bool = absf(v.x) > 0.1 and absf(v.y) > 0.1
@@ -6511,7 +6529,7 @@ func _draw_hud() -> void:
 	hudc.draw_circle(Vector2(32, 52), 10, Color(1.0, 0.82, 0.2))
 	hudc.draw_arc(Vector2(32, 52), 6, 0.4, 2.6, 8, Color(1.0, 0.97, 0.7), 2.0)
 	hds(font, Vector2(52, 60), Fx.fmt(gold), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color(1.0, 0.85, 0.3))
-	hds(font, Vector2(20, 82), "%s  [%s]" % [L(WEAPONS[job][weapon_tier()]), L(["Novice", "Class Change", "Promoted"][rank])], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.8, 0.9, 1.0))
+	hds(font, Vector2(20, 82), "%s  [%s]" % [L(WEAPONS[job][weapon_tier()]), L(["Novice", "Class Change", "Promoted", "Promoted 2", "Promoted 3"][rank])], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.8, 0.9, 1.0))
 	hds(font, Vector2(20, 96), L("Element: %s%s") % [L(Fx.hero_elem), L("  + Prism Necklace") if Fx.necklace else ""], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Fx.elem_color(Fx.hero_elem))
 	for si in inv_cap():
 		var sp := Vector2(20 + si * 34, 108)
