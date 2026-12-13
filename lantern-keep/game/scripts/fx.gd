@@ -165,11 +165,12 @@ static func ai_hero(ci: CanvasItem, p: Vector2, fx: float, style: String, pose: 
 		tilt += ln.x
 		off.x += sgn * ln.y
 	var sc := (0.75 + 0.02 * hero_tier)
-	var job_skin: bool = base_skin and player_draw and tex("pj_" + style) != null  # per-job 8-direction look
+	var pl_skin: bool = base_skin and player_draw and tex("pl_" + style) != null  # PixelLab 8-direction pixel art (preferred)
+	var job_skin: bool = pl_skin or (base_skin and player_draw and tex("pj_" + style) != null)  # per-job 8-direction look
 	var is_base: bool = base_skin and player_draw and (job_skin or tex("px_base") != null)
 	var tstyle: String = style if job_skin else ("base" if is_base else style)
 	var px: bool = is_base or (pixel_skin and tex("px_" + style) != null)
-	var name := ("pj_" if job_skin else ("px_" if px else "ai_")) + tstyle
+	var name := ("pl_" if pl_skin else "pj_" if job_skin else ("px_" if px else "ai_")) + tstyle
 	var gsc := sc
 	if is_base: sc *= 1.067
 	elif px: sc *= 128.0 / 100.0
