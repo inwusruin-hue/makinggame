@@ -7,6 +7,8 @@ const ACT_LEN := 10              # waves per act
 const COUNT_BASE := 6.0          # monsters in wave 1
 const COUNT_GROW := 1.15         # monsters x per wave inside the game (cap below)
 const MAX_ALIVE := 120
+static func wave_secs(w: int) -> float:
+	return minf(45.0, 12.0 + 3.0 * float(w))  # spawn time per wave: 15 s at wave 1 ... 45 s from wave 11
 # XP needed per level (Lv1..59), tuned so Lv10 ~ wave 10, Lv30 ~ wave 40, Lv60 ~ wave 100 (12-13 longer-stage design)
 const XP_NEED := [6,9,13,18,27,39,57,83,121,176,210,252,302,362,433,519,621,744,892,1068,1279,1532,1835,2198,2633,3154,3777,4524,5419,6491,6492,6492,6493,6494,6494,6495,6495,6496,6497,6497,6498,6499,6499,6500,6501,6501,6502,6503,6503,6504,6505,6505,6506,6507,6507,6508,6508,6509,6510]
 const HP_ACT_STEP := 12.0       # monster HP x per act (big jump)

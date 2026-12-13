@@ -2807,8 +2807,10 @@ func _process(delta: float) -> void:
 		spawn_cd -= delta
 		if to_spawn > 0 and spawn_cd <= 0.0 and enemies.size() < Data.MAX_ALIVE:
 			# steady pace from all four sides in turn, never one big clump
-			var grp := mini(to_spawn, clampi(ceili(float(wave_total) / 20.0), 2, 40))
-			spawn_cd = 1.2 + minf(wave * 0.03, 0.6)
+			var grp := mini(to_spawn, clampi(ceili(float(wave_total) / 20.0), 1, 40))
+			# stretch the spawning over ~Data.WAVE_SECS(wave) seconds so one wave lasts about 45 s (12-13: stages were too short)
+			var ngroups := maxf(1.0, ceil(float(wave_total) / float(grp)))
+			spawn_cd = clampf(Data.wave_secs(wave) / ngroups, 1.2, 8.0)
 			spawn_dir = (spawn_dir + 1 + (randi() % 3)) % 8
 			var gang := spawn_dir * PI / 4.0 + randf_range(-0.12, 0.12)
 			for gi in grp:
