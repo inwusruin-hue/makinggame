@@ -521,21 +521,26 @@ const KEEP_ENH_REQ := [3, 5, 7, 9, 10, 12, 14, 16, 18]
 const KEEP_ENH_BASE := [150, 400, 900, 2000, 4500, 9000, 18000, 36000, 70000, 140000]
 const KEEP_MAX := 9
 var keep_enh := 0
+var best_wave := 0   # replayed waves (after a wave-fail rollback) give no clear gold
 var keep_tot := 0
 var keep_report: Array = []
 var keep_report_t := 0.0
 var keep_mode := "tier"
 var keep_max_btn: Button
 
+func enh_cap() -> int:
+	# endless +N is paced by progress: at most KEEP_ENH_REQ + 2 per wave beyond the tier's unlock wave
+	return KEEP_ENH_REQ[mini(keep_stage, KEEP_ENH_REQ.size() - 1)] + 3 + maxi(0, wave - KEEP_WAVE[maxi(keep_stage - 1, 0)]) * 2
+
 func enh_cost() -> int:
-	return int(KEEP_ENH_BASE[keep_stage] * pow(1.15, keep_enh))
+	return int(KEEP_ENH_BASE[keep_stage] * pow(1.25, keep_enh))
 
 func tier_ready() -> bool:
 	return keep_stage < KEEP_MAX and keep_enh >= KEEP_ENH_REQ[keep_stage] and wave >= KEEP_WAVE[keep_stage] and gold >= KEEP_COST[keep_stage]
 
 func keep_wants() -> String:
 	if tier_ready(): return "tier"
-	if gold >= enh_cost() * 3: return "enh"
+	if gold >= enh_cost() * 3 and keep_enh < enh_cap(): return "enh"
 	return ""
 
 func keep_hp_mult() -> float:
@@ -545,7 +550,7 @@ func keep_tint() -> Color:
 	return Color.from_hsv(fposmod(0.55 + 0.012 * keep_tot, 1.0), clampf(0.28 + 0.004 * keep_tot, 0.28, 0.6), 1.0)
 
 func buy_enh() -> bool:
-	if gold < enh_cost(): return false
+	if gold < enh_cost() or keep_enh >= enh_cap(): return false
 	var o_hp := lantern_max
 	var o_br := barrier_cap()
 	var o_atk := Fx.dmg_mult
@@ -2376,6 +2381,7 @@ func save_game(silent := false, snapshot_name := "") -> void:
 	c.set_value("s", "bag", bag)
 	c.set_value("s", "keep", keep_stage)
 	c.set_value("s", "keep_enh", keep_enh)
+	c.set_value("s", "best_wave", best_wave)
 	c.set_value("s", "keep_tot", keep_tot)
 	c.set_value("s", "kills", total_kills)
 	c.set_value("s", "prio", prio)
@@ -2462,6 +2468,7 @@ func load_game(path: String) -> void:
 			gear.erase(gk)
 	keep_stage = int(c.get_value("s", "keep", 0))
 	keep_enh = int(c.get_value("s", "keep_enh", 0))
+	best_wave = int(c.get_value("s", "best_wave", wave))
 	keep_tot = int(c.get_value("s", "keep_tot", 0))
 	total_kills = int(c.get_value("s", "kills", 0))
 	prio = Array(c.get_value("s", "prio", prio))
@@ -2785,7 +2792,8 @@ func _process(delta: float) -> void:
 				spawn_enemy(gang + randf_range(-0.3, 0.3))
 		if to_spawn == 0 and enemies.is_empty():
 			phase = "day"; timer = DAY_TIME
-			var bonus := 10 * wave
+			var bonus := 10 * wave if wave > best_wave else 0
+			best_wave = maxi(best_wave, wave)
 			gold += bonus
 			Fx.popup_text(self, player_pos + Vector2(0, -50), L("WAVE CLEAR  +%dg") % bonus, Color(1.0, 0.9, 0.3))
 			pending_cards += 1
