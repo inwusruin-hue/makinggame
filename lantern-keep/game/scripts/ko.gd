@@ -603,7 +603,7 @@ const D := {
 	"Cobalt": "코발트",
 	"Enhanced": "강화",
 	"Enhance +%d   (%dg)": "강화 +%d   (%d골드)",
-	"Promotion: skill effects 1.5x bigger and flashier, basic attack range x2, +damage, +100 HP. Needs wave 5 and Lv 10.": "승급: 스킬 이펙트 1.5배 크고 화려해짐, 기본공격 범위 2배, 피해 증가, 체력 +100. 웨이브 5, Lv 10 필요.",
+	"Promotion: skill effects 1.5x bigger and flashier, basic attack range x2, +damage, +100 HP. Needs wave 10 and Lv 10.": "승급: 스킬 이펙트 1.5배 크고 화려해짐, 기본공격 범위 2배, 피해 증가, 체력 +100. 웨이브 10, Lv 10 필요.",
 	"Awakened": "각성",
 	"Celestial": "천상",
 	"Mythic": "신화",

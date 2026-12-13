@@ -2138,14 +2138,14 @@ func build_shop() -> void:
 					if jk != job: shop_card("class", L("Learn %s") % JOBS[jk].skills[0][0], L("Class change: use %s's first skill (key T). Needs Lv 10 and act 2 cleared (wave 20).") % L(JOBS[jk].name), "400g", wave >= Data.CHANGE_WAVE and level >= 10 and gold >= 400, class_change.bind(jk))
 			if rank == 1: pass
 			if rank < 2:
-				shop_card("promote", "PROMOTION", L("Promotion: skill effects 1.5x bigger and flashier, basic attack range x2, +damage, +100 HP. Needs wave 5 and Lv 10."), "800g", wave >= 5 and level >= 10 and gold >= 800, promote)
+				shop_card("promote", "PROMOTION", L("Promotion: skill effects 1.5x bigger and flashier, basic attack range x2, +damage, +100 HP. Needs wave 10 and Lv 10."), "800g", wave >= 10 and level >= 10 and gold >= 800, promote)
 			elif rank < 4:
 				var pr: Array = PROMO[rank - 2]
 				shop_card("promote", "PROMOTION", L("Promotion %d: skill effects bigger and flashier again, +damage, +100 HP. Needs wave %d and Lv %d.") % [rank, pr[0], pr[1]], "%dg" % pr[2], wave >= pr[0] and level >= pr[1] and gold >= pr[2], promote)
 			else:
 				shop_card("promote", "Promoted", "You have reached the top rank.", "MAX", false, func(): pass)
 
-const PROMO := [[15, 30, 5000], [30, 60, 30000]]  # [wave, level, gold] for rank 3 and rank 4 (rank 2: wave 5, Lv 10, 800g)
+const PROMO := [[35, 30, 5000], [80, 60, 30000]]  # [wave, level, gold] for rank 3 and rank 4 (rank 2: wave 10, Lv 10, 800g)
 
 func buy_item_bulk(k: String, n: int) -> void:
 	var price: int = SHOP_ITEMS[k][1]
@@ -2312,7 +2312,7 @@ func power_up_fx(extra: String, col: Color, big := false) -> void:
 
 func promote() -> void:
 	if rank >= 4: return
-	var need: Array = [5, 10, 800] if rank < 2 else PROMO[rank - 2]
+	var need: Array = [10, 10, 800] if rank < 2 else PROMO[rank - 2]
 	if gold < need[2] or wave < need[0] or level < need[1]: return
 	gold -= need[2]
 	rank = 2 if rank < 2 else rank + 1
@@ -2872,7 +2872,8 @@ const LEVEL_MAX := 5000
 const WAVE_MAX := 100000
 
 func xp_need() -> int:
-	return int(10.0 * pow(1.3, mini(level - 1, 30)) + 3000.0 * maxi(level - 30, 0))
+	if level <= Data.XP_NEED.size(): return Data.XP_NEED[level - 1]
+	return int(float(Data.XP_NEED[Data.XP_NEED.size() - 1]) * (1.0 + 0.05 * float(level - Data.XP_NEED.size())))
 
 func gain_xp(n: int) -> void:
 	if level >= LEVEL_MAX:
