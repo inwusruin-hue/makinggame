@@ -1377,7 +1377,7 @@ func auto_orbit(delta: float) -> Vector2:
 const CAM_ZOOM := 0.5818  # 1280/2200: whole map visible, fixed camera
 var card_t := 0.0
 var chest_tier := 0  # 0 common 1 rare 2 hero 3 legend (the lantern chest that holds the cards)
-var reroll_left := 1
+var reroll_left := 3
 var reroll_act := -1
 var reroll_btn: Button
 const CHEST_NAMES := ["Common", "Rare", "Hero", "Legend"]
@@ -5544,7 +5544,7 @@ func show_cards(again := false) -> void:
 	var act := int((maxi(wave, 1) - 1) / 10)
 	if act != reroll_act:
 		reroll_act = act
-		reroll_left = 1
+		reroll_left = 3
 	chest_tier = roll_chest()
 	for ch in card_row.get_children(): ch.queue_free()
 	var pool: Array = CARDS.duplicate()
