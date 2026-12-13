@@ -2138,14 +2138,14 @@ func build_shop() -> void:
 					if jk != job: shop_card("class", L("Learn %s") % JOBS[jk].skills[0][0], L("Class change: use %s's first skill (key T). Needs Lv 10 and act 2 cleared (wave 20).") % L(JOBS[jk].name), "400g", wave >= Data.CHANGE_WAVE and level >= 10 and gold >= 400, class_change.bind(jk))
 			if rank == 1: pass
 			if rank < 2:
-				shop_card("promote", "PROMOTION", L("Promotion: skill effects 1.5x bigger and flashier, basic attack range x2, +damage, +100 HP. Needs wave 25 and Lv 20."), "2000g", wave >= 25 and level >= 20 and gold >= 2000, promote)
+				shop_card("promote", "PROMOTION", L("Promotion: skill effects 1.5x bigger and flashier, basic attack range x2, +damage, +100 HP. Needs wave 5 and Lv 10."), "800g", wave >= 5 and level >= 10 and gold >= 800, promote)
 			elif rank < 4:
 				var pr: Array = PROMO[rank - 2]
 				shop_card("promote", "PROMOTION", L("Promotion %d: skill effects bigger and flashier again, +damage, +100 HP. Needs wave %d and Lv %d.") % [rank, pr[0], pr[1]], "%dg" % pr[2], wave >= pr[0] and level >= pr[1] and gold >= pr[2], promote)
 			else:
 				shop_card("promote", "Promoted", "You have reached the top rank.", "MAX", false, func(): pass)
 
-const PROMO := [[60, 60, 30000], [100, 120, 300000]]  # [wave, level, gold] for rank 3 and rank 4
+const PROMO := [[15, 30, 5000], [30, 60, 30000]]  # [wave, level, gold] for rank 3 and rank 4 (rank 2: wave 5, Lv 10, 800g)
 
 func buy_item_bulk(k: String, n: int) -> void:
 	var price: int = SHOP_ITEMS[k][1]
@@ -2312,7 +2312,7 @@ func power_up_fx(extra: String, col: Color, big := false) -> void:
 
 func promote() -> void:
 	if rank >= 4: return
-	var need: Array = [25, 20, 2000] if rank < 2 else PROMO[rank - 2]
+	var need: Array = [5, 10, 800] if rank < 2 else PROMO[rank - 2]
 	if gold < need[2] or wave < need[0] or level < need[1]: return
 	gold -= need[2]
 	rank = 2 if rank < 2 else rank + 1
@@ -2680,6 +2680,8 @@ func _process(delta: float) -> void:
 		player_hp = mini(player_max, player_hp + int(ceil(player_max * 0.01 * delta)))
 	combo_reset -= delta
 	swing = maxf(0.0, swing - delta)
+	for fxa in atk_fx: fxa.t += delta / 0.22
+	atk_fx = atk_fx.filter(func(q): return q.t < 1.0)
 	if combo_reset <= 0.0: combo_i = 0
 	if atk_cd <= 0.0 and (auto_near or atk_touch_id >= 0 or (touch_seen and atk_auto and enemy_in_reach()) or Input.is_key_pressed(KEY_SPACE) or Input.is_key_pressed(KEY_J)) and not catalog_on:
 		attack()
@@ -4326,34 +4328,54 @@ func body_r(e) -> float:
 func reach_mult() -> float:
 	return minf(1.7, 0.85 + 0.03 * (level - 1) + 0.10 * rank + 0.015 * gear.size() + 0.05 * weapon_lv) * (2.0 if rank >= 2 else 1.0)
 
+func atk_stage() -> int:
+	# basic-attack growth stage by level: 1-9, 10-29, 30-59, 60+ (promotion ranks use the same breakpoints)
+	return 3 if level >= 60 else (2 if level >= 30 else (1 if level >= 10 else 0))
+
+const STAGE_REACH := [1.0, 1.15, 1.3, 1.5]
+var atk_fx: Array = []  # knight basic-attack slash trails: {"a": angle, "t": 0..1, "st": stage, "dir": +1/-1}
+
 func attack_melee(mult: float, reach_add: float) -> void:
 	var c: Dictionary = COMBO[combo_i]
 	atk_cd = (0.18 if combo_i < 2 else 0.4) * (0.5 if buff_t > 0.0 else 1.0)
 	if buff_t > 0.0: mult *= 1.5
+	var stg := atk_stage() if job == "knight" else 0
+	var nhit := 1 + stg
 	swing_len = 0.2 if job == "knight" else 0.12
 	swing = swing_len
 	punch_t = 0.16 if job == "monk" else 0.0
-	sfx("slash" if job == "knight" else "punch", -3.0, randf_range(0.9, 1.2))
+	sfx("slash" if job == "knight" else "punch", -3.0, randf_range(0.9, 1.2) - 0.07 * stg)
 	combo_reset = 0.7
 	var hit_any := false
 	var finisher := combo_i == 2
+	var sreach: float = STAGE_REACH[stg]
+	if job == "knight" and atk_fx.size() < 12:
+		for k in nhit:
+			atk_fx.append({"a": facing.angle() + (k - (nhit - 1) * 0.5) * 0.28, "t": -0.05 * k, "st": stg, "dir": 1.0 if (combo_i + k) % 2 == 0 else -1.0, "fin": finisher})
 	for e in enemies.duplicate():
 		if e.dead: continue
 		var d: Vector2 = e.position - player_pos
-		if d.length() <= (c.reach + reach_add) * reach_mult() + body_r(e) and (d.length() < 30.0 or d.normalized().dot(facing) > 0.2 or (job == "knight" and rank >= 2)):
+		if d.length() <= (c.reach + reach_add) * reach_mult() * sreach + body_r(e) and (d.length() < 30.0 or d.normalized().dot(facing) > 0.2 or (job == "knight" and rank >= 2)):
 			hit_any = true
 			var dir := d.normalized()
-			var dmgv := int(round(c.dmg * mult)) + atk_bonus
-			e.take_hit(dmgv, dir, c.force)
-			Fx.damage_number(self, e.position, dmgv, finisher)
+			var dmgv := int(round(c.dmg * mult * (1.0 + 0.1 * stg))) + atk_bonus
+			var per := maxi(1, int(round(float(dmgv) / nhit)))
+			for k in nhit:
+				e.take_hit(per, dir, c.force if k == 0 else 0.0)
+				Fx.damage_number(self, e.position + Vector2(randf_range(-14, 14), -10.0 * k), per, finisher and k == nhit - 1)
 			Fx.sparks(self, e.position, dir, finisher)
-			hit_juice(e.position, dmgv * (3 if finisher else 1), Color(1.0, 0.9, 0.5))
+			hit_juice(e.position, dmgv * (3 if finisher else 1), Color(1.0, 0.9, 0.5), finisher)
 	if hit_any:
 		gim_add(4.0)
 		combo_add(1)
-		if finisher: sfx("thump", 2.0)
-		shake = maxf(shake, c.shake)
-		if is_inside_tree(): Fx.hitstop(get_tree(), c.stop * 1.4)
+		if finisher: sfx("thump", 2.0, 1.0 - 0.08 * stg)
+		shake = maxf(shake, c.shake * (1.0 + 0.15 * stg))
+		if is_inside_tree() and finisher: Fx.hitstop(get_tree(), c.stop * 1.4)
+		if job == "knight" and finisher:
+			if stg >= 2: add_ring(player_pos, Color(1.0, 0.8, 0.8), 90.0 + 40.0 * stg, 0.3)
+			if stg >= 3:
+				add_ring(player_pos, Color(1.0, 0.35, 0.3), 220.0, 0.45)
+				shake = maxf(shake, 18.0)
 	combo_i = (combo_i + 1) % 3
 
 const REQ := {"wizard:Meteor": "Curse", "knight:Charge": "Iron Wall", "monk:Whirl": "Focus", "ranger:Shadow Clone": "Vanish"}
@@ -5091,19 +5113,19 @@ func impact_sound(pos: Vector2, dmg: int) -> void:
 	if dmg >= 1000 and now - last_kill_ms > 250:
 		later_sfx(0.09, "bignum", 0.0, randf_range(0.95, 1.05))
 
-func hit_juice(pos: Vector2, dmg: int, col: Color) -> void:
+func hit_juice(pos: Vector2, dmg: int, col: Color, stop := true) -> void:
 	impact_sound(pos, dmg)
 	if rings.size() < 30: add_ring(pos, col, 36.0 + minf(float(dmg), 400.0) * 0.18, 0.22)
 	shake = maxf(shake, 2.0 + minf(float(dmg) * 0.012, 6.0))
 	if dmg >= 30:
 		cam_punch = maxf(cam_punch, minf(0.02 + dmg * 0.00008, 0.1))
-		if is_inside_tree() and dmg < 150: Fx.hitstop(get_tree(), 0.025)
+		if stop and is_inside_tree() and dmg < 150: Fx.hitstop(get_tree(), 0.025)
 		# bright cross-slash flash at the impact
 		var an := randf() * TAU
 		if beams.size() < 24: beams.append({"a": pos - Vector2.from_angle(an) * (30.0 + minf(float(dmg), 300.0) * 0.12), "b": pos + Vector2.from_angle(an) * (30.0 + minf(float(dmg), 300.0) * 0.12), "t": 0.0, "life": 0.12})
 	if dmg >= 150:
 		flash_t = maxf(flash_t, 0.14)
-		if is_inside_tree(): Fx.hitstop(get_tree(), minf(0.06 + dmg * 0.0002, 0.14))
+		if stop and is_inside_tree(): Fx.hitstop(get_tree(), minf(0.06 + dmg * 0.0002, 0.14))
 
 var cam_punch := 0.0
 var flash_t := 0.0
@@ -6242,6 +6264,21 @@ func _draw() -> void:
 		draw_circle(hp + Vector2(12, -4), 6, Color(1, 1, 1, fade))
 		draw_circle(hp + Vector2(-12, -4), 3, Color(0.1, 0.2, 0.6, fade))
 		draw_circle(hp + Vector2(12, -4), 3, Color(0.1, 0.2, 0.6, fade))
+	for fxa in atk_fx:
+		if fxa.t < 0.0: continue
+		var pr: float = fxa.t
+		var st: int = fxa.st
+		var rr: float = 66.0 * reach_mult() * STAGE_REACH[st]
+		var sw2 := 1.1 + 0.25 * st
+		var a0: float = fxa.a - sw2 * fxa.dir
+		var a1: float = a0 + 2.0 * sw2 * fxa.dir * minf(1.0, pr * 1.6)
+		var al := 1.0 - pr
+		var core := Color(1.0, 0.95, 0.9, al)
+		var edge := Color(1.0, 0.25, 0.2, 0.8 * al) if st == 0 else (Color(0.8, 0.9, 1.0, 0.85 * al) if st == 1 else (Color(1.0, 0.55, 0.35, 0.9 * al) if st == 2 else Color(1.0, 0.8, 0.3, 0.95 * al)))
+		draw_arc(player_pos, rr, minf(a0, a1), maxf(a0, a1), 28, edge, 9.0 + 3.0 * st)
+		draw_arc(player_pos, rr, minf(a0, a1), maxf(a0, a1), 28, core, 3.0 + st)
+		if st >= 2:
+			draw_arc(player_pos, rr * 0.8, minf(a0, a1), maxf(a0, a1), 24, Color(edge.r, edge.g, edge.b, 0.5 * al), 4.0)
 	if swing > 0.0 and job != "knight" and job != "ranger" and job != "cleric" and job != "wizard" and job != "bowman":
 		draw_arc(player_pos, 60, facing.angle() - 0.9, facing.angle() + 0.9, 12, Color(1, 1, 1, 0.8), 6)
 	for sh in eshots:
@@ -6371,8 +6408,7 @@ func draw_weapon(a: float) -> void:
 				var nv := dv.rotated(PI / 2.0)
 				var hilt := player_pos + dv * 14.0
 				var tip := player_pos + dv * ((88.0 if rank >= 2 else 80.0) * reach_mult())
-				draw_arc(player_pos, 66 * reach_mult(), facing.angle() - sw, ang, 24, Color(1.0, 1.0, 1.0, 0.3), 7)
-				draw_arc(player_pos, 66 * reach_mult(), facing.angle() - sw, ang, 24, Color(0.8, 0.92, 1.0, 0.85), 2.5)
+				pass
 			else:
 				pass
 		"ranger":
