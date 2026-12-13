@@ -2553,7 +2553,7 @@ func start_job(j: String) -> void:
 			bgm_streams["normal" if k == "field" else "boss"] = st
 	bgm = AudioStreamPlayer.new()
 	bgm.stream = bgm_streams["normal"]
-	bgm.volume_db = -13.0
+	bgm.volume_db = -7.0
 	add_child(bgm)
 	bgm.play()
 	heart = AudioStreamPlayer.new()
@@ -2710,7 +2710,7 @@ func _process(delta: float) -> void:
 			flash_t = maxf(flash_t, 0.3)
 		if heart != null: heart.pitch_scale = 1.5 if bgm_boss else 1.0
 	if heart != null: heart.volume_db = lerpf(heart.volume_db, 4.0 if bgm_boss else -7.0, clampf(delta * 3.0, 0.0, 1.0))
-	if bgm != null: bgm.volume_db = lerpf(bgm.volume_db, -10.0 if bgm_boss else -13.0, clampf(delta * 3.0, 0.0, 1.0))
+	if bgm != null: bgm.volume_db = lerpf(bgm.volume_db, -6.0 if bgm_boss else -7.0, clampf(delta * 3.0, 0.0, 1.0))
 	if pending_cards > 0 and not choosing:
 		pending_cards -= 1
 		show_cards()
