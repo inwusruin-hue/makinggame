@@ -140,6 +140,11 @@ static func ai_hero(ci: CanvasItem, p: Vector2, fx: float, style: String, pose: 
 			var an := tm * (1.2 + 0.2 * k) + k * TAU / float(3 + 2 * hero_rank)
 			ci.draw_circle(p + Vector2(cos(an) * (ar + 6.0), sin(an) * (ar * 0.5) + 8.0), 2.5 + hero_rank, Color(1.0, 0.95, 0.7, 0.8 * a))
 	shadow(ci, feet, 24.0 + 3.0 * hero_tier, a)
+	if base_skin and player_draw:  # darker round ground shadow that hugs the feet (base look)
+		var shw: float = 20.0 + 2.0 * hero_tier + (-1.5 if hero_moving and fposmod((tm if walk_override < 0.0 else walk_override) * 13.0, PI) < 0.8 else 0.0)
+		ci.draw_set_transform(feet + Vector2(0, -1), 0.0, Vector2(1.0, 0.38))
+		ci.draw_circle(Vector2.ZERO, shw, Color(0.04, 0.05, 0.14, 0.5 * a))
+		ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	var bob := 0.0
 	var tilt := 0.0
 	var sx := 1.0
@@ -195,8 +200,8 @@ static func ai_hero(ci: CanvasItem, p: Vector2, fx: float, style: String, pose: 
 		else:
 			bob = 0.0; tilt = 0.0; sx = 1.0; sy = 1.0
 			gfeet = feet + off
-	gear_overlay_t(ci, gfeet, gh, flip, a, gview, true, tilt, sx, sy)
-	if rage_aura:
+	if not is_base: gear_overlay_t(ci, gfeet, gh, flip, a, gview, true, tilt, sx, sy)
+	if rage_aura and player_draw:
 		# flame aura that hugs the body outline, like a super form: stacked tinted copies of the sprite that lick upward
 		var layers := aura_layers(style)
 		for ly in layers:
@@ -217,7 +222,7 @@ static func ai_hero(ci: CanvasItem, p: Vector2, fx: float, style: String, pose: 
 		ai_draw_walk(ci, name, feet, flip, col, sc, bob, tilt, sx, sy, off, (tm if walk_override < 0.0 else walk_override) * 13.0, 3.0 if robed else 6.0, 0.25 if robed else 0.5)
 	else:
 		ai_draw(ci, name, feet, flip, col, sc, bob, tilt, sx, sy, off)
-	gear_overlay_t(ci, gfeet, gh, flip, a, gview, false, tilt, sx, sy)
+	if not is_base: gear_overlay_t(ci, gfeet, gh, flip, a, gview, false, tilt, sx, sy)
 	if not px: ai_parts(ci, style, name.substr(("ai_" + style).length()), feet + off, flip, col, sc, bob, tilt, sx, sy, a)
 	if px and punch_prog < 1.0: px_attack_fx(ci, style, feet + off + Vector2(0, bob), sgn, a)
 	for k in epics * 2:
@@ -566,14 +571,24 @@ static func px_attack_fx(ci: CanvasItem, style: String, feet: Vector2, sgn: floa
 	var hand := feet + Vector2(sgn * 10.0, -44.0)
 	match style:
 		"monk":
+			# real fists: a skin-coloured fist with a smear trail shoots out, a half-ring shockwave bursts on impact, flame is only a glow
+			var skin_c := Color(0.96, 0.78, 0.62)
 			for fi in 2:
 				var side: float = (1.0 if fi == 0 else -1.0)
-				var reach: float = (14.0 + 52.0 * k) if (fi == atk_side % 2) else (8.0 + 20.0 * k)
+				var lead: bool = (fi == atk_side % 2)
+				var reach: float = (14.0 + 52.0 * k) if lead else (8.0 + 20.0 * k)
 				var fp: Vector2 = hand + d * reach + perp * side * 11.0
 				for ti in 4:
-					ci.draw_circle(fp - d * ti * 9.0, 12.0 - ti * 2.5, Color(1.0, 0.45 + 0.1 * ti, 0.1, (0.55 - ti * 0.12) * a))
-				ci.draw_circle(fp, 11.0, Color(1.0, 0.55, 0.12, 0.9 * a))
-				ci.draw_circle(fp, 6.0, Color(1.0, 0.95, 0.6, a))
+					ci.draw_circle(fp - d * ti * 8.0, 9.0 - ti * 1.6, Color(skin_c.r, skin_c.g, skin_c.b, (0.42 - ti * 0.1) * a))
+				ci.draw_circle(fp, 15.0, Color(1.0, 0.5, 0.12, 0.22 * a))
+				ci.draw_circle(fp, 9.5, Color(0.2, 0.1, 0.08, a))
+				ci.draw_circle(fp, 8.0, Color(skin_c.r, skin_c.g, skin_c.b, a))
+				ci.draw_line(fp + perp * 5.0 + d * 3.0, fp - perp * 5.0 + d * 3.0, Color(0.62, 0.4, 0.3, a), 1.5)
+				if lead and pr > 0.35 and pr < 0.85:
+					var sw: float = (pr - 0.35) / 0.5
+					var ctr: Vector2 = fp + d * 10.0
+					ci.draw_arc(ctr, 12.0 + 22.0 * sw, d.angle() - 1.1, d.angle() + 1.1, 14, Color(1.0, 0.8 - 0.4 * sw, 0.3, (1.0 - sw) * a), 3.5)
+					ci.draw_arc(ctr, 6.0 + 14.0 * sw, d.angle() - 0.9, d.angle() + 0.9, 12, Color(1, 1, 1, (1.0 - sw) * 0.9 * a), 2.0)
 		"knight":
 			# the whole blade winds back, cuts across to the far side of the body, then comes home
 			var th: float = weapon_swing(pr, -1.7, 2.0)
@@ -739,12 +754,23 @@ static func synth_music(boss: bool) -> AudioStreamWAV:
 	w.loop_end = n
 	return w
 
+static var hs_until_ms := 0
+static var hs_next_ms := 0
+
 static func hitstop(tree: SceneTree, seconds: float) -> void:
 	if tree == null or skill_t > 0.0: return  # no freeze-frames while skills are going off
+	var now := Time.get_ticks_msec()
+	if now < hs_next_ms: return  # at most one freeze every ~0.25 s, a crowd of hits must not feel like lag
+	hs_next_ms = now + int(seconds * 1000.0) + 150
+	hs_until_ms = maxi(hs_until_ms, now + int(minf(seconds, 0.12) * 1000.0))
 	Engine.time_scale = 0.05
-	# real-time timer (ignore time scale)
-	await tree.create_timer(seconds, true, false, true).timeout
-	Engine.time_scale = base_speed
+	await tree.create_timer(minf(seconds, 0.12), true, false, true).timeout
+	hitstop_watchdog()
+
+# restores normal speed once the freeze window is over (also called every frame from main, so a lost timer can never leave the game crawling)
+static func hitstop_watchdog() -> void:
+	if Time.get_ticks_msec() >= hs_until_ms and not is_equal_approx(Engine.time_scale, base_speed):
+		Engine.time_scale = base_speed
 
 static func fmt(n: int) -> String:
 	var a := absf(float(n))

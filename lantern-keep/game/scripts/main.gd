@@ -2546,6 +2546,7 @@ func start_job(j: String) -> void:
 	timer = DAY_TIME
 
 func _process(delta: float) -> void:
+	Fx.hitstop_watchdog()
 	for sbn in side_btns: sbn.visible = not (equip_open or shop_open)
 	if over:
 		if Input.is_action_just_pressed("ui_accept"): retry_wave()

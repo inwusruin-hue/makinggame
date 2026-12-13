@@ -213,6 +213,9 @@ const AI_CFG := {
 	"bomber": {"y": 4.0, "sh": 16.0, "fly": 8.0, "bar": -56.0},
 }
 
+var walk_acc := 0.0
+var walk_lp := Vector2.ZERO
+
 func draw_weapon_fx(flipped: bool, by: float, lunge: Vector2) -> void:
 	var sgn := -1.0 if flipped else 1.0
 	var h: Vector2 = HAND.get(kind, Vector2(10, -20))
@@ -241,6 +244,14 @@ func draw_weapon_fx(flipped: bool, by: float, lunge: Vector2) -> void:
 		if ak > 0.35: draw_line(bp, bp + ad * 70.0 * (ak - 0.35) * 2.0, Color(1.0, 0.95, 0.7, 1.0 - ak), 3.0)
 		return
 	if style == "none": return
+	if (kind == "ogre" or kind == "boss") and Fx.use_sprites and Fx.tex("ai_" + kind) != null:
+		# the art already carries the weapon: only a trailing arc while swinging, no second club
+		if swing_t > 0.0:
+			var ak2: float = 1.0 - swing_t / SWING_LIFE
+			var ba: float = swing_dir.angle()
+			var ca: float = ba + lerpf(-1.4, 1.0, ak2) * sgn
+			draw_arc(hand, wlen * 0.7, ca - 0.9 * sgn if sgn > 0.0 else ca, ca if sgn > 0.0 else ca + 0.9, 12, Color(wcol.r, wcol.g, wcol.b, 0.7 * (1.0 - ak2)), 6.0)
+		return
 	var base_ang: float = swing_dir.angle()
 	var k: float = 1.0 - swing_t / SWING_LIFE if swing_t > 0.0 else -1.0
 	var idle_ang: float = (-PI / 2.0 + 0.35 * sgn) if style != "claw" else (base_ang - 0.8 * sgn)
@@ -384,9 +395,12 @@ func _draw() -> void:
 					var sh: float = sin(clampf(sk, 0.0, 1.0) * PI)
 					lunge = swing_dir * (14.0 if kind != "archer" else -8.0) * sh
 					wtilt = (0.22 if kind != "archer" else -0.1) * sh * (-1.0 if ft else 1.0)
+				if not (swing_t <= 0.0 and stun_t <= 0.0): walk_lp = position
 				var wk := {"spider": [16.0, 6.0], "archer": [9.0, 5.0], "ogre": [6.0, 7.0], "boss": [5.0, 9.0]}
 				if wk.has(kind) and swing_t <= 0.0 and stun_t <= 0.0:
-					var wph: float = Time.get_ticks_msec() * 0.001 * float(wk[kind][0]) + position.x * 0.05
+					walk_acc += position.distance_to(walk_lp)
+					walk_lp = position
+					var wph: float = walk_acc * float(wk[kind][0]) * 0.01
 					var hop: float = -absf(sin(wph)) * (3.0 if kind == "ogre" or kind == "boss" else 1.5)
 					Fx.ai_draw_walk(self, "ai_" + kind, Vector2(0, by), ft, _col(Color.WHITE), 0.5, hop, 0.04 * sin(wph), 1.0, 1.0, Vector2.ZERO, wph, float(wk[kind][1]), 0.6)
 				else:
