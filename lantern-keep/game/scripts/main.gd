@@ -2,7 +2,7 @@ extends Node2D
 ## Lantern Keep prototype: day (prep) -> night (waves), Monk with 3-hit combo.
 
 const DAY_TIME := 1.0
-const WORLD := Vector2(1800, 1012)  # 12-13: map shrunk ~30% so the whole field fits on one screen
+const WORLD := Vector2(2200, 1238)  # 12-13: map shrunk ~30% so the whole field fits on one screen
 const JOBS := {
 	"monk": {"name": "Ironfist", "desc": "Punch combo\nChain kick, Dragon\nFocus, Whirl", "robe": Color(0.9, 0.55, 0.2), "hair": Color(0.1, 0.1, 0.1), "col": Color(1.0, 0.7, 0.2), "skills": [["Chain Kick", 4.0], ["Dragon", 6.0], ["Focus", 12.0], ["Whirl", 9.0]]},
 	"knight": {"name": "Bladeguard", "desc": "Sword swings\nSlayer, War cry\nIron wall, Charge", "robe": Color(0.55, 0.62, 0.75), "hair": Color(0.35, 0.25, 0.15), "col": Color(0.7, 0.8, 1.0), "skills": [["Slayer", 5.0], ["War Cry", 10.0], ["Iron Wall", 15.0], ["Charge", 9.0]]},
@@ -237,7 +237,7 @@ func draw_building(st: int, dim: float) -> void:
 	var tms := Time.get_ticks_msec() * 0.001
 	var kt: Texture2D = Fx.tex("keep_%d" % mini(st, 5))
 	if kt != null:
-		var kw: float = [150.0, 210.0, 320.0, 340.0, 420.0, 470.0][mini(st, 5)]
+		var kw: float = [150.0, 210.0, 320.0, 340.0, 420.0, 470.0][mini(st, 5)] * 0.65
 		var kh := kw * kt.get_height() / kt.get_width()
 		var kc := Color(dim, dim, dim, 1.0)
 		draw_circle(Vector2(cx, by + 30.0 + kh * 0.0), kw * 0.0, Color(0, 0, 0, 0.0))
@@ -389,7 +389,7 @@ func draw_castle_stage() -> void:
 	var n := 4 + 2 * mini(st, 2)
 	for i in n:
 		var an := i * TAU / n + TAU / 16.0
-		var tp := lantern_pos + Vector2.from_angle(an) * (150.0 * cs)
+		var tp := lantern_pos + Vector2.from_angle(an) * (150.0 * cs * 0.65)
 		draw_circle(tp, 50.0, Color(1.0, 0.85, 0.4, 0.05 + 0.02 * st))
 		draw_rect(Rect2(tp.x - 11, tp.y - 26, 22, 34), Color(0.3, 0.3, 0.36))
 		draw_rect(Rect2(tp.x - 11, tp.y - 26, 22, 4), Color(0.5, 0.5, 0.58))
@@ -665,7 +665,7 @@ var stab_t := 0.0
 var stealth_t := 0.0
 var clones: Array = []
 var facing := Vector2.RIGHT
-var lantern_pos := Vector2(900, 506)
+var lantern_pos := Vector2(1100, 619)
 var lantern_hp := 50
 var aim_mark = null
 var recent_items: Array = []
@@ -1372,7 +1372,7 @@ func auto_orbit(delta: float) -> Vector2:
 	var want := AUTO_R * 0.95 + 40.0 * sin(Time.get_ticks_msec() * 0.0007)
 	var radial := rv.normalized() * clampf((want - rv.length()) / 60.0, -1.0, 1.0)
 	return (tang + radial).normalized()
-const CAM_ZOOM := 0.7111  # 1280/1800: whole map visible, fixed camera
+const CAM_ZOOM := 0.5818  # 1280/2200: whole map visible, fixed camera
 var card_t := 0.0
 var chest_tier := 0  # 0 common 1 rare 2 hero 3 legend (the lantern chest that holds the cards)
 var reroll_left := 1
@@ -3206,7 +3206,7 @@ func retry_wave(drop := 0) -> void:
 	phase = "day"
 	timer = 3.0
 	to_spawn = 0
-	player_pos = Vector2(800, 506)
+	player_pos = Vector2(1000, 619)
 
 func cleric_pos() -> Vector2:
 	return lantern_pos + Vector2(96, 76)
@@ -3896,7 +3896,7 @@ func on_lantern_hit(d: int) -> void:
 
 func spawn_boss() -> void:
 	var e := Enemy.new()
-	e.position = Vector2(900, 160)
+	e.position = Vector2(1100, 170)
 	e.target = lantern_pos
 	e.setup("boss", wave)
 	e.died.connect(on_enemy_died)
@@ -3905,7 +3905,7 @@ func spawn_boss() -> void:
 	add_child(e)
 	enemies.append(e)
 	boss_ref = e
-	Fx.popup_text(self, Vector2(900, 260), "BOSS APPEARS!", Color(1.0, 0.3, 0.3))
+	Fx.popup_text(self, Vector2(1100, 270), "BOSS APPEARS!", Color(1.0, 0.3, 0.3))
 	sfx("boom", 4.0, 0.6)
 
 func spawn_enemy(ang := -99.0) -> void:
@@ -6265,7 +6265,7 @@ func _draw() -> void:
 		# rising pillar of light
 		draw_rect(Rect2(b.pos.x - 14 * (1.0 - k), b.pos.y - 160 * k, 28 * (1.0 - k), 160 * k), mt(0.6, 0.85, 1.0, 0.5 * (1.0 - k)))
 	if meteor_flash > 0.0:
-		draw_rect(Rect2(cam.get_screen_center_position() - Vector2(900, 520), Vector2(1800, 1040)), mt(0.5, 0.8, 1.0, meteor_flash * 1.0))
+		draw_rect(Rect2(cam.get_screen_center_position() - Vector2(1100, 640), Vector2(2200, 1280)), mt(0.5, 0.8, 1.0, meteor_flash * 1.0))
 
 func meteor_pow() -> float:
 	return fx_power()
