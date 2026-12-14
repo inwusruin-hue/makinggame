@@ -35,7 +35,7 @@ func _process(delta: float) -> bool:
 	if m.wave != lastw:
 		lastw = m.wave
 		print(jobs[ji], " wave ", m.wave, " t=", int(t), " lv ", m.level, " castle ", m.lantern_hp, "/", m.lantern_max, " barrier ", m.barrier_hp, " en ", m.enemies.size(), " kills ", m.total_kills, " ppos ", m.player_pos, " hp ", m.player_hp)
-	if m.over or t > 420.0 or m.wave >= 12:
+	if m.over or t > 700.0 or m.wave >= 11:
 		print("php ", m.player_hp, " lhp ", m.lantern_hp, " lvl ", m.level); print(jobs[ji], " END over=", m.over, " wave ", m.wave, " t=", int(t), " lv ", m.level)
 		ji += 1
 		start_next()
