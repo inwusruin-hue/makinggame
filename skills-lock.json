@@ -28,6 +28,20 @@
       "source": "anthropics/skills",
       "sourceType": "github"
     },
+    "game-docs": {
+      "commit": "badbc5682364339aa7976984c8348c8a754c2671",
+      "computedHash": "d1bbdebee0ecef2ef564f5de012ba747be3f4ec3ea15b5fa80d64f85a06003dd",
+      "skillPath": "skills/workflows/game-docs/SKILL.md",
+      "source": "gamedev-skills/awesome-gamedev-agent-skills",
+      "sourceType": "github"
+    },
+    "game-feel": {
+      "commit": "badbc5682364339aa7976984c8348c8a754c2671",
+      "computedHash": "313577a7f9c68e466a0156f3c553d246625d0e031a6af8fc4e4be0312c8f639a",
+      "skillPath": "skills/disciplines/game-feel/SKILL.md",
+      "source": "gamedev-skills/awesome-gamedev-agent-skills",
+      "sourceType": "github"
+    },
     "grill-me": {
       "commit": "1fffdf0c54d934d4cde43044cdf7477ec5284dfd",
       "computedHash": "ab1acb9fbd9eaee03da254abb8a8de228d1e7a07475fe959da4a5eefa34ea4b9",
@@ -63,6 +77,13 @@
       "source": "heygen-com/hyperframes",
       "sourceType": "github"
     },
+    "playwright-cli": {
+      "commit": "08f3db174ac08d6145de6de675a1837315724b27",
+      "computedHash": "96f6387ae279535deef88f8cb397c60b5bc4a3902c7f987e1b44920f746cd277",
+      "skillPath": "skills/playwright-cli/SKILL.md",
+      "source": "microsoft/playwright-cli",
+      "sourceType": "github"
+    },
     "remotion-to-hyperframes": {
       "commit": "4b78af3a6271a129d063cd75df6bc9bf09a7be5d",
       "computedHash": "ea21b96d1a9a033f89585f2c4d01506f35aab91768e49c9c6b704a6eee972777",
@@ -82,6 +103,13 @@
       "computedHash": "b0c3701a36602b39c169cbcbde5918e8c0f5dcadf93535d55f0578deb445f24d",
       "skillPath": "skills/slideshow/SKILL.md",
       "source": "heygen-com/hyperframes",
+      "sourceType": "github"
+    },
+    "sprite-gen": {
+      "commit": "42a5a497358b1647b2ac6d5b1a80d3dffdcaacf4",
+      "computedHash": "d27deeb60cb3b45e16d9ed4d11549781c44cbeb458865f72d4733e76095d9686",
+      "skillPath": "SKILL.md",
+      "source": "aldegad/sprite-gen",
       "sourceType": "github"
     },
     "style-sampling": {
