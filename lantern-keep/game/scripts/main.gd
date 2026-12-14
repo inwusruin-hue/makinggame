@@ -1183,7 +1183,7 @@ func _ready() -> void:
 	lbtn.text = L("Load game")
 	lbtn.add_theme_font_size_override("font_size", 24)
 	lbtn.pressed.connect(func():
-		load_scroll.visible = not load_scroll.visible
+		load_panel.visible = true
 		build_load_list())
 	svb.add_child(lbtn)
 	var cbtn2 := Button.new()
@@ -1191,14 +1191,39 @@ func _ready() -> void:
 	cbtn2.add_theme_font_size_override("font_size", 18)
 	cbtn2.pressed.connect(open_catalog)
 	svb.add_child(cbtn2)
+	cl.add_child(select_box)
+	# the save list is its own full-screen panel so it always fits the window and scrolls (12-14: it used to hang off the bottom of the hero screen)
+	load_panel = Control.new()
+	load_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	load_panel.visible = false
+	var lbg := ColorRect.new()
+	lbg.color = Color(0.03, 0.03, 0.06, 0.96)
+	lbg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	load_panel.add_child(lbg)
+	var lcc := CenterContainer.new()
+	lcc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	load_panel.add_child(lcc)
+	var lvb := VBoxContainer.new()
+	lvb.add_theme_constant_override("separation", 14)
+	lcc.add_child(lvb)
+	var ltitle := Label.new()
+	ltitle.text = L("Load game")
+	ltitle.add_theme_font_size_override("font_size", 30)
+	ltitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lvb.add_child(ltitle)
 	load_scroll = ScrollContainer.new()
-	load_scroll.custom_minimum_size = Vector2(780, 190)
-	load_scroll.visible = false
+	load_scroll.custom_minimum_size = Vector2(820, 470)
+	load_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	load_list = VBoxContainer.new()
 	load_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	load_scroll.add_child(load_list)
-	svb.add_child(load_scroll)
-	cl.add_child(select_box)
+	lvb.add_child(load_scroll)
+	var lclose := Button.new()
+	lclose.text = L("Close")
+	lclose.add_theme_font_size_override("font_size", 22)
+	lclose.pressed.connect(func(): load_panel.visible = false)
+	lvb.add_child(lclose)
+	cl.add_child(load_panel)
 	# reward cards
 	card_box = Control.new()
 	card_box.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -2367,6 +2392,7 @@ var slot_id := ""
 var slot_name := ""
 var save_edit: LineEdit
 var load_scroll: ScrollContainer
+var load_panel: Control
 var load_list: VBoxContainer
 var last_save_ms := 0
 var saved_flash := 0.0
@@ -2462,6 +2488,7 @@ func build_load_list() -> void:
 		load_list.add_child(b)
 
 func load_game(path: String) -> void:
+	if load_panel != null: load_panel.visible = false
 	var c := ConfigFile.new()
 	if c.load(path) != OK: return
 	start_job(str(c.get_value("s", "job", "monk")))
