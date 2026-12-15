@@ -13,7 +13,23 @@ func check(ok: bool, what: String) -> void:
 func _initialize() -> void:
 	run.call_deferred()
 
+func panel_fits(m, list: Control, what: String) -> void:
+	# Wait through deferred container ordering in 4.3. Measure the displayed
+	# panel (including its margins) in the same logical space as the viewport.
+	for frame in 5: await process_frame
+	var panel: Control = list.get_parent()
+	var screen: Rect2 = m.get_viewport_rect()
+	var rect := panel.get_global_rect()
+	print(what," panel ",rect," viewport ",screen)
+	check(panel.is_visible_in_tree() and rect.has_area() and screen.encloses(rect),what)
+	check(rect.encloses(list.get_global_rect()),what+" content")
+	for child in list.get_children():
+		check(list.get_global_rect().encloses(child.get_global_rect()),what+" row "+str(child.get_index()))
+
 func run() -> void:
+	root.size = Vector2i(1280,720)
+	root.content_scale_size = Vector2i(1280,720)
+	await process_frame
 	seed(88)
 	var m = load("res://scripts/main.gd").new()
 	root.add_child(m)
@@ -103,18 +119,19 @@ func run() -> void:
 	m.gear["Helm"]=m.armory_gear(2)
 	m.weapon_enh=30
 	m.toggle_equip()
-	await process_frame
-	await process_frame
-	check(m.equip_open and m.equip_list.size.y<=720,"equipment fits")
+	await panel_fits(m,m.equip_list,"equipment")
+	check(m.equip_open and m.equip_list.get_child(0).get_node("SlotWeapon")!=null,"equipment active")
 	m.toggle_equip()
 	m.toggle_shop()
-	m.set_shop_tab(5)
-	await process_frame
-	await process_frame
-	check(m.shop_grid.get_child_count()==12,"first page")
-	check(m.shop_list.size.y<=720,"armory fits")
-	m.change_armory_page(3)
-	await process_frame
+	for tab in 6:
+		m.set_shop_tab(tab)
+		await panel_fits(m,m.shop_list,"shop "+str(tab))
+	check(m.shop_grid.get_child_count()==9,"first page")
+	m.change_armory_page(1)
+	await panel_fits(m,m.shop_list,"armory 2")
+	check(m.shop_grid.get_child_count()==9,"middle page")
+	m.change_armory_page(2)
+	await panel_fits(m,m.shop_list,"armory 3")
 	check(m.shop_grid.get_child_count()==4,"last page")
 	m.toggle_shop()
 	var test_host := Node2D.new()
