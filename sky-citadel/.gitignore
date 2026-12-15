@@ -1,0 +1,5 @@
+.godot/
+*.uid
+*.import
+build/
+export_credentials.cfg
