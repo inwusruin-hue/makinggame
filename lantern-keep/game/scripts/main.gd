@@ -1512,6 +1512,32 @@ const AUTO_R := 290.0
 var patrol_dir := 1.0
 var patrol_t := 3.0
 
+const FROST_RANGE := 265.0
+const WIZARD_ORBIT := 230.0
+const KNIGHT_ORBIT := 140.0
+const KNIGHT_REACH_ADD := 25.0
+const AUTO_RANGED_REACH := 480.0
+
+# Circle inside the active attack range instead of stopping in melee.
+# Large warnings temporarily move the orbit outside the danger area.
+func auto_boss_move() -> Vector2:
+	var center: Vector2 = boss_ref.position
+	var radius := WIZARD_ORBIT if job == "wizard" else KNIGHT_ORBIT
+	var retreat_at: float = boss_ref.reach + (55.0 if job == "wizard" else 28.0)
+	for mark in boss_bolts:
+		var danger: float = mark.r
+		if danger <= radius or player_pos.distance_to(mark.pos) > danger + 60.0: continue
+		center = mark.pos
+		radius = danger + 12.0
+		retreat_at = danger
+	var offset := player_pos - center
+	var distance := offset.length()
+	var outward := offset.normalized() if distance > 0.1 else Vector2.RIGHT
+	if distance < retreat_at: return outward
+	if distance > radius + 80.0: return -outward
+	var radial := clampf((radius - distance) / 55.0, -1.0, 1.0)
+	return (outward.orthogonal() + outward * radial).normalized()
+
 func auto_orbit(delta: float) -> Vector2:
 	# nothing right in front: circle the castle, clockwise or counter-clockwise at random, drifting a little past the blue ring
 	patrol_t -= delta
@@ -1680,7 +1706,7 @@ func toggle_equip() -> void:
 var bag: Array = []
 var equip_sel := "Weapon"
 const BAG_CAP := 24
-const SLOT_ORDER := ["Weapon"] + GEAR_SLOTS
+const SLOT_ORDER := ["Weapon", "Helm", "Armor", "Gloves", "Boots", "Cape", "Ring", "Necklace"]
 const LEGACY_SLOT := {"Belt":"Armor", "Crown":"Helm", "Tabard":"Cape", "Anklet":"Boots",
 	"Bracelet":"Gloves", "Earring":"Necklace", "Earring 2":"Necklace", "Ring 2":"Ring"}
 
@@ -2603,10 +2629,20 @@ func _process(delta: float) -> void:
 	var aim_locked := false
 	if auto_on:
 		var ne = nearest_enemy(true)
+		if job == "wizard" and boss_alive():
+			if v == Vector2.ZERO: v = auto_boss_move()
+			# Movement and shooting must agree when a castle attacker is out of range.
+			if ne == null or ne.position.distance_to(player_pos) >= AUTO_RANGED_REACH:
+				ne = nearest_enemy()
 		if ne != null:
 			var dv: Vector2 = ne.position - player_pos
 			var ranged: bool = job == "wizard" or job == "cleric" or job == "bowman"
-			if dv.length() < (480.0 if ranged else 62.0 * reach_mult() + 28.0):
+			var engage := AUTO_RANGED_REACH if ranged else 62.0 * reach_mult() + 28.0
+			if job == "knight" and ne == boss_ref:
+				# Use the shortest slash range, including the boss hitbox.
+				if v == Vector2.ZERO: v = auto_boss_move()
+				engage = (float(COMBO[0].reach) + KNIGHT_REACH_ADD) * reach_mult() * STAGE_REACH[atk_stage()] + body_r(ne)
+			if dv.length() < engage:
 				auto_near = true
 			if dv.length() < 560.0:
 				facing = dv.normalized()
@@ -3175,6 +3211,7 @@ func retry_wave(drop := 0) -> void:
 	court.remaining = 0.0
 	ult_shows.clear()
 	ult_q.clear()
+	boss_bolts.clear()
 	hero_rig.remaining = 0.0
 	quakes.clear()
 	shocks.clear()
@@ -4072,7 +4109,7 @@ func update_gimmicks(delta: float) -> void:
 
 func attack() -> void:
 	match job:
-		"knight": attack_melee(1.3, 25.0)
+		"knight": attack_melee(1.3, KNIGHT_REACH_ADD)
 		"cleric": shoot("note")
 		"ranger": attack_stab()
 		"wizard": shoot("fire")
@@ -5464,7 +5501,7 @@ func wizard_e() -> void:
 	cds[2] = 9.0 * cdm()
 	for e in living():
 		var d: Vector2 = e.position - player_pos
-		if d.length() <= 265.0:
+		if d.length() <= FROST_RANGE:
 			e.stun_t = 2.0
 			e.frozen = true
 			hit_enemy(e, 15 + mag_bonus * 2, d.normalized(), 100.0, Color(0.6, 0.9, 1.0))

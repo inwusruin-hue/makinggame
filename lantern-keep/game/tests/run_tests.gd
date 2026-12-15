@@ -3,13 +3,14 @@ extends SceneTree
 func _init() -> void:
 	Fx.lang = "en"
 	Fx.force_elem = "fire"
-	Fx.crit_chance = 0.0
 	var m = load("res://scripts/main.gd").new()
 	root.add_child(m)
 	m._ready()
 	var fails := 0
 	# combo cycles and enemy takes damage/knockback
 	m.start_night()
+	# start_night refreshes the crit chance. This assertion checks a normal hit.
+	Fx.crit_chance = 0.0
 	m.spawn_enemy()
 	var e = m.enemies[0]
 	e.max_hp = 30
