@@ -1,6 +1,15 @@
 extends Node2D
 ## Lantern Keep prototype: day (prep) -> night (waves), Monk with 3-hit combo.
 
+const Court := preload("res://scripts/court.gd")
+const Relic := preload("res://scripts/relic_icon.gd")
+var court := Court.new()
+var stance_button: Button
+var motion := true
+var pending_skill := -1
+const BUFFER := 0.12
+const MANUAL_KEYS := [KEY_Q, KEY_E, KEY_R, KEY_F, KEY_T, KEY_Z, KEY_X, KEY_C]
+
 const DAY_TIME := 1.0
 const WORLD := Vector2(2200, 1238)  # 12-13: map shrunk ~30% so the whole field fits on one screen
 # 12-13: ranger(야행자)/cleric(찬송사) retired from play (data kept so old code/refs/revival still work)
@@ -183,16 +192,23 @@ func draw_logo(c: Control) -> void:
 func switch_lang() -> void:
 	if chosen and wave > 0: save_game(true)
 	Fx.lang = "en" if Fx.lang == "ko" else "ko"
+	save_preferences()
+	get_tree().reload_current_scene()
+
+func save_preferences() -> void:
 	var c := ConfigFile.new()
+	c.load("user://settings.cfg")
+	c.set_value("s", "motion", motion)
 	c.set_value("s", "lang", Fx.lang)
 	c.save("user://settings.cfg")
-	get_tree().reload_current_scene()
 
 func L(s: String) -> String:
 	return Fx.L(s)
 
 func hds(font: Font, pos: Vector2, text: String, al := HORIZONTAL_ALIGNMENT_LEFT, w := -1.0, fs := 16, col := Color.WHITE) -> void:
-	hudc.draw_string(font, pos, L(text), al, w, fs, col)
+	var localized := L(text)
+	hudc.draw_string_outline(font, pos, localized, al, w, fs, 4, Color(0.035,0.075,0.12,col.a*0.94))
+	hudc.draw_string(font, pos, localized, al, w, fs, col)
 
 func ds(font: Font, pos: Vector2, text: String, al := HORIZONTAL_ALIGNMENT_LEFT, w := -1.0, fs := 16, col := Color.WHITE) -> void:
 	draw_string(font, pos, L(text), al, w, fs, col)
@@ -737,7 +753,9 @@ func _ready() -> void:
 		return
 	if cam != null: return
 	var cfgs := ConfigFile.new()
-	if cfgs.load("user://settings.cfg") == OK: Fx.lang = str(cfgs.get_value("s", "lang", "ko"))
+	if cfgs.load("user://settings.cfg") == OK:
+		Fx.lang = str(cfgs.get_value("s", "lang", "ko"))
+		motion = bool(cfgs.get_value("s", "motion", true))
 	var kfont = load("res://fonts/NotoSansKR.ttf")
 	if kfont != null:
 		ThemeDB.fallback_font = kfont
@@ -749,6 +767,7 @@ func _ready() -> void:
 		var sg = load("res://sfx/hit_%s.wav" % jk2)
 		if sg is AudioStream: sounds["sig_" + jk2] = sg
 	cam = Camera2D.new()
+	cam.zoom = Vector2.ONE * CAM_ZOOM
 	cam.position = WORLD * 0.5
 	cam.limit_left = 0
 	cam.limit_top = 0
@@ -759,6 +778,8 @@ func _ready() -> void:
 	var cl := CanvasLayer.new()
 	cl.name = "CL"
 	hud = Label.new()
+	hud.add_theme_constant_override("outline_size",5)
+	hud.add_theme_color_override("font_outline_color",Color("132835"))
 	hud.position = Vector2(20, 10)
 	hud.add_theme_font_size_override("font_size", 22)
 	cl.add_child(hud)
@@ -925,7 +946,7 @@ func _ready() -> void:
 	cl.add_child(auto_btn)
 	slot_btn = Button.new()
 	slot_btn.text = L("SLOT (Y)")
-	slot_btn.position = Vector2(20, 342)
+	slot_btn.position = Vector2(20, 375)
 	slot_btn.custom_minimum_size = Vector2(160, 40)
 	slot_btn.focus_mode = Control.FOCUS_NONE
 	slot_btn.add_theme_font_size_override("font_size", 20)
@@ -1021,6 +1042,14 @@ func _ready() -> void:
 	keep_auto_btn.pressed.connect(toggle_keep_auto)
 	cl.add_child(keep_auto_btn)
 	side_btns.append(keep_auto_btn)
+	stance_button = Button.new()
+	stance_button.position = Vector2(20, 339)
+	stance_button.custom_minimum_size = Vector2(160, 28)
+	stance_button.focus_mode = Control.FOCUS_NONE
+	stance_button.pressed.connect(switch_stance)
+	stance_button.hide()
+	cl.add_child(stance_button)
+	refresh_stance()
 	keep_badge = Label.new()
 	keep_badge.text = "!"
 	keep_badge.position = Vector2(150, 262)
@@ -1114,6 +1143,15 @@ func _ready() -> void:
 	htxt.text = L("HOW TO PLAY\n\nMove: W A S D\nAttack: Space (hold)\nSkills: Q  E  R  F  (Z X unlock later) - or click the icon\nItems: 1 - 5\nEquipment: I      Shop: B      Auto: V      Sound: M\n\nGoal: protect the lantern keep.\nMonsters can't pass the blue barrier until it breaks.\nKill monsters for XP and gold, pick a reward card\nafter each wave, and spend gold in the Shop.")
 	htxt.add_theme_font_size_override("font_size", 20)
 	hv.add_child(htxt)
+	var shake_option := CheckButton.new()
+	shake_option.text = "카메라 흔들림" if Fx.lang == "ko" else "Camera shake"
+	shake_option.button_pressed = motion
+	shake_option.focus_mode = Control.FOCUS_NONE
+	shake_option.toggled.connect(func(enabled: bool):
+		motion = enabled
+		camera_motion(0.0)
+		save_preferences())
+	hv.add_child(shake_option)
 	var hclose := Button.new()
 	hclose.text = L("Close (H)")
 	hclose.custom_minimum_size = Vector2(0, 40)
@@ -1260,9 +1298,46 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and (event.keycode == KEY_P or event.keycode == KEY_ESCAPE):
 		toggle_pause()
 
+func refresh_stance() -> void:
+	stance_button.text = (("회랑검" if court.bend else "관통검") if Fx.lang=="ko" else ("Bend" if court.bend else "Pierce")) + "  [F8]"
+	stance_button.tooltip_text = "검호 3타가 용문에서 꺾이거나 정면을 관통합니다." if Fx.lang=="ko" else "Third hit turns at the seal or pierces straight ahead."
+
+func switch_stance() -> void:
+	if job != "knight" or choosing or paused or over: return
+	court.bend = not court.bend
+	refresh_stance()
+
+func camera_motion(delta: float) -> void:
+	shake = move_toward(clampf(shake,0.0,16.0),0.0,55.0*delta) if motion else 0.0
+	cam_punch = move_toward(minf(cam_punch,0.045),0.0,0.5*delta) if motion else 0.0
+	var clock := Time.get_ticks_msec()*0.001
+	# Presentation never consumes gameplay RNG. HUD lives on its own CanvasLayer.
+	cam.offset = Vector2(sin(clock*117.0),cos(clock*151.0))*pow(shake/16.0,2)*4.0 + cam_shift if motion else Vector2.ZERO
+	cam.zoom = Vector2.ONE*(CAM_ZOOM+cam_punch*0.5)
+
+func request_skill(id: int) -> void:
+	if not chosen or over or choosing or paused or catalog_on: return
+	pending_skill = -1
+	var wait: float = ult_cd if id==7 else cds[id]
+	if wait > 0.0:
+		if wait <= BUFFER + 0.000001: pending_skill = id
+		return
+	if id==7: use_ult()
+	elif id==4: use_sub()
+	elif id>=5: use_adv(id-5)
+	else: use_skill(id)
+
+func flush_skill() -> void:
+	if choosing or paused or over or catalog_on or not chosen:
+		pending_skill = -1
+	elif pending_skill >= 0:
+		var wait: float = ult_cd if pending_skill==7 else cds[pending_skill]
+		if wait <= 0.0: request_skill(pending_skill)
+		elif wait > BUFFER + 0.000001: pending_skill = -1
+
 func click_skill(mp: Vector2) -> void:
 	if Rect2(ULT_POS - Vector2(32, 32), Vector2(64, 64)).has_point(mp):
-		use_ult()
+		request_skill(7)
 		return
 	if Rect2(ULT_POS + Vector2(-32, -58), Vector2(64, 20)).has_point(mp):
 		ult_on = not ult_on
@@ -1276,13 +1351,13 @@ func click_skill(mp: Vector2) -> void:
 			return
 	for i in 4:
 		if Rect2(Vector2(868 + i * 72 - 32, 664 - 32), Vector2(64, 64)).has_point(mp):
-			use_skill(slot_order()[i])
+			request_skill(slot_order()[i])
 			return
 		if i < 2 and Rect2(Vector2(868 + (4 + i) * 72 - 32, 664 - 32), Vector2(64, 64)).has_point(mp):
-			use_adv(i)
+			request_skill(5+i)
 			return
 	if rank >= 1 and sub_job != "" and Rect2(Vector2(796 - 32, 664 - 32), Vector2(64, 64)).has_point(mp):
-		use_sub()
+		request_skill(4)
 
 func touch_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
@@ -1330,7 +1405,9 @@ func _input(event: InputEvent) -> void:
 		if event.keycode == KEY_F9: Fx.base_skin = not Fx.base_skin
 		if event.keycode == KEY_V: toggle_auto()
 		if event.keycode == KEY_Y: spin_slot()
-		if event.keycode == KEY_C: use_ult()
+		if event.keycode == KEY_F8: switch_stance()
+		var skill_key := MANUAL_KEYS.find(event.keycode)
+		if skill_key >= 0: request_skill(slot_order()[skill_key] if skill_key<4 else skill_key)
 		if event.keycode == KEY_G: toggle_passive()
 		if event.keycode == KEY_M: toggle_sound()
 		if event.keycode == KEY_B: toggle_shop()
@@ -1401,6 +1478,7 @@ func auto_orbit(delta: float) -> Vector2:
 	return (tang + radial).normalized()
 const CAM_ZOOM := 0.5818  # 1280/2200: whole map visible, fixed camera
 var card_t := 0.0
+var chest_tween: Tween
 var chest_tier := 0  # 0 common 1 rare 2 hero 3 legend (the lantern chest that holds the cards)
 var reroll_left := 3
 var reroll_act := -1
@@ -1742,7 +1820,6 @@ func build_equip() -> void:
 	fig.draw.connect(func(): fig.draw_set_transform(Vector2.ZERO, 0.0, Vector2(0.55, 0.55)); draw_hero_figure(fig))
 	row.add_child(fig)
 	var sgrid := GridContainer.new()
-	sgrid.columns = 5
 	sgrid.add_theme_constant_override("h_separation", 4)
 	sgrid.add_theme_constant_override("v_separation", 4)
 	row.add_child(sgrid)
@@ -1766,16 +1843,36 @@ func build_equip() -> void:
 			txt = "\n\n%s\n-" % L(sl)
 		b.text = txt
 		b.add_theme_font_size_override("font_size", 13)
-		var ic := Control.new()
-		ic.position = Vector2(48, 24)
-		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		ic.draw.connect(func():
-			if sl == "Weapon":
-				ic.draw_line(Vector2(-12, 12), Vector2(11, -12), Color(0.9, 0.95, 1.0), 5)
-				ic.draw_line(Vector2(-13, 4), Vector2(-4, 13), Color(0.85, 0.7, 0.25), 4)
-			else:
-				var pc: Color = Fx.gear_col_for(wt.to_lower(), gtier) if gtier > 0 else Color(0.45, 0.45, 0.52)
-				Fx.gear_piece(ic, wt.to_lower(), Vector2.ZERO, 1.55, pc, 1.0 if gtier > 0 else 0.5, gtier))
+		var index := Relic.slot_index(wt.to_lower(),job)
+		var ic: Control
+		if index >= 0:
+			var icon := Relic.new()
+			var item: Dictionary = gear.get(sl,{})
+			var enh := weapon_enh if sl=="Weapon" else int(item.get("enh",0))
+			var quality := mini(2,weapon_tier()/2) if sl=="Weapon" else Relic.tier(item)
+			icon.setup(index, quality, enh, sl==equip_sel)
+			icon.position = Vector2(48,30)
+			icon.scale = Vector2.ONE*0.875
+			if sl!="Weapon" and item.is_empty(): icon.modulate.a = 0.36
+			ic = icon
+			b.text = ""
+			var caption := Label.new()
+			caption.text = L(sl) + (" +%d"%enh if enh>0 else "")
+			caption.position = Vector2(2,59)
+			caption.size = Vector2(92,20)
+			caption.clip_text = true
+			caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			caption.add_theme_font_size_override("font_size",13)
+			caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			b.add_child(caption)
+			b.tooltip_text = txt.strip_edges()
+		else:
+			ic = Control.new()
+			ic.position = Vector2(48,24)
+			ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			ic.draw.connect(func():
+				var pc := Fx.gear_col_for(wt.to_lower(),gtier) if gtier>0 else Color(0.45,0.45,0.52)
+				Fx.gear_piece(ic,wt.to_lower(),Vector2.ZERO,1.55,pc,1.0 if gtier>0 else 0.5,gtier))
 		b.add_child(ic)
 		var sbx := StyleBoxFlat.new()
 		sbx.bg_color = Color(0.1, 0.11, 0.16) if sl != equip_sel else Color(0.18, 0.2, 0.3)
@@ -1785,7 +1882,15 @@ func build_equip() -> void:
 		var bn := 0
 		for g in bag:
 			if str(g.slot) == wt: bn += 1
-		if bn > 0: b.text += " +%d" % bn
+		if bn > 0:
+			if index<0: b.text += " +%d"%bn
+			else:
+				var count := Label.new()
+				count.text = str(bn)
+				count.position = Vector2(78,4)
+				count.add_theme_font_size_override("font_size",12)
+				count.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				b.add_child(count)
 		b.pressed.connect(pick_slot.bind(sl))
 		sgrid.add_child(b)
 	var det := VBoxContainer.new()
@@ -1903,7 +2008,7 @@ func shop_btn(text: String, cb: Callable, enabled := true, icon := "") -> void:
 
 func shop_card(icon: String, title: String, desc: String, price: String, enabled: bool, cb: Callable, tip := "") -> void:
 	var b := Button.new()
-	if tip != "": b.tooltip_text = tip
+	b.tooltip_text = tip if tip!="" else L(title)+"\n"+L(desc)
 	b.custom_minimum_size = Vector2(284, 104)
 	b.disabled = not enabled
 	b.focus_mode = Control.FOCUS_NONE
@@ -1924,7 +2029,9 @@ func shop_card(icon: String, title: String, desc: String, price: String, enabled
 	l1.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(l1)
 	var l2 := Label.new()
-	l2.text = wrap_text(L(desc), 34 if Fx.lang != "ko" else 19)
+	l2.text = L(desc)
+	l2.max_lines_visible = 2
+	l2.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	l2.position = Vector2(64, 32)
 	l2.custom_minimum_size = Vector2(212, 44)
 	l2.size = Vector2(212, 44)
@@ -1938,6 +2045,7 @@ func shop_card(icon: String, title: String, desc: String, price: String, enabled
 	l3.text = L(price)
 	l3.position = Vector2(64, 78)
 	l3.size = Vector2(212, 22)
+	l3.clip_text = true
 	l3.add_theme_font_size_override("font_size", 15)
 	l3.add_theme_color_override("font_color", Color(0.5, 1.0, 0.6) if enabled else Color(0.75, 0.45, 0.45))
 	l3.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1955,6 +2063,10 @@ func wrap_text(t: String, w: int) -> String:
 			line = word if line == "" else line + " " + word
 	return out + line
 
+func change_armory_page(page: int) -> void:
+	shop_page = page
+	build_shop()
+
 func set_shop_tab(i: int) -> void:
 	shop_tab = i
 	build_shop()
@@ -1966,7 +2078,13 @@ func draw_shop_icon(c: Control, kind: String, enabled: bool) -> void:
 	c.draw_rect(Rect2(0, 0, 44, 44), Color(0.5, 0.5, 0.62, a), false, 2.0)
 	var ec := Fx.elem_color(Fx.hero_elem)
 	if kind.begins_with("gear_"):
-		Fx.gear_piece(c, kind.substr(5), p, 1.3, Fx.gear_col_for(kind.substr(5), 1), a, 1)
+		var pieces := kind.substr(5).split(":")
+		var index := Relic.slot_index(pieces[0],job)
+		if index>=0:
+			c.modulate.a = a
+			Relic.paint(c,p,44,index,int(pieces[1]) if pieces.size()>1 else 0,0,0)
+		else:
+			Fx.gear_piece(c,pieces[0],p,1.3,Fx.gear_col_for(pieces[0],1),a,1)
 		return
 	match kind:
 		"potion":
@@ -2099,24 +2217,24 @@ func build_shop() -> void:
 				var it: Array = al[ai]
 				var rq: int = int(it[2])
 				var pr: int = armory_price(rq)
-				shop_card("gear_" + str(it[0]).to_lower(), L(str(it[1])) + " " + L(str(it[0])), L("ATK/MAG about +%d. Needs Lv %d.") % [armory_stat(rq), rq], L("%dg") % pr, gold >= pr and level >= rq, buy_armory.bind(ai), armory_tip(ai))
+				shop_card("gear_" + str(it[0]).to_lower() + ":" + str(Relic.tier(armory_gear(ai))), L(str(it[1])) + " " + L(str(it[0])), L("ATK/MAG about +%d. Needs Lv %d.") % [armory_stat(rq), rq], L("%dg") % pr, gold >= pr and level >= rq, buy_armory.bind(ai), armory_tip(ai))
 			var pg := HBoxContainer.new()
-			for pj in pages:
+			pg.alignment = BoxContainer.ALIGNMENT_CENTER
+			for step in [-1,0,1]:
 				var pb := Button.new()
-				pb.text = " %d " % (pj + 1)
+				pb.text = ("%d / %d"%[shop_page+1,pages]) if step==0 else ("◀" if step<0 else "▶")
 				pb.focus_mode = Control.FOCUS_NONE
-				pb.modulate = Color(1.0, 0.85, 0.2) if pj == shop_page else Color(0.8, 0.8, 0.85)
-				pb.pressed.connect(func():
-					shop_page = pj
-					build_shop())
+				pb.custom_minimum_size = Vector2(82,30)
+				pb.disabled = step==0 or shop_page+step<0 or shop_page+step>=pages
+				pb.pressed.connect(change_armory_page.bind(shop_page+step))
 				pg.add_child(pb)
 			shop_list.add_child(pg)
 		0:
 			if weapon_lv < 4:
 				var wp := weapon_cost()
-				shop_card("weapon", L(WEAPONS[job][weapon_lv + 1]), L("Stronger hits, glows %s. Needs Lv %d.") % [L(Fx.hero_elem), 5 * (weapon_lv + 1)] + "  " + L("Option: %s - %s") % [L(WOPT[WOPT_BY_JOB[job][weapon_lv + 1]][0]), L(WOPT[WOPT_BY_JOB[job][weapon_lv + 1]][1])], L("%dg") % wp, gold >= wp and level >= 5 * (weapon_lv + 1), buy_weapon)
+				shop_card("gear_weapon:%d"%mini(2,(weapon_lv+1)/2), L(WEAPONS[job][weapon_lv + 1]), L("Stronger hits, glows %s. Needs Lv %d.") % [L(Fx.hero_elem), 5 * (weapon_lv + 1)] + "  " + L("Option: %s - %s") % [L(WOPT[WOPT_BY_JOB[job][weapon_lv + 1]][0]), L(WOPT[WOPT_BY_JOB[job][weapon_lv + 1]][1])], L("%dg") % wp, gold >= wp and level >= 5 * (weapon_lv + 1), buy_weapon)
 			else:
-				shop_card("weapon", "Weapon maxed", "Best weapon equipped.", "MAX", false, func(): pass)
+				shop_card("gear_weapon:2", "Weapon maxed", "Best weapon equipped.", "MAX", false, func(): pass)
 			shop_card("weapon", "Gear Box", "Random gear piece (5% epic).", L("%dg") % gear_box_cost(), gold >= gear_box_cost(), buy_gear_box)
 			var ear_txt := "Max HP +20%. Needs Lv 30." + ("  ★ Buy now!" if level >= 30 and earrings < 2 and gold >= EARRING_COST else "")
 			shop_card("earring", L("Life Earring") + " (%d/2)" % earrings, ear_txt, "MAX" if earrings >= 2 else L("%dg") % EARRING_COST, earrings < 2 and gold >= EARRING_COST and level >= 30, buy_earring)
@@ -2605,18 +2723,20 @@ func start_job(j: String) -> void:
 	bgm.stream = bgm_streams["normal"]
 	bgm.volume_db = -7.0
 	add_child(bgm)
-	bgm.play()
+	if bgm.is_inside_tree() and DisplayServer.get_name() != "headless": bgm.play()
 	heart = AudioStreamPlayer.new()
 	heart.stream = make_heartbeat()
 	heart.volume_db = -7.0
 	add_child(heart)
-	heart.play()
+	if heart.is_inside_tree() and DisplayServer.get_name() != "headless": heart.play()
 	select_box.visible = false
 	phase = "day"
 	timer = DAY_TIME
 
 func _process(delta: float) -> void:
 	Fx.hitstop_watchdog()
+	stance_button.visible = chosen and job=="knight" and not (over or choosing or paused or catalog_on)
+	if choosing or paused or over or catalog_on: pending_skill = -1
 	for sbn in side_btns: sbn.visible = not (equip_open or shop_open)
 	if over:
 		if Input.is_action_just_pressed("ui_accept"): retry_wave()
@@ -2714,6 +2834,8 @@ func _process(delta: float) -> void:
 		attack()
 	for ci in cds.size(): cds[ci] = maxf(0.0, cds[ci] - delta)
 	ult_cd = maxf(0.0, ult_cd - delta)
+	court.remaining = maxf(0.0,court.remaining-delta)
+	flush_skill()
 	if auto_on and ult_on and ult_cd <= 0.0 and level >= ULT_LEVEL and player_hp >= int(player_max * 0.6):
 		var ucount := 0
 		for ue in enemies:
@@ -2753,7 +2875,7 @@ func _process(delta: float) -> void:
 	if bgm != null and (boss_ref != null) != bgm_boss:
 		bgm_boss = boss_ref != null
 		bgm.stream = bgm_streams["boss" if bgm_boss else "normal"]
-		bgm.play()
+		if DisplayServer.get_name() != "headless": bgm.play()
 		if bgm_boss:
 			sfx("boom", 8.0, 0.5)
 			sfx("warcry", 2.0, 0.6)
@@ -2781,8 +2903,7 @@ func _process(delta: float) -> void:
 	update_fx(delta)
 	curse_wave = maxf(0.0, curse_wave - delta)
 	boom_cd = maxf(0.0, boom_cd - delta)
-	if catalog_on: pass
-	elif Input.is_key_pressed(KEY_Q): use_skill(slot_order()[0])
+	if not catalog_on and Input.is_key_pressed(KEY_Q): use_skill(slot_order()[0])
 	if not catalog_on and Input.is_key_pressed(KEY_E): use_skill(slot_order()[1])
 	if not catalog_on and Input.is_key_pressed(KEY_R): use_skill(slot_order()[2])
 	if not catalog_on and Input.is_key_pressed(KEY_F): use_skill(slot_order()[3])
@@ -2839,10 +2960,10 @@ func _process(delta: float) -> void:
 			var ngroups := maxf(1.0, ceil(float(wave_total) / float(grp)))
 			spawn_cd = clampf(Data.wave_secs(wave) / ngroups, 1.2, 8.0)
 			spawn_dir = (spawn_dir + 1 + (randi() % 3)) % 8
-			var gang := spawn_dir * PI / 4.0 + randf_range(-0.12, 0.12)
+			var gate_index := spawn_dir % 4
 			for gi in grp:
 				to_spawn -= 1
-				spawn_enemy(gang + randf_range(-0.3, 0.3))
+				spawn_enemy(-99.0,gate_index)
 		if to_spawn == 0 and enemies.is_empty():
 			phase = "day"; timer = DAY_TIME
 			var bonus := 10 * wave if wave > best_wave else 0
@@ -2857,15 +2978,10 @@ func _process(delta: float) -> void:
 				timer = 1.0
 				Fx.popup_text(self, player_pos + Vector2(0, -110), L("ACT %d CLEARED!  +%dg") % [act_idx() + 1, bonus * 4], Color(1.0, 0.9, 0.3))
 				show_tip(L("Act cleared! The next wave starts right away. Open the shop with B any time."))
-				if not shop_open: toggle_shop()
 			save_game()
 			lantern_hp = mini(lantern_max, lantern_hp + int(lantern_max * 0.04))
 	if lantern_hp <= 0: end_game(false)
-	# shake
-	shake = minf(move_toward(shake, 0.0, 55.0 * delta), 16.0)
-	cam.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake * 0.14 + cam_shift
-	cam_punch = minf(move_toward(cam_punch, 0.0, 0.5 * delta), 0.06)
-	cam.zoom = Vector2.ONE * (CAM_ZOOM + cam_punch * 0.5)
+	camera_motion(delta)
 	flash_t = maxf(0.0, flash_t - delta)
 	kill_t -= delta
 	if kill_t <= 0.0: kill_streak = 0
@@ -3161,7 +3277,7 @@ func update_items(delta: float) -> void:
 					Fx.popup_text(self, it.pos, "MAG +1", Color(0.5, 0.8, 1.0))
 
 func sfx(kind: String, db := 0.0, pitch := 1.0) -> void:
-	if not is_inside_tree() or not sounds.has(kind): return
+	if not is_inside_tree() or not sounds.has(kind) or DisplayServer.get_name() == "headless": return
 	var p := AudioStreamPlayer.new()
 	p.stream = sounds[kind]
 	p.volume_db = db
@@ -3239,6 +3355,8 @@ func restart_wave_from_pause() -> void:
 	retry_wave()
 
 func retry_wave(drop := 0) -> void:
+	pending_skill = -1
+	court.remaining = 0.0
 	ult_shows.clear()
 	quakes.clear()
 	shocks.clear()
@@ -3581,6 +3699,7 @@ func draw_vfx() -> void:
 					draw_rect(Rect2(v.pos + Vector2.from_angle(rka) * 140.0 * pw - Vector2(4, 4), Vector2(8, 8)), Color(0.9, 0.7, 1.0, arf))
 			"frost":
 				var fk: float = clampf(u * 2.5, 0.0, 1.0)
+				if fk<=0.0: continue
 				var ffd: float = 1.0 - clampf((u - 0.6) / 0.4, 0.0, 1.0)
 				for fsi in 14:
 					var fsa: float = fsi * TAU / 14.0 + v.seed
@@ -3970,11 +4089,13 @@ func spawn_boss() -> void:
 	Fx.popup_text(self, Vector2(1100, 420), "BOSS APPEARS!", Color(1.0, 0.3, 0.3))
 	sfx("boom", 4.0, 0.6)
 
-func spawn_enemy(ang := -99.0) -> void:
+func spawn_enemy(ang := -99.0, gate_index := -1) -> void:
 	var e := Enemy.new()
-	if ang < -50.0: ang = randf() * TAU
-	e.position = lantern_pos + Vector2.from_angle(ang) * randf_range(780.0, 1000.0)
-	e.position = e.position.clamp(Vector2(90, 100), WORLD - Vector2(90, 90))
+	if gate_index>=0:
+		e.position = Court.gate(WORLD,gate_index,randf_range(-76.0,76.0))
+	else:
+		if ang < -50.0: ang = randf()*TAU
+		e.position = (lantern_pos+Vector2.from_angle(ang)*randf_range(780.0,1000.0)).clamp(Vector2(90,100),WORLD-Vector2(90,90))
 	e.target = lantern_pos
 	e.setup(pick_kind(), wave)
 	if wave >= 3 and randf() < 0.15: e.make_big()
@@ -4378,6 +4499,7 @@ func attack_melee(mult: float, reach_add: float) -> void:
 	combo_reset = 0.7
 	var hit_any := false
 	var finisher := combo_i == 2
+	var direct := []
 	var sreach: float = STAGE_REACH[stg]
 	if job == "knight" and atk_fx.size() < 12:
 		for k in nhit:
@@ -4390,18 +4512,23 @@ func attack_melee(mult: float, reach_add: float) -> void:
 			var dir := d.normalized()
 			var dmgv := int(round(c.dmg * mult * (1.0 + 0.1 * stg))) + atk_bonus
 			var per := maxi(1, int(round(float(dmgv) / nhit)))
+			if finisher and job=="knight": direct.append(e)
 			for k in nhit:
 				e.take_hit(per, dir, c.force if k == 0 else 0.0)
 				Fx.damage_number(self, e.position + Vector2(randf_range(-14, 14), -10.0 * k), per, finisher and k == nhit - 1)
 			Fx.sparks(self, e.position, dir, finisher)
-			hit_juice(e.position, dmgv * (3 if finisher else 1), Color(1.0, 0.9, 0.5), finisher)
+			hit_juice(e.position, dmgv * (3 if finisher else 1), Color(1.0, 0.9, 0.5))
 	if hit_any:
 		gim_add(4.0)
 		combo_add(1)
 		if finisher: sfx("thump", 2.0, 1.0 - 0.08 * stg)
 		shake = maxf(shake, c.shake * (1.0 + 0.15 * stg))
-		if is_inside_tree() and finisher: Fx.hitstop(get_tree(), c.stop * 1.4)
 		if job == "knight" and finisher:
+			var echo := maxi(1, int((c.dmg * mult + atk_bonus) * (0.65 if court.bend else 1.0)))
+			for other in court.cast(player_pos,facing,lantern_pos,enemies,direct):
+				if other.dead: continue
+				other.take_hit(echo,(other.position-lantern_pos).normalized(),100.0)
+				Fx.damage_number(self,other.position,echo)
 			if stg >= 2: add_ring(player_pos, Color(1.0, 0.8, 0.8), 90.0 + 40.0 * stg, 0.3)
 			if stg >= 3:
 				add_ring(player_pos, Color(1.0, 0.35, 0.3), 220.0, 0.45)
@@ -4420,6 +4547,7 @@ func req_ok(i: int) -> bool:
 	return cast_log.has(r) and Time.get_ticks_msec() / 1000.0 - float(cast_log[r]) < 10.0
 
 func use_skill(i: int) -> void:
+	if cds[i] > 0.0: return
 	if level < skill_unlock(i):
 		if cds[i] <= 0.0:
 			Fx.popup_text(self, player_pos, L("Unlocks at Lv %d") % skill_unlock(i), Color(0.8, 0.8, 0.9))
@@ -4497,6 +4625,7 @@ func adv_strike(n: int, dmg: int, col: Color, strongest := false, pct := 0.0) ->
 	sfx("crack", 3.0, 0.9)
 
 func use_adv(e: int) -> void:
+	if cds[5+e] > 0.0: return
 	Fx.skill_t = maxf(Fx.skill_t, 2.5)
 	if level < ADV_LEVELS[e]:
 		if cds[5 + e] <= 0.0:
@@ -4679,7 +4808,7 @@ func use_ult() -> void:
 	shake = maxf(shake, 20.0)
 	cam_punch = maxf(cam_punch, 0.06)
 	sfx("roar_" + ("ranger" if job == "bowman" else job), 9.0, 1.2 if job == "bowman" else 1.0)
-	if is_inside_tree(): Fx.hitstop(get_tree(), 0.15)
+	if is_inside_tree(): Fx.hitstop(get_tree(), 0.105, true)
 
 var ult_shows: Array = []
 var ult_q: Array = []
@@ -5143,19 +5272,15 @@ func impact_sound(pos: Vector2, dmg: int) -> void:
 	if dmg >= 1000 and now - last_kill_ms > 250:
 		later_sfx(0.09, "bignum", 0.0, randf_range(0.95, 1.05))
 
-func hit_juice(pos: Vector2, dmg: int, col: Color, stop := true) -> void:
+func hit_juice(pos: Vector2, dmg: int, col: Color) -> void:
 	impact_sound(pos, dmg)
 	if rings.size() < 30: add_ring(pos, col, 36.0 + minf(float(dmg), 400.0) * 0.18, 0.22)
 	shake = maxf(shake, 2.0 + minf(float(dmg) * 0.012, 6.0))
 	if dmg >= 30:
 		cam_punch = maxf(cam_punch, minf(0.02 + dmg * 0.00008, 0.1))
-		if stop and is_inside_tree() and dmg < 150: Fx.hitstop(get_tree(), 0.025)
 		# bright cross-slash flash at the impact
 		var an := randf() * TAU
 		if beams.size() < 24: beams.append({"a": pos - Vector2.from_angle(an) * (30.0 + minf(float(dmg), 300.0) * 0.12), "b": pos + Vector2.from_angle(an) * (30.0 + minf(float(dmg), 300.0) * 0.12), "t": 0.0, "life": 0.12})
-	if dmg >= 150:
-		flash_t = maxf(flash_t, 0.14)
-		if stop and is_inside_tree(): Fx.hitstop(get_tree(), minf(0.06 + dmg * 0.0002, 0.14))
 
 var cam_punch := 0.0
 var flash_t := 0.0
@@ -5308,7 +5433,7 @@ func cleric_sanctum() -> void:
 		var d: Vector2 = e.position - lantern_pos
 		if d.length() <= 290.0:
 			e.stun_t = 1.0
-			e.knock = d.normalized() * 400.0
+			if e.kind != "boss": e.knock = d.normalized() * 240.0
 	lantern_hp = mini(lantern_max, lantern_hp + int(lantern_max * 0.3))
 	vfx_add("dome_gold", lantern_pos, Vector2(290.0, 0), 1.4)
 	Fx.popup_text(self, player_pos + Vector2(0, -60), L("GRAND CHORUS!"), Color(1.0, 0.9, 0.5))
@@ -5365,7 +5490,7 @@ func knight_e() -> void:
 		var d: Vector2 = e.position - player_pos
 		if d.length() <= 290.0:
 			e.stun_t = 1.5
-			e.knock = d.normalized() * (-450.0 if vc("k_pull") else 550.0)
+			if e.kind != "boss": e.knock = d.normalized() * (-245.0 if vc("k_pull") else 245.0)
 			gim_add(4.0)
 	vfx_add("warcry", player_pos, facing.normalized(), 0.8)
 	shake = maxf(shake, 14.0)
@@ -5672,6 +5797,11 @@ func show_cards(again := false) -> void:
 		card_row.add_child(b)
 	card_t = 5.0
 	card_box.visible = true
+	card_row.pivot_offset = card_row.size*0.5
+	card_row.scale = Vector2.ONE*0.93
+	if chest_tween != null: chest_tween.kill()
+	chest_tween = card_row.create_tween()
+	chest_tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT).tween_property(card_row,"scale",Vector2.ONE,0.22)
 	card_title.text = L("Fate Lantern Chest") + " - " + L(CHEST_NAMES[chest_tier])
 	card_title.add_theme_color_override("font_color", CHEST_COL[chest_tier])
 	reroll_btn.text = L("Reopen") + " (R) %d" % reroll_left
@@ -5942,27 +6072,17 @@ func _draw() -> void:
 		_draw_preview()
 		return
 	var night := phase == "night"
-	var dim := 0.5 if night else 1.0
-	var cc := cam.get_screen_center_position() if cam != null else Vector2(640, 360)
-	var vr := Rect2(cc - Vector2(920, 530), Vector2(1840, 1060))
-	var gx0 := maxi(int(vr.position.x / 64.0), 0)
-	var gx1 := mini(int(vr.end.x / 64.0) + 1, int(WORLD.x / 64.0))
-	var gy0 := maxi(int(vr.position.y / 64.0), 0)
-	var gy1 := mini(int(vr.end.y / 64.0) + 1, int(WORLD.y / 64.0))
+	var dim := 0.90 if night else 1.0
+	var vr := Rect2(Vector2.ZERO,WORLD)
 	var th: Dictionary = THEMES[theme_idx()]
-	# painted ground: stone / moss / sand / ice / magma by zone, baked road + plaza + walls
-	var gt = Fx.tex("ground_%d" % theme_idx())
-	var gdim := 0.58 if night else 1.0
-	if gt != null:
-		draw_texture_rect(gt, Rect2(Vector2.ZERO, WORLD), false, Color(gdim, gdim, gdim * (1.04 if night else 1.0)))
-	else:
-		draw_rect(Rect2(Vector2.ZERO, WORLD), Color(0.15, 0.15, 0.18))
+	var stone: Color = [Color.WHITE, Color("ebfff0"),Color("ffefd2"),Color("e8f5ff"),Color("ffdfce")][theme_idx()]
+	draw_texture_rect(Fx.tex("sun_court"),vr,false,stone * (Color("f1f3ff") if night else Color.WHITE))
 	# drifting motes (embers / spores / snow / dust by zone)
 	var mt := Time.get_ticks_msec() * 0.001
 	for mi in 46:
 		var mh := float((mi * 7919) % 1000) / 1000.0
 		var mh2 := float((mi * 104729) % 997) / 997.0
-		var mp := Vector2(fposmod(mh * 1840.0 + mt * (8.0 + 14.0 * mh2) * (1.0 if theme_idx() != 4 else 0.4), 1840.0), fposmod(mh2 * 1060.0 - mt * (5.0 + 10.0 * mh) * (-1.0 if theme_idx() == 3 else (1.0 if theme_idx() == 4 else 0.3)), 1060.0)) + vr.position
+		var mp := Vector2(fposmod(mh * WORLD.x + mt * (8.0 + 14.0 * mh2) * (1.0 if theme_idx() != 4 else 0.4), WORLD.x), fposmod(mh2 * WORLD.y - mt * (5.0 + 10.0 * mh) * (-1.0 if theme_idx() == 3 else (1.0 if theme_idx() == 4 else 0.3)), WORLD.y)) + vr.position
 		var mc: Color = Color(th.part.r, th.part.g, th.part.b, (0.18 + 0.25 * mh2) * (1.0 if night else 0.7))
 		draw_circle(mp, 1.6 + 2.2 * mh, mc)
 		draw_circle(mp, 4.0 + 3.0 * mh, Color(mc.r, mc.g, mc.b, mc.a * 0.18))
@@ -6002,27 +6122,7 @@ func _draw() -> void:
 	for ri in 8:
 		var ra := ri * TAU / 8.0 + 0.2
 		draw_line(lantern_pos + Vector2.from_angle(ra) * 250, lantern_pos + Vector2.from_angle(ra) * 300, Color(0.5, 0.7, 1.0, glow), 3)
-	# pillars
-	for px in range(1, 5):
-		for py in range(1, 3):
-			var pp2 := Vector2(px * 512.0, py * 480.0)
-			if pp2.distance_to(lantern_pos) < 420.0 or absf(pp2.y - lantern_pos.y) < 70.0 or absf(pp2.x - lantern_pos.x) < 70.0: continue
-			if not vr.has_point(pp2): continue
-			draw_circle(pp2 + Vector2(6, 8), 34, Color(0, 0, 0, 0.35))
-			draw_circle(pp2, 32, Color(0.16 * dim, 0.16 * dim, 0.2 * dim))
-			draw_circle(pp2, 26, Color(0.3 * dim, 0.3 * dim, 0.36 * dim))
-			draw_circle(pp2 + Vector2(-6, -6), 12, Color(0.4 * dim, 0.4 * dim, 0.46 * dim))
-	# outer walls + torches
-	var wallc := Color(th.wall.r * dim, th.wall.g * dim, th.wall.b * dim)
-	for ti in 10:
-		var tx := 160.0 + ti * 256.0
-		var fl := 0.7 + 0.3 * sin(Time.get_ticks_msec() * 0.012 + ti)
-		for tp2 in [Vector2(tx, 70), Vector2(tx, WORLD.y - 70)]:
-			if not vr.has_point(tp2): continue
-			var fc: Color = flame_style(keep_stage)[0]
-			draw_circle(tp2, 90 * fl, Color(fc.r, fc.g, fc.b, 0.12 if night else 0.06))
-			draw_rect(Rect2(tp2.x - 3, tp2.y - 8, 6, 16), Color(0.3, 0.2, 0.1))
-			draw_flame(tp2 + Vector2(0, -8), fl, keep_stage, float(ti))
+	court.paint(self)
 	# castle: octagon platform, steps, banners, brazier
 	var fl2 := 0.8 + 0.2 * sin(Time.get_ticks_msec() * 0.015)
 	draw_circle(lantern_pos, 170 * fl2, Color(1, 0.8, 0.3, 0.07 + 0.08 * lantern_hp / lantern_max))
@@ -6088,7 +6188,7 @@ func _draw() -> void:
 	for cf in coin_fx:
 		var u := clampf((cf.t - cf.off) / 0.4, 0.0, 1.0)
 		if cf.t < cf.off: continue
-		var cpos: Vector2 = cf.from.lerp(player_pos + Vector2(0, -14), u * u) + Vector2(0, -30.0 * sin(u * PI))
+		var cpos: Vector2 = cf.from.lerp(player_pos + Vector2(0, -14), 1.0 - (1.0-u)*(1.0-u)) + Vector2(0, -30.0 * sin(u * PI))
 		draw_circle(cpos, 7, Color(0.1, 0.07, 0.0))
 		draw_circle(cpos, 6, Color(1.0, 0.82, 0.2))
 		draw_arc(cpos, 3.5, 0.4, 2.6, 8, Color(1.0, 0.97, 0.7), 1.5)

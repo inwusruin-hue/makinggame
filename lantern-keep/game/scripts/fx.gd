@@ -161,6 +161,9 @@ static func ai_hero(ci: CanvasItem, p: Vector2, fx: float, style: String, pose: 
 		sy = 1.0 + 0.025 * br
 		sx = 1.0 - 0.012 * br
 	if punch_prog < 1.0:  # the whole body swings with the weapon
+		var impact := sin(punch_prog*PI)*0.055
+		sx += impact
+		sy -= impact
 		var ln := swing_lean(style)
 		tilt += ln.x
 		off.x += sgn * ln.y
@@ -759,10 +762,10 @@ static func synth_music(boss: bool) -> AudioStreamWAV:
 static var hs_until_ms := 0
 static var hs_next_ms := 0
 
-static func hitstop(tree: SceneTree, seconds: float) -> void:
-	if tree == null or skill_t > 0.0: return  # no freeze-frames while skills are going off
+static func hitstop(tree: SceneTree, seconds: float, ultimate := false) -> void:
+	if tree == null or (skill_t>0.0 and not ultimate): return
 	var now := Time.get_ticks_msec()
-	if now < hs_next_ms: return  # at most one freeze every ~0.25 s, a crowd of hits must not feel like lag
+	if not ultimate and now < hs_next_ms: return  # at most one freeze every ~0.25 s, a crowd of hits must not feel like lag
 	hs_next_ms = now + int(seconds * 1000.0) + 150
 	hs_until_ms = maxi(hs_until_ms, now + int(minf(seconds, 0.12) * 1000.0))
 	Engine.time_scale = 0.05
@@ -784,35 +787,56 @@ static func fmt(n: int) -> String:
 		i += 1
 	return ("%.2f" % a).rstrip("0").rstrip(".") + units[i] if n >= 0 else "-" + ("%.2f" % a).rstrip("0").rstrip(".") + units[i]
 
-static var dn_live := 0
+# Pool belongs to the scene. Clearing the scene also frees idle labels.
+const NUMBER_LIMIT := 48
+class NumberPool extends Node2D:
+	var spare: Array[Label] = []
+	var created := 0
+
+	func acquire() -> Label:
+		if not spare.is_empty():
+			var recycled: Label = spare.pop_back()
+			recycled.modulate = Color.WHITE
+			recycled.show()
+			return recycled
+		if created>=NUMBER_LIMIT: return null
+		var label := Label.new()
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		label.add_theme_color_override("font_outline_color",Color.BLACK)
+		label.add_theme_constant_override("outline_size",4)
+		label.pivot_offset = Vector2(20,20)
+		label.z_index = 100
+		add_child(label)
+		created += 1
+		return label
+
+	func release(label: Label) -> void:
+		label.hide()
+		spare.append(label)
 
 static func damage_number(parent: Node, pos: Vector2, amount: int, crit := false) -> void:
-	if dn_live > 40 and amount < 1000: return
-	dn_live += 1
-	var l := Label.new()
+	var pool := parent.get_node_or_null("DamageNumbers") as NumberPool
+	if pool == null:
+		pool = NumberPool.new()
+		pool.name = "DamageNumbers"
+		parent.add_child(pool)
+	var l := pool.acquire()
+	if l == null: return
 	amount = int(amount * last_mult)
 	crit = crit or last_crit
-	if last_crit: amount = amount
 	l.text = fmt(amount) + ("!" if last_crit else "")
 	l.position = pos + Vector2(-10, -30)
-	l.z_index = 100
 	var fs := int(clampf(13.0 + sqrt(float(amount)) * 0.3, 13.0, 22.0)) + (4 if crit else 0)
 	l.add_theme_font_size_override("font_size", fs)
 	var big_t := clampf(float(amount) / 400.0, 0.0, 1.0)
-	var ncol := Color(1, 1, 1).lerp(Color(1.0, 0.55, 0.15), big_t)
-	l.add_theme_color_override("font_color", Color(1, 0.9, 0.2) if crit else ncol)
-	l.add_theme_color_override("font_outline_color", Color.BLACK)
-	l.add_theme_constant_override("outline_size", 4)
-	parent.add_child(l)
-	l.pivot_offset = Vector2(20, 20)
-	l.scale = Vector2(1.25, 1.25) if crit else Vector2(1.1, 1.1)
-	var t := l.create_tween().set_parallel(true)
-	t.tween_property(l, "scale", Vector2.ONE, 0.18).set_ease(Tween.EASE_OUT)
-	t.tween_property(l, "position:y", l.position.y - 40, 0.5).set_ease(Tween.EASE_OUT)
-	t.tween_property(l, "modulate:a", 0.0, 0.5).set_delay(0.2)
-	t.chain().tween_callback(func():
-		dn_live -= 1
-		l.queue_free())
+	var ncol := Color.WHITE.lerp(Color(1.0,0.55,0.15),big_t)
+	l.add_theme_color_override("font_color",Color(1,0.9,0.2) if crit else ncol)
+	l.scale = Vector2.ONE * (1.25 if crit else 1.1)
+	var tween := l.create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tween.tween_property(l,"scale",Vector2.ONE,0.18)
+	tween.tween_property(l,"position:y",l.position.y-40,0.5)
+	tween.tween_property(l,"modulate:a",0.0,0.5).set_delay(0.2)
+	tween.chain().tween_callback(pool.release.bind(l))
 
 static var sp_live := 0
 

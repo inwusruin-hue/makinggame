@@ -11,6 +11,10 @@ var ac := 0
 var target := Vector2.ZERO
 var knock := Vector2.ZERO
 var flash := 0.0
+var local_stop := 0.0
+var recoil := 0.0
+var push_lock := 0.0
+var flash_frames := 0
 var dead := false
 var curse_t := 0.0
 var curse_fx := 0.0
@@ -106,8 +110,23 @@ func setup(k: String, wave: int) -> void:
 	atk_dmg = int(minf(atk_dmg * 1.15 * grow(1.125, wave, 150, 3.0) * (1.0 + 0.0 * early), 1.0e12))
 
 func _process(delta: float) -> void:
+	if flash_frames > 0:
+		flash_frames -= 1
+		if flash_frames == 0:
+			flash = 0.0
+			self_modulate = Color.WHITE
+			queue_redraw()
 	if dead or Fx.halt: return
-	flash = maxf(0.0, flash - delta)
+	push_lock = maxf(0.0,push_lock-delta)
+	if local_stop>0.0:
+		var held := minf(local_stop,delta)
+		local_stop -= held
+		delta -= held
+		if delta<=0: return
+	if recoil>0.0:
+		recoil = maxf(0.0,recoil-delta)
+		var squash := pow(recoil/0.14,2.0)*0.15
+		scale = Vector2(1.0+squash,1.0-squash)
 	if marked:
 		mark_t -= delta
 		if mark_t <= 0.0: marked = false
@@ -157,9 +176,8 @@ func _process(delta: float) -> void:
 		var pl := pd.length()
 		var minr := 38.0 if kind != "boss" else 70.0
 		if pl < minr: position = Fx.player_pos + (pd / pl if pl > 0.5 else Vector2.RIGHT) * minr
-	var off: bool = absf(position.x - Fx.player_pos.x) > 920.0 or absf(position.y - Fx.player_pos.y) > 540.0
-	if visible == off: visible = not off
-	if not off: queue_redraw()
+	# The fixed camera shows all four gates, including the one opposite the hero.
+	queue_redraw()
 
 func goal_reach(chase: bool) -> float:
 	if chase or kind == "archer" or Fx.barrier_r <= 0.0: return reach
@@ -168,6 +186,12 @@ func goal_reach(chase: bool) -> float:
 
 func cur_ac() -> int:
 	return ac - shred - (CURSE_AC if curse_t > 0.0 else 0)
+
+func impact_flash() -> void:
+	flash_frames = 2
+	flash = 0.03
+	self_modulate = Color(5,5,5,1)
+	queue_redraw()
 
 func take_hit(dmg: int, dir: Vector2, force: float) -> void:
 	if dead: return
@@ -183,13 +207,21 @@ func take_hit(dmg: int, dir: Vector2, force: float) -> void:
 		shield_hp -= ab
 		dmg -= ab
 		if dmg <= 0:
-			flash = 0.06
+			impact_flash()
 			return
 	hp -= dmg
-	flash = 0.12
-	knock = dir * force * (0.3 if kind == "ogre" else (0.08 if kind == "boss" else 1.0))
-	scale = Vector2(1.3, 0.7)
-	create_tween().tween_property(self, "scale", Vector2.ONE, 0.15)
+	impact_flash()
+	var boss := kind=="boss"
+	if boss or Fx.last_crit:
+		if is_inside_tree(): Fx.hitstop(get_tree(),0.065 if boss else 0.04)
+	elif force>0.0 and push_lock<=0.0:
+		local_stop = 0.02
+	# Subsequent zero-force strikes cannot cancel a combo's first impulse.
+	if force>0.0 and push_lock<=0.0 and not boss:
+		knock = dir.normalized()*minf(force,245.0)*(0.3 if kind=="ogre" else 1.0)
+		push_lock = 0.34
+	recoil = 0.14
+	scale = Vector2(1.15,0.85)
 	if hp <= 0:
 		dead = true
 		died.emit(self)
