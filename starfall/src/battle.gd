@@ -1,6 +1,22 @@
 extends RefCounted
 
-const GOALS = [80,230,470,790,1210,1700,2300,3030,3850]
+const GOALS = [180,650,1350]
+var front = 1
+var earned = 0
+var cards = 0
+var total = 0
+var ward = 1650
+var breach = 0.0
+var gate_x = 1038.0
+var gate_y = 395.0
+var core = null
+var side = 1
+var fracture = 0.0
+var boss_time = 0.0
+var max_hp = 100
+var force_scale = 1.0
+var broken = false
+var next_surge = 32.0
 var SKILLS = []
 var INFO = []
 const TAU2 = 6.283185307179586
@@ -57,7 +73,7 @@ var hit_goal = false
 var expert = false
 var auto_pick = false
 var offers = []
-var ranks = [0,0,0,0,0,0,0]
+var ranks = [0,0,0,0,0,0,0,0,0,0]
 var last_pick = -1
 var card_time = 0.0
 var trails = []
@@ -99,9 +115,15 @@ func select_job(n):
 		return
 	job = n
 	SKILLS = [["쌍월참","빙결참","연쇄 번개","장검","검의 비","흡혈"],["불꽃 분열","서리별","연쇄 번개","거대 화염","별의 비","불사조"],["다중 사격","서리깃","연쇄 번개","폭풍 촉","순풍","생명의 숲"]][n]
-	INFO = [["검기 각도와 위력 증가","검기로 적을 얼리고 추가 피해","번개가 적 3마리에게 전이","검기 사거리 60 증가","천검강림 대기 시간 감소","처치 시 생명력 회복"],["화염구 2발 추가","적을 얼리는 별 2발 추가","번개가 적 3마리에게 전이","폭발 범위 25% 증가","대폭발 대기 시간 감소","처치 시 생명력 회복"],["관통 화살 2발 추가","빙결 화살 2발 추가","번개가 적 3마리에게 전이","관통 횟수와 파열 범위 증가","폭풍천궁 대기 시간 감소","처치 시 생명력 회복"]][n]
+	INFO = [["검기 각도 확대 · 피해 +120","검기 빙결 · 피해 +110","번개가 적 6마리에게 전이","검기 사거리 +120","천검강림 충전 속도 +84%","즉시 40 회복 · 처치 시 흡혈"],["화염구 4발 추가","적을 얼리는 별 4발 추가","번개가 적 6마리에게 전이","폭발 반경 50% 증가","대폭발 충전 속도 +84%","즉시 40 회복 · 처치 시 흡혈"],["관통 화살 4발 추가","빙결 화살 4발 추가","번개가 적 6마리에게 전이","관통 +2 · 파열 반경 +30","폭풍천궁 충전 속도 +84%","즉시 40 회복 · 처치 시 흡혈"]][n]
 	SKILLS.append("반격 태세")
-	INFO.append("돌진 피해 감소 · 저지력 증가")
+	SKILLS.append("공성의 힘")
+	SKILLS.append("불굴의 맹세")
+	SKILLS.append("속전속결")
+	INFO.append("돌진 피해 1/3 · 저지력 3배")
+	INFO.append("공격력 30% 추가")
+	INFO.append("최대 체력 +20 · 즉시 50 회복")
+	INFO.append("공속과 필살기 충전 가속")
 
 func evade():
 	if state!=1 or paused or dash_cd>0:
@@ -193,9 +215,16 @@ func siege(dt):
 	raiders = raiders.filter(func(e): return not e.dead and (e.wind>0 or e.dash>0))
 
 func offer():
-	# Separate card sets, independent of the number of cosmetic particles.
-	var decks = [[0,1,2],[6,0,3],[1,2,5],[4,3,0],[2,6,1],[3,1,4],[0,2,5],[1,4,3],[2,0,4]]
-	offers = decks[level]
+	# Roles rotate, capped skills give way to uncapped damage, health and speed.
+	var decks = [[0,1,2],[6,0,3],[4,2,5],[1,4,3],[0,6,2],[3,1,5],[2,4,0],[6,5,1],[0,2,4]]
+	var limits = [4,4,6,4,4,4,2]
+	var deck = decks[cards%decks.size()]
+	offers = []
+	for i in 3:
+		var k = deck[i]
+		if ranks[k]>=limits[k]:
+			k = 7+i
+		offers.append(k)
 	card_time = 0.0
 	state = 3
 	acc = 0.0
@@ -205,17 +234,119 @@ func choose(index):
 	if state!=3 or index<0 or index>2 or paused:
 		return
 	last_pick = offers[index]
-	ranks[last_pick] += 1
-	level += 1
+	ranks[last_pick] += 2
+	cards += 1
+	earned += 1
+	level = min(10,cards*2)
 	if last_pick==5:
-		hp = min(100,hp+16)
+		hp = min(max_hp,hp+40)
 	if last_pick==4:
 		special = 0.0
+	if last_pick==8:
+		max_hp += 20
+		hp = min(max_hp,hp+50)
 	state = 1
 	offers = []
 	boost = 1.1
 	cooldown = 0.0
 	sound("reward")
+
+func advance_front():
+	front += 1
+	side *= -1
+	gate_x = 668.0+side*370
+	gate_y = [395.0,441.0,343.0][(front-1)%3]
+	fracture = 0.0
+	timer = 0.0
+	wave = 0
+	next_wave = 0.8
+	next_surge = 32.0
+	earned = 0
+	kills = 0
+	raid = 0
+	rush_hits = 0
+	boss_hits = 0
+	boss_active = false
+	boss_down = false
+	hit_goal = false
+	broken = false
+	core = null
+	breach = 0.0
+	boost = 0.0
+	parry = 0.0
+	focus_t = 0.0
+	pending = false
+	freeze = 0.0
+	flash = 0.0
+	shake = 0.0
+	chain = 0
+	hurt = 0.0
+	cast = 0.0
+	dash_left = 0.0
+	dash_cd = 0.0
+	lean_x = 0.0
+	lean_y = 0.0
+	special = 2.25
+	cooldown = 0.12
+	hero_x = 668.0
+	hero_y = 396.0
+	face = 1.0
+	hp = min(max_hp,hp+32)
+	mobs = []
+	shots = []
+	blasts = []
+	sparks = []
+	values = []
+	trails = []
+	danger = []
+	raiders = []
+	echoes = []
+	sweeps = []
+	arcs = []
+	ward = 1650+min(850,100*(front-1))
+	force_scale = 1.0+0.21*(front-1)+0.008*(front-1)*(front-1)
+	speed_mult = 1.0+min(0.65,0.045*(front-1))
+	if expert:
+		speed_mult *= 1.2
+	state = 1
+	prepare()
+	if expert:
+		reinforce()
+	sound("bell")
+
+func reinforce():
+	for i in 48:
+		var a = i*2.399963
+		spawn(hero_x+cos(a)*475.0,hero_y+sin(a)*274.0,i%2)
+
+func resolve_assault():
+	if hp<=0:
+		state = 2
+		record = max(total,record)
+		sound("warn")
+		return
+	if not boss_active and kills>=ward:
+		boss_active = true
+		boss_time = timer
+		boss_attack = timer+0.72
+		spawn(gate_x,gate_y,3)
+		sound("warn")
+	if boss_down and core==null:
+		spawn(gate_x,gate_y,4)
+		core = mobs[mobs.size()-1]
+		cooldown = 0.0
+		special = 0.0
+		danger = []
+		sound("bell")
+	if broken:
+		breach = 1.12
+		state = 4
+		acc = 0.0
+		sound("boom")
+		sound("reward")
+		return
+	if earned<GOALS.size() and kills>=GOALS[earned]:
+		offer()
 
 func set_mode(hard):
 	if state!=0:
@@ -225,9 +356,7 @@ func set_mode(hard):
 		speed_mult = 1.2
 		for e in mobs:
 			e.v *= speed_mult
-		for i in 48:
-			var a = i*2.399963
-			spawn(hero_x+cos(a)*475.0,hero_y+sin(a)*274.0,i%2)
+		reinforce()
 	begin()
 
 func card_at(x,y):
@@ -279,20 +408,22 @@ func spawn(x,y,kind):
 		if expert:
 			health[0] += 30
 			health[1] += 60
-	var speed = [53,74,44,51]
-	var radii = [18,18,37,59]
+	health.append(10200)
+	health[kind] = int(health[kind]*force_scale)
+	var speed = [53,74,44,51,0]
+	var radii = [18,18,37,59,64]
 	mobs.append({"dash_id":0,"wind":0.0,"dash":0.0,"struck":false,"maxhp":health[kind],"id":enemy_id,"x":x,"y":y,"k":kind,"r":radii[kind],"hp":health[kind],"ice":0.0,"v":(speed[kind]+rand01()*15+timer*1.35)*speed_mult,"hit":0.0,"air":0.0,"dx":0.0,"dy":0.0,"dead":false,"toss":false})
 
 func prepare():
 	select_job(job)
-	spawn(851.0,395.0,2)
+	spawn(668.0+side*183,395.0,2)
 	for i in 54:
 		var row = floor(i/6.0)
-		spawn(901.0+row*41+rand01()*7,272.0+(i%6)*48+rand01()*17,int(rand01()*1.42))
+		spawn(668.0+side*(233.0+row*41+rand01()*7),272.0+(i%6)*48+rand01()*17,int(rand01()*1.42))
 	for i in 72:
 		var a = i*2.399963
 		var d = 262.0+rand01()*180
-		if cos(a)<0.65:
+		if cos(a)*side<0.65:
 			spawn(hero_x+cos(a)*d,hero_y+sin(a)*d*0.69,int(rand01()*1.6))
 
 func begin():
@@ -316,22 +447,27 @@ func volley():
 			nearest = sq
 			target = atan2(dy,dx)
 	var urgent = threat()
+	if core!=null:
+		target = atan2(gate_y-hero_y,gate_x-hero_x)
+		nearest = (gate_x-hero_x)*(gate_x-hero_x)+(gate_y-hero_y)*(gate_y-hero_y)
 	if urgent!=null:
 		target = atan2(urgent.y-hero_y,urgent.x-hero_x)
 	if focus_t>0:
 		target = atan2(focus_y-hero_y,focus_x-hero_x)
 	if timer<0.5:
-		target = 0.0
+		target = atan2(0.0,side)
 	aim = target
 	face = 1.0
 	if cos(target)<0:
 		face = -1.0
 	cast = 0.21
-	cooldown = max(0.31,0.61-level*0.047)
+	cooldown = max(0.31,0.61-level*0.047)/sqrt(1.0+0.25*ranks[9])
 	var count = 1+int(level*0.77)+2*ranks[0]+2*ranks[1]
 	if job==0:
 		var reach = 323+level*26+60*ranks[3]
 		var half = min(3.14,1.23+level*0.13+ranks[0]*0.50)
+		if core!=null:
+			half = 3.141593
 		sweeps.append({"x":hero_x,"y":hero_y,"a":target,"r":reach,"half":half,"life":0.24})
 		sound("blade")
 		for e in mobs:
@@ -393,7 +529,7 @@ func focus(x,y):
 	pending = true
 
 func solar(x,y):
-	special = 4.4/(1.0+0.42*ranks[4])
+	special = 4.4/(1.0+0.42*ranks[4])/sqrt(1.0+0.25*ranks[9])
 	solar_count += 1
 	pending = false
 	ignite(x,y,295.0+level*23,0.0,0.0,2)
@@ -420,6 +556,27 @@ func shower(x,y,n):
 
 func hurt_enemy(e,dmg,dx,dy):
 	if e.dead:
+		return
+	dmg = int(dmg*(1.0+0.15*ranks[7]+0.04*max(0,cards-3)))
+	if e.k==4:
+		var band = int(ceil(3.0*e.hp/e.maxhp))
+		e.hp = max(0,e.hp-dmg)
+		if e.hp>0 and int(ceil(3.0*e.hp/e.maxhp))<band:
+			fracture = 0.28
+			shake = 0.87
+			shower(e.x,e.y-45,29)
+			sound("boom")
+		if dmg>=100 and e.hit<=0.02 and values.size()<12:
+			values.append({"x":e.x,"y":e.y-135,"t":0.55,"n":dmg,"large":true})
+		if e.hit<=0.0:
+			shower(e.x,e.y-51,7)
+			sound("strike")
+			shake = max(shake,0.45)
+			e.hit = 0.086
+		if e.hp<=0:
+			broken = true
+			e.dead = true
+			shower(e.x,e.y-67,60)
 		return
 	if e.wind>0:
 		var stagger = min(dmg,540)
@@ -452,7 +609,7 @@ func hurt_enemy(e,dmg,dx,dy):
 		e.y += dy*push
 	if e.dash>0:
 		dmg = int(dmg*0.12)
-	if e.k==3 and timer<22.0:
+	if e.k==3 and timer<boss_time+1.4:
 		dmg = min(dmg,135)
 	e.hp -= dmg
 	e.hit = 0.086
@@ -462,13 +619,13 @@ func hurt_enemy(e,dmg,dx,dy):
 		return
 	e.dead = true
 	kills += 1
+	total += 1
 	if e.id%3==0 and trails.size()<42:
 		trails.append({"x":e.x,"y":e.y,"t":0.0,"swirl":sin(e.id)*55})
 	if ranks[5]>0 and kills%95==0:
-		hp = min(100,hp+2*ranks[5])
-	if kills==2000:
+		hp = min(max_hp,hp+2*ranks[5])
+	if kills==ward:
 		hit_goal = true
-		boost = 1.35
 		sound("reward")
 	chain += 1
 	peak = max(peak,chain)
@@ -585,6 +742,8 @@ func fly(dt):
 func march(dt):
 	for e in mobs:
 		e.hit = max(0.0,e.hit-dt)
+		if e.k==4:
+			continue
 		if e.dead:
 			if e.hit>0.064:
 				continue
@@ -637,7 +796,7 @@ func march(dt):
 func pack():
 	wave += 1
 	next_wave += 0.5
-	var n = 10+int(timer*1.19)
+	var n = 10+int(min(timer,35.0)*1.19)
 	if wave%11==0 or wave==57:
 		n += 121
 	if timer>25:
@@ -653,6 +812,9 @@ func pack():
 		var d = 410.0+rand01()*270.0
 		var x = hero_x+cos(a)*d
 		var y = hero_y+sin(a)*d*0.60
+		if i%5==1 and not boss_down and abs(hero_x-gate_x)>140 and abs(hero_x-gate_x)<590:
+			x = gate_x-side*(42+rand01()*92)
+			y = gate_y-52+rand01()*112
 		var k = int(rand01()*1.7)
 		if wave%3==0 and (i==0 or (expert and i==1)):
 			k = 2
@@ -660,12 +822,14 @@ func pack():
 
 func step_game(dt):
 	timer += dt
-	if timer>=29.999999 or hp<=0:
-		state = 2
-		timer = min(30.0,timer+0.000001)
-		record = max(kills,record)
-		sound("reward")
+	fracture = max(0.0,fracture-dt)
+	if hp<=0:
+		resolve_assault()
 		return
+	if timer>=next_surge:
+		next_surge += 4.0
+		danger.append({"x":hero_x,"y":hero_y,"t":1.0})
+		sound("warn")
 	shake = max(0.0,shake-dt*3.6)
 	flash = max(0.0,flash-dt)
 	freeze = max(0.0,freeze-dt)
@@ -711,10 +875,6 @@ func step_game(dt):
 		hero_y += lean_y
 	if timer>=next_wave:
 		pack()
-	if timer>=20 and not boss_active:
-		boss_active = true
-		spawn(hero_x+415,hero_y-160,3)
-		sound("bell")
 	siege(dt)
 	for sw in sweeps:
 		sw.life -= dt
@@ -730,6 +890,8 @@ func step_game(dt):
 			var urgent = threat()
 			if urgent!=null:
 				solar(urgent.x,urgent.y)
+			elif core!=null and abs(hero_x-gate_x)<620 and abs(hero_y-gate_y)<350:
+				solar(gate_x,gate_y)
 			else:
 				solar(hero_x,hero_y)
 	fly(dt)
@@ -744,8 +906,7 @@ func step_game(dt):
 		v.t -= dt
 	sparks = sparks.filter(func(s): return s.life>0)
 	values = values.filter(func(v): return v.t>0)
-	if hp>0 and level<GOALS.size() and kills>=GOALS[level]:
-		offer()
+	resolve_assault()
 
 func advance(dt):
 	if paused:
@@ -756,6 +917,11 @@ func advance(dt):
 			choose(0)
 		return
 	clock += dt
+	if state==4:
+		breach -= dt
+		if breach<=0:
+			advance_front()
+		return
 	if state!=1:
 		return
 	acc += min(0.25,dt)

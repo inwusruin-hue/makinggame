@@ -1,6 +1,7 @@
 extends Node2D
 # Small immediate-mode primitives. Tests can collect the same draw list without a GPU.
 const IMAGES := {
+	"portal":preload("res://art/portal.png"),
 	"leg0":preload("res://art/leg0.png"),"leg1":preload("res://art/leg1.png"),
 	"map":preload("res://art/moss.png"),"cover":preload("res://art/dusk.png"),
 	"bolt0":preload("res://art/bolt0.png"),"bolt1":preload("res://art/bolt1.png"),"bolt2":preload("res://art/bolt2.png"),

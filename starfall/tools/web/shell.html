@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>불꽃의 숲 • STARFALL</title><style>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>SIEGE · 무한 웨이브</title><style>
 @font-face{font-family:Ember;src:url(data:font/otf;base64,FONTDATA) format("opentype");font-weight:700}
 *{box-sizing:border-box}body{background:#0b1722;color:white;margin:0;display:grid;place-items:center;height:100dvh;overflow:hidden;touch-action:none;user-select:none;font:bold 20px Ember,sans-serif}canvas{touch-action:none;display:block;width:min(100vw,177.77vh);width:min(100vw,177.77dvh);height:auto;cursor:crosshair;outline:none}#msg{position:fixed;pointer-events:none}</style></head>
-<body><canvas width="1280" height="720" tabindex="0" aria-label="불꽃의 숲. Q W E 직업 선택, Shift 돌진, 1 보통, 2 전문가, 카드 선택 1 2 3. WASD 이동, 클릭 조준, P 일시 정지"></canvas><div id="msg">불꽃의 숲</div>
+<body><canvas width="1280" height="720" tabindex="0" aria-label="SIEGE. Q W E 직업 선택, Shift 돌진, 1 보통, 2 전문가, 카드 선택 1 2 3. WASD 이동, 클릭 조준, P 일시 정지"></canvas><div id="msg">SIEGE</div>
 <script>
 'use strict';
 /*GAME*/
@@ -56,7 +56,7 @@ function toggle(i){
  if(i==1)b.motion=!b.motion
  if(i==2){b.quiet=!b.quiet;if(dsp){dsp.disconnect();if(!b.quiet)dsp.connect(ac.destination)}}
  if(i==4){b.auto_pick=!b.auto_pick;b.card_time=0}
- if(i==3&&(b.state==1||b.state==3)){b.paused=!b.paused;held=false}
+ if(i==3&&(b.state==1||b.state==3||b.state==4)){b.paused=!b.paused;held=false}
 }
 let touch=null
 function press(x,y){
@@ -97,7 +97,7 @@ window.onkeydown=e=>{
  if(['Space','Enter'].includes(e.code)){e.preventDefault();if(!b.state)b.set_mode(false);else if(b.state!==3||b.paused)press(1100,681)}
 }
 window.onkeyup=e=>keys.delete(e.code)
-window.onblur=()=>{held=false;touch=null;keys.clear();if(b.state==1||b.state==3)b.paused=true}
+window.onblur=()=>{held=false;touch=null;keys.clear();if(b.state==1||b.state==3||b.state==4)b.paused=true}
 function frame(ms){
  let dt=prev?min(0.15,(ms-prev)*.001):0;prev=ms
  const key=(a,s)=>+(keys.has(a)||keys.has(s))

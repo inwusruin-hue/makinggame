@@ -21,7 +21,7 @@ func run_match(expert,fps,slot,job=1):
 	var opening = 0
 	var saw_warning = false
 	for i in 55*fps:
-		if b.state==2: break
+		if b.state==2 or b.state==4: break
 		if b.state==3 and slot>=0:
 			var saved = b.timer
 			b.advance(0.15)
@@ -29,19 +29,28 @@ func run_match(expert,fps,slot,job=1):
 			b.choose(slot)
 			b.choose(slot)
 			selections += 1
-			check(b.level==selections and b.offers.is_empty(),"only one choice per level")
+			check(b.level==2*selections and b.offers.is_empty(),"only one choice per level")
 		b.advance(1.0/fps)
 		if i==fps-1: opening = b.kills
 		if not b.danger.is_empty(): saw_warning = true
 	check(opening>=45 and b.contacts>0,"opening cascade")
-	check(b.timer==30 and b.state==2 and b.hp>0,"survival")
+	check(b.state==4 and b.broken and b.hp>0,"survival")
 	check(b.boss_down and b.hit_goal,"clear")
-	check(b.level>=7 and b.ranks.reduce(func(a,k):return a+k,0)==b.level,"upgrades")
+	check(b.earned==3 and b.cards==3 and b.level==6 and b.ranks.reduce(func(a,k):return a+k,0)==6,"upgrades")
 	check(saw_warning==expert,"expert telegraph")
-	check(b.kills==b.enemy_id-b.mobs.filter(func(e):return not e.dead).size(),"count")
-	check(b.raid==5 and b.breaks>0,"counter the charge")
+	check(b.kills==b.total and b.kills==b.enemy_id-1-b.mobs.filter(func(e):return not e.dead and e.k!=4).size(),"count")
+	check(b.raid>=3 and b.breaks>0,"counter the charge")
 	print(b.JOBS[job]," expert=",expert," slot=",slot," fps=",fps," kills=",b.kills," hp=",b.hp," level=",b.level+1)
-	return b.kills
+	var saved_kills = b.kills
+	var saved_ranks = b.ranks.duplicate()
+	var saved_hp = b.hp
+	for i in fps*2:
+		if b.front==2: break
+		b.advance(1.0/fps)
+	check(b.front==2 and b.state==1 and b.kills==0 and b.total==saved_kills,"automatic next assault")
+	check(b.job==job and b.expert==expert and b.ranks==saved_ranks and b.hp==min(100,saved_hp+32),"progress preserved")
+	check(b.earned==0 and b.raid==0 and b.core==null and not b.boss_down and not b.broken,"fresh fort")
+	return saved_kills
 func run():
 	for mode in [false,true]:
 		var first = run_match(mode,60,0)
@@ -49,6 +58,19 @@ func run():
 		run_match(mode,60,1)
 		run_match(mode,60,2)
 	for_new_classes()
+	var endless = Game.new()
+	endless.prepare()
+	endless.set_mode(false)
+	endless.timer = 30.05
+	endless.advance(0.02)
+	check(endless.state==1 and endless.front==1,"no timeout at 30 seconds")
+	for i in 105:
+		endless.offer()
+		check(endless.offers.size()==3 and endless.offers[0]!=endless.offers[1] and endless.offers[1]!=endless.offers[2] and endless.offers[0]!=endless.offers[2],"three late choices")
+		endless.choose(i%3)
+		if endless.earned==3:
+			endless.advance_front()
+	check(endless.front==36 and endless.cards==105 and endless.ranks.reduce(func(a,k):return a+k,0)==210,"uncapped succession")
 	var m = load("res://main.tscn").instantiate()
 	root.add_child(m)
 	m.set_process(false)
@@ -72,7 +94,7 @@ func run():
 	await process_frame
 	check(m.b.state==3,"selection")
 	m.click_at(Vector2(641,320))
-	check(m.b.ranks[1]==1,"second card")
+	check(m.b.ranks[1]==2,"second card")
 	m.toggle(3)
 	var t = m.b.timer
 	m.b.advance(0.2)

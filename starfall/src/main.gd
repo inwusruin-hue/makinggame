@@ -32,7 +32,7 @@ func toggle(index):
 	elif index==2:
 		b.quiet = not b.quiet
 		synth.toggle()
-	elif index==3 and (b.state==1 or b.state==3):
+	elif index==3 and (b.state==1 or b.state==3 or b.state==4):
 		b.paused = not b.paused
 		held = false
 	elif index==4:
@@ -95,7 +95,7 @@ func _input(e):
 func _notification(what):
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready():
 		held = false
-		if b.state==1 or b.state==3: b.paused = true
+		if b.state==1 or b.state==3 or b.state==4: b.paused = true
 
 func _process(dt):
 	var axes = Input.get_vector("ui_left","ui_right","ui_up","ui_down")
@@ -158,6 +158,8 @@ func paint():
 		var yy = fmod(i*137+b.clock*47+sin(b.clock+i)*13,720.0)
 		stroke(xx,yy,xx+6*cos(b.clock*3+i),yy+3,2,"ffbf67",0.7)
 	shift(cx,cy)
+	if b.core==null:
+		draw_portal()
 	for h in b.blasts:
 		if b.job==1 and h.age>0 and h.kind!=1 and h.kind!=3:
 			var fade = min(1.0,(0.96-h.age)*2.6)
@@ -183,16 +185,23 @@ func paint():
 				var py = -enemy.ux*(j*2-1)*44
 				stroke(enemy.x+px,enemy.y+py,end_u+px,end_v+py,2,"ff9b68",0.81)
 	for e in sorted_mobs():
-		if e.wind<=0:
+		if e.wind<=0 and e.k!=4:
 			draw_mob(e)
 	for enemy in b.raiders:
 		if enemy.wind>0:
 			draw_mob(enemy)
+	if b.core!=null:
+		draw_portal()
 	if b.pending:
 		circ(b.focus_x,b.focus_y,36,20,"fff4ab",0.95,3)
 		circ(b.focus_x,b.focus_y,21,11,"ff643a",0.96,4)
 	for s in b.trails:
 		var t = s.t*s.t
+		if not b.boss_active:
+			var sx = s.x+(b.gate_x-s.x)*t+s.swirl*sin(t*3.14159)
+			var sy = s.y+(b.gate_y-64-s.y)*t-sin(t*3.14159)*78
+			img("shard",sx,sy,15,24,atan2(b.gate_y-s.y,b.gate_x-s.x),1-t*0.4)
+			continue
 		var x = s.x+(b.hero_x-s.x)*t+s.swirl*sin(t*3.14159)
 		var y = s.y+(b.hero_y-38-s.y)*t-sin(t*3.14159)*73
 		img("shard",x,y,17,21,b.clock*2,1.0-t*0.63)
@@ -268,6 +277,53 @@ func paint():
 	if b.flash>0 and b.motion:
 		circ(640,360,852,797,"fffad5",b.flash)
 	hud()
+
+func draw_portal():
+	var x = b.gate_x
+	var y = b.gate_y-63
+	var pulse = sin(b.clock*5)
+	var t = 0.0
+	if b.core!=null and b.motion:
+		x += b.fracture*sin(b.clock*101)*21
+	if b.broken:
+		t = clamp(1-b.breach/1.12,0.0,1.0)
+	var hue = ["ff5838","bc62ff","38e8f9"][(b.front-1)%3]
+	circ(x,y+72,106,26,"0d0c26",0.68)
+	if not b.broken:
+		circ(x,y+4,54,76,"0f0925",0.97)
+		circ(x,y+5,42,61,hue,0.30+0.09*pulse)
+		img("hit2",x,y,115,146,b.clock*0.38,0.73)
+		for j in 3:
+			var u = fmod(b.clock*0.56+j*0.333,1.0)
+			circ(x,y+4,5+u*42,6+u*63,hue,(1-u)*0.96,2.5)
+		if b.core!=null:
+			var size = 78+pulse*9+b.core.hit*340
+			img("hit0",x,y,size,size,b.clock*1.6)
+			circ(x,y,14,18,"fff8be",0.91)
+		else:
+			for j in 2:
+				var dy = (j*2-1)*31
+				stroke(x-44,y-dy,x+44,y+dy,7,"271932",0.97)
+				stroke(x-44,y-dy,x+44,y+dy,2,hue,0.9)
+	for j in 2:
+		var dir = j*2-1
+		img("portal",x+dir*99*t,y-15+86*t*t,-dir*184,184,dir*t*0.93,1-t*t)
+	if b.broken:
+		img("hit0",x,y,128+t*360,128+t*360,t,1-t)
+		circ(x,y,280*t,245*t,"ffefbb",1-t,7)
+	elif b.core!=null:
+		for j in 2:
+			var dir = j*2-1
+			if b.core.hp*3<b.core.maxhp*(j+1):
+				stroke(x+dir*67,y-32,x+dir*55,y-5,4,"ffdd8e")
+				stroke(x+dir*55,y-5,x+dir*67,y+11,3,"ffecad")
+				stroke(x+dir*67,y+11,x+dir*52,y+51,3,"ff963a")
+		if b.fracture>0:
+			circ(x,y,105-b.fracture*280,95-b.fracture*245,"ffdb80",b.fracture*3.5,6)
+	elif not b.boss_active:
+		circ(x,y,42,61,"b8faff",0.78,2)
+		circ(x,y,15,15,"1b1834",1.0)
+		txt(str(int(ceil(100.0*(b.ward-b.kills)/b.ward)))+"%",x,y,15,"fff0a8",3)
 
 func draw_mob(e):
 	var width = [61,68,110,171][e.k]
@@ -369,7 +425,7 @@ func draw_hero():
 	if b.state==1:
 		stroke(x-34,y+26,x+34,y+26,9,"12283c")
 		if b.hp>0:
-			stroke(x-32,y+26,x-32+64*b.hp/100.0,y+26,5,"60ffbf")
+			stroke(x-32,y+26,x-32+64*b.hp/float(b.max_hp),y+26,5,"60ffbf")
 
 
 func burst(h):
@@ -446,11 +502,11 @@ func title_scene():
 		var size = 5+6*abs(sin(i+t*2))
 		img("shard",x,y,size,size*2.4,0.46)
 	controls()
-	txt("S T A R F A L L",335,39,17,"f5be76",0)
+	txt("무한 웨이브",335,39,17,"f5be76",0)
 	stroke(106,39,231,39,1.4,"d09a58")
 	stroke(439,39,564,39,1.4,"d09a58")
-	txt("불꽃의 숲",335,93,61,"ffedca",3)
-	txt("2,000마리 처치    /    폭군 격파    /    강타 무피격",335,149,17,"dfdfe0",1)
+	txt("SIEGE",335,91,71,"ffedca",3)
+	txt("결계 돌파    /    폭군 격파    /    소환문 파괴",335,149,17,"dfdfe0",1)
 	for i in 3:
 		var left = 105+i*157
 		var fill = "0f192aea"
@@ -473,7 +529,7 @@ func title_scene():
 		box(105,y,460,73,fill,tint)
 		img(["hit0","hit2"][i],145,y+36,55,55,t*0.7)
 		txt(["보통","전문가"][i],224,y+35,26,tint,1)
-		txt(["30초 생존 · 연쇄 폭발","적 1.5배 · 폭군 추가 공격"][i],406,y+36,17,"fff4e2",0)
+		txt(["끝없이 이어지는 공성전","적 1.5배 · 폭군 추가 공격"][i],406,y+36,17,"fff4e2",0)
 		txt(">",535,y+36,20,tint,0)
 	var pick_text = "카드 직접 선택"
 	if b.auto_pick:
@@ -485,9 +541,9 @@ func title_scene():
 
 func card_screen():
 	circ(640,360,980,810,"040b1b",0.80)
-	txt("LEVEL   "+str(b.level+2),640,98,21,"ffd985",1)
-	txt("스킬 한 장 선택",640,150,37,"fff4da",3)
-	var shades = ["ffbc64","83eeff","e4aeff","ff985e","e497ff","a8f6d9","ffa788"]
+	txt("WAVE  "+str(b.front)+"     ·     "+str(b.earned+1)+" / 3",640,98,21,"ffd985",1)
+	txt("두 단계 강화할 스킬 선택",640,150,37,"fff4da",3)
+	var shades = ["ffbc64","83eeff","e4aeff","ff985e","e497ff","a8f6d9","ffa788","ffdc71","a4ffd2","8ad9ff"]
 	for i in 3:
 		var which = b.offers[i]
 		var tint = shades[which]
@@ -499,9 +555,12 @@ func card_screen():
 			y -= 5
 		box(x-148,y,296,312,bg,tint)
 		txt(str(i+1),x-117,y+28,18,tint,0)
-		txt("LV "+str(b.ranks[which]+1),x+103,y+28,15,tint,0)
+		txt("LV "+str(b.ranks[which])+"  +2",x+91,y+28,15,tint,0)
 		var t = b.card_time
-		if which==6:
+		if which>=7:
+			img(["hit0","shard","hit1"][which-7],x,y+97,122,122,t*0.6)
+			txt("+2",x,y+97,31,"ffffff",4)
+		elif which==6:
 			circ(x,y+96,46,46,"ff9655",0.7,5)
 			for j in 3:
 				stroke(x-24,y+72+j*17,x,y+90+j*17,5,"ffe3bb")
@@ -542,43 +601,64 @@ func hud():
 	var edge = "dfa960"
 	box(18,16,207,62,navy,edge)
 	txt("처치",57,46,18,"ffc875",0)
-	txt(str(b.kills),152,45,32,"fff2cf",0)
-	var secs = int(ceil(30.0-b.timer))
-	var digits = str(secs)
-	if secs<10:
-		digits = "0"+digits
-	box(555,16,170,68,navy,edge)
+	txt(str(b.total),147,45,27,"fff2cf",0)
+	box(245,16,444,62,navy,edge)
+	var goal = "결계 파괴"
+	var ratio = clamp(1.0-b.kills/float(b.ward),0.0,1.0)
+	var bar = "87ecff"
+	if b.boss_active:
+		goal = "폭군 격파"
+		bar = "e891ff"
+		ratio = 0.0
+		for e in b.mobs:
+			if e.k==3:
+				ratio = max(0.0,e.hp/float(e.maxhp))
+	if b.core!=null:
+		goal = "소환문 파괴"
+		bar = "ff905e"
+		ratio = b.core.hp/float(b.core.maxhp)
+	txt("WAVE  "+str(b.front),311,46,19,"ffe09f",0)
+	txt(goal,451,34,17,bar,0)
+	txt(str(int(ceil(100*ratio)))+"%",624,34,16,"ffffff",0)
+	stroke(388,60,661,60,8,"3c4859")
+	if ratio>0:
+		stroke(388,60,388+273*ratio,60,8,bar)
 	var difficulty = "보통"
 	if b.expert:
 		difficulty = "전문가"
-	txt(difficulty,640,32,14,"ffcf8d",0)
-	txt("00 : "+digits,640,59,24,"ffffff",0)
+	txt(difficulty+"    "+str(int(b.timer))+"초",805,43,17,"fff2d5",3)
 	controls()
+	if b.state==4:
+		box(418,267,444,137,"101629ed","ffc769")
+		txt("WAVE "+str(b.front)+"   점령 완료",640,306,30,"ffde8c",2)
+		txt("다음 공성전    /    체력 회복",640,357,18,"a5ffdb",1)
 	if b.state==1:
-		var goals = ["2,000 처치","폭군 격파","강타 회피"]
-		for i in 3:
-			var tone = "a8b9c5"
-			if [b.hit_goal,b.boss_down,b.rush_hits+b.boss_hits==0][i]:
-				tone = "ffdc7f"
-			elif i==2:
-				tone = "ff8978"
-			txt(goals[i],276+92*i,46,16,tone,4)
+		var gx = b.gate_x-b.hero_x
+		var gy = b.gate_y-b.hero_y
+		if abs(gx)>517 or gy< -176 or gy>260 or (b.core!=null and gx*gx+gy*gy>243036):
+			var a = atan2(gy,gx)
+			var u = 640+cos(a)*305
+			var v = 381+sin(a)*166
+			missile(u,v,cos(a),sin(a),42,"ffbd63",1.0)
+			txt("소환문",u,v-24,17,"ffd780",4)
 		if b.link>0 and b.chain>2:
 			txt(str(b.chain)+" 연쇄",640,123,27,"ffe470",5)
-		if b.boost>0 and b.hit_goal:
-			txt("2,000마리 처치 성공!",640,163,27,"fffad4",5,b.boost*4)
-		elif b.boost>0 and b.last_pick>=0:
-			txt(b.SKILLS[b.last_pick]+" 강화!",640,163,25,"fffef4",5,b.boost*4)
+		if b.boost>0 and b.last_pick>=0:
+			txt(b.SKILLS[b.last_pick]+"  +2",640,163,25,"fffef4",5,b.boost*4)
+		elif b.timer<2.3:
+			txt("적을 처치해 결계를 깨세요",640,163,20,"ffefc9",4)
+		elif b.core!=null:
+			txt("소환문을 공격하세요",640,163,22,"ffdf97",4)
 		box(18,639,338,63,navy,edge)
 		figure(b.job,51,669,56,1,0,0,1,1)
-		txt("LV  "+str(b.level+1),120,661,19,"ffe196",0)
+		txt("LV  "+str(b.cards*2+1),120,661,19,"ffe196",0)
 		var width = 242.0
-		var detail = "MAX"
-		if b.level<b.GOALS.size():
+		var detail = "강화 완료"
+		if b.earned<b.GOALS.size():
 			var lo = 0
-			if b.level>0:
-				lo = b.GOALS[b.level-1]
-			var hi = b.GOALS[b.level]
+			if b.earned>0:
+				lo = b.GOALS[b.earned-1]
+			var hi = b.GOALS[b.earned]
 			width *= (b.kills-lo)/float(hi-lo)
 			detail = str(b.kills)+" / "+str(hi)
 		txt(detail,265,661,16,"ffffff",0)
@@ -612,12 +692,8 @@ func hud():
 			txt("클릭   /   SPACE   계속",640,358,22)
 			txt("V  AUTO     F  효과     M  소리     R  시작 화면",640,438,16)
 		else:
-			txt(str(b.kills)+" 마리 처치",640,276,42,"ffe38e",4)
-			var verdict = str(b.medals())+" / 3 달성"
-			if b.hp<=0:
-				verdict = "전투 실패"
-			elif b.medals()==3:
-				verdict = "완벽 방어  3 / 3"
+			txt(str(b.total)+" 마리 처치",640,276,42,"ffe38e",4)
+			var verdict = "WAVE "+str(b.front)+"   /   점령 "+str(b.front-1)+"회"
 			txt(verdict+"     /     최고 "+str(b.record)+" 마리",640,335,22,"ffffff")
 			txt(b.JOBS[b.job]+"    ·    돌진 저지 "+str(b.breaks)+"회    ·    강타 피격 "+str(b.rush_hits+b.boss_hits)+"회",640,375,18,"a3ece2")
 			box(489,410,302,59,"a33524","ffd374")
