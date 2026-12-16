@@ -4,73 +4,78 @@ var checks = 0
 var failures = 0
 func _initialize():
 	run.call_deferred()
-
-func check(condition,why):
+func check(ok,msg):
 	checks += 1
-	if not condition:
+	if not ok:
 		failures += 1
-		push_error(why)
-
-func test_run(fps):
+		push_error(msg)
+func run_match(expert,fps,slot):
 	var b = Game.new()
 	b.prepare()
-	b.advance(0.1)
-	check(b.timer==0 and b.mobs.size()>90,"title")
-	b.begin()
-	var high = 0
-	for i in 30*fps:
+	b.set_mode(expert)
+	b.auto_pick = slot<0
+	var selections = 0
+	var opening = 0
+	var saw_warning = false
+	for i in 55*fps:
+		if b.state==2: break
+		if b.state==3 and slot>=0:
+			var saved = b.timer
+			b.advance(0.15)
+			check(b.timer==saved and b.offers.size()==3 and b.offers[0]!=b.offers[1] and b.offers[1]!=b.offers[2] and b.offers[0]!=b.offers[2],"distinct cards, paused clock")
+			b.choose(slot)
+			b.choose(slot)
+			selections += 1
+			check(b.level==selections and b.offers.is_empty(),"only one choice per level")
 		b.advance(1.0/fps)
-		high = maxi(high,b.mobs.size())
-		if i==fps-1:
-			check(b.kills>=45 and b.contacts>10,"first second")
-			check(b.level==1,"three shots unlocked")
-		if i==21*fps:
-			check(b.boss_active,"tyrant")
-	check(b.state==2 and b.timer==30.0,"end")
-	check(b.hp>0 and b.hit_goal and b.kills>=2000 and b.boss_down,"2000 and boss")
-	check(b.solar_count>=4 and b.level==4,"solar and progression")
-	check(b.record==b.kills and b.kills==b.enemy_id-b.mobs.filter(func(e): return not e.dead).size(),"kill accounting")
-	check(high<=310 and high>150,"density")
-	print(fps," fps, kills=",b.kills," contacts=",b.contacts," max sprites=",high)
+		if i==fps-1: opening = b.kills
+		if not b.danger.is_empty(): saw_warning = true
+	check(opening>=45 and b.contacts>0,"opening cascade")
+	check(b.timer==30 and b.state==2 and b.hp>0,"survival")
+	check(b.boss_down and b.hit_goal,"clear")
+	check(b.level>=7 and b.ranks.reduce(func(a,k):return a+k,0)==b.level,"upgrades")
+	check(saw_warning==expert,"expert telegraph")
+	check(b.kills==b.enemy_id-b.mobs.filter(func(e):return not e.dead).size(),"count")
+	print("expert=",expert," slot=",slot," fps=",fps," kills=",b.kills," hp=",b.hp," level=",b.level+1)
 	return b.kills
-
 func run():
-	var at30 = test_run(30)
-	var at60 = test_run(60)
-	check(at30==at60,"fixed simulation")
-	var scene = load("res://main.tscn").instantiate()
-	root.add_child(scene)
-	scene.set_process(false)
+	for mode in [false,true]:
+		var first = run_match(mode,60,0)
+		check(run_match(mode,30,-1)==first,"card AUTO same outcome")
+		run_match(mode,60,1)
+		run_match(mode,60,2)
+	var m = load("res://main.tscn").instantiate()
+	root.add_child(m)
+	m.set_process(false)
 	await process_frame
-	scene.click_at(Vector2(640,578))
-	scene.toggle(0)
-	scene.toggle(1)
-	scene.toggle(2)
-	check(scene.b.state==1 and not scene.b.auto_cast and not scene.b.motion and scene.b.quiet,"manual mode")
-	scene.click_at(Vector2(792,342))
-	scene.held = false
-	var b = scene.b
-	b.move_x = 1.0
-	b.advance(0.1)
-	b.move_x = 0.0
-	check(b.hero_x>668 and b.pending,"movement plus target buffered")
-	scene.toggle(3)
-	b.advance(0.2)
-	check(abs(b.timer-0.1)<0.00001,"pause")
-	scene.toggle(3)
-	var hit_point = false
-	for i in 250:
-		b.advance(1.0/60)
-		for h in b.blasts:
-			if h.kind==2 and h.x==792 and h.y==342: hit_point = true
-	check(b.solar_count==1 and hit_point,"manual solar impact point")
-	scene.queue_redraw()
+	m.click_at(Vector2(131,434))
+	check(m.b.expert and m.b.state==1,"start expert")
+	m.click_at(Vector2(1130,51))
+	check(m.b.quiet,"mute")
+	m.b.move_x = 1
+	m.b.freeze = 0.1
+	m.b.advance(0.05)
+	check(m.b.hero_x>668,"hero moves through impacts")
+	m.b.move_x = 0
+	for i in 900:
+		if m.b.state==3: break
+		m.b.advance(1.0/60)
+	m.queue_redraw()
 	await process_frame
-	b.hp = 0
-	b.advance(0.05)
-	check(b.state==2,"early defeat")
-	scene.restart()
-	check(scene.b.kills==0 and scene.b.state==1 and not scene.b.auto_cast and scene.b.record==b.record,"retry")
-	scene.free()
-	print("checks=",checks," failures=",failures)
+	check(m.b.state==3,"selection")
+	m.click_at(Vector2(641,320))
+	check(m.b.ranks[1]==1,"second card")
+	m.toggle(3)
+	var t = m.b.timer
+	m.b.advance(0.2)
+	check(m.b.timer==t,"pause")
+	m.toggle(3)
+	m.b.hp = 0
+	m.b.advance(0.05)
+	check(m.b.state==2,"defeat")
+	m.restart()
+	m.click_at(Vector2(206,350))
+	check(m.b.state==1 and not m.b.expert and m.b.level==0,"normal reset")
+	m.free()
+	print("checks=", checks," failed=", failures)
 	quit(1 if failures else 0)

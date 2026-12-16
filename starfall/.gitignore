@@ -3,3 +3,4 @@
 *.import
 build/
 export_credentials.cfg
+tools/web/sound/

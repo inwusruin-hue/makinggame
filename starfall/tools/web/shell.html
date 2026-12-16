@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>불꽃의 숲 • 별부름이</title><style>
+@font-face{font-family:Ember;src:url(data:font/otf;base64,FONTDATA) format("opentype");font-weight:700}
+*{box-sizing:border-box}body{background:#0b1722;color:white;margin:0;display:grid;place-items:center;height:100dvh;overflow:hidden;touch-action:none;user-select:none;font:bold 20px Ember,sans-serif}canvas{touch-action:none;display:block;width:min(100vw,177.77vh);width:min(100vw,177.77dvh);height:auto;cursor:crosshair;outline:none}#msg{position:fixed;pointer-events:none}</style></head>
+<body><canvas width="1280" height="720" tabindex="0" aria-label="불꽃의 숲. 1 보통, 2 전문가, 카드 선택 1 2 3. WASD 이동, 클릭 조준, P 일시 정지"></canvas><div id="msg">불꽃의 숲</div>
+<script>
+'use strict';
+/*GAME*/
+const c=document.querySelector('canvas'),g=c.getContext('2d'),textures=/*PICS*/,wav=/*SFX*/,sprites={},keys=new Set()
+let b=make(),ox=0,oy=0,prev=0,held=false,mx=0,my=0,ac,dsp,cache={},loaded=false
+b.prepare()
+function shift(x,y){ox=x;oy=y}
+function img(k,x,y,w,h,ang=0,a=1,lum=1){
+ if(a<=0)return
+ g.save();g.translate(x+ox,y+oy);g.rotate(ang);if(w<0)g.scale(-1,1);w=abs(w)
+ g.globalAlpha=clamp(a,0,1)
+ g.drawImage(lum>1?sprites[k+'*']:sprites[k],-w/2,-h/2,w,h)
+ g.restore()
+}
+function circ(x,y,w,h,col,a=1,s=0){
+ if(w<0.1||h<0.1||a<=0)return
+ g.globalAlpha=clamp(a,0,1);g.beginPath();g.ellipse(x+ox,y+oy,w,h,0,0,Math.PI*2)
+ if(s){g.lineWidth=s;g.strokeStyle='#'+col;g.stroke()}else{g.fillStyle='#'+col;g.fill()}
+ g.globalAlpha=1
+}
+function stroke(x,y,u,v,w,col,a=1){
+ g.beginPath();g.moveTo(x+ox,y+oy);g.lineTo(u+ox,v+oy);g.strokeStyle='#'+col;g.lineWidth=w
+ g.globalAlpha=clamp(a,0,1);g.stroke();g.globalAlpha=1
+}
+function txt(s,x,y,n,col='ffffff',bd=3,a=1){
+ g.globalAlpha=clamp(a,0,1);g.font='bold '+Math.round(n)+'px Ember, sans-serif'
+ if(bd){g.lineWidth=bd*1.5;g.strokeStyle='#141e32';g.strokeText(s,x+ox,y+oy)}
+ g.fillStyle='#'+col;g.fillText(s,x+ox,y+oy);g.globalAlpha=1
+}
+function box(x,y,w,h,f,e){
+ g.beginPath();g.moveTo(x+8,y);g.lineTo(x+w-8,y);g.lineTo(x+w,y+8);g.lineTo(x+w,y+h-8);g.lineTo(x+w-8,y+h);g.lineTo(x+8,y+h);g.lineTo(x,y+h-8);g.lineTo(x,y+8);g.closePath();g.fillStyle='#'+f;g.fill();g.strokeStyle='#'+e;g.lineWidth=1.6;g.stroke()
+}
+function arm(){
+ try{
+ if(!ac){ac=new AudioContext();dsp=ac.createDynamicsCompressor();dsp.connect(ac.destination)
+ for(let k in wav){let buffer=Uint8Array.from(atob(wav[k]),ch=>ch.charCodeAt(0)).buffer;ac.decodeAudioData(buffer).then(clip=>cache[k]=clip).catch(()=>{})}}
+ if(ac.state==='suspended')ac.resume()
+ }catch{}
+}
+function play(k){if(!ac||!cache[k]||b.quiet)return
+ const a=ac.createBufferSource();a.buffer=cache[k];a.connect(dsp);a.start()
+}
+function reset(){
+ let old=b;b=make();b.prepare()
+ for(let key of ['auto_cast','motion','quiet','record','auto_pick'])b[key]=old[key]
+ held=false;touch=null
+}
+function toggle(i){
+ if(i==0)b.auto_cast=!b.auto_cast
+ if(i==1)b.motion=!b.motion
+ if(i==2){b.quiet=!b.quiet;if(dsp){dsp.disconnect();if(!b.quiet)dsp.connect(ac.destination)}}
+ if(i==4){b.auto_pick=!b.auto_pick;b.card_time=0}
+ if(i==3&&(b.state==1||b.state==3)){b.paused=!b.paused;held=false}
+}
+let touch=null
+function press(x,y){
+ if(y>=15&&y<=62&&x>=949&&x<=1265)toggle(floor((x-949)/80))
+ else if(b.paused)b.paused=false
+ else if(b.state==2)reset()
+ else if(!b.state){
+  if(x>=105&&x<=565){
+   if(y>=324&&y<=397)b.set_mode(false)
+   else if(y>=417&&y<=490)b.set_mode(true)
+   else if(y>=510&&y<=564)toggle(4)
+  }
+ }else if(b.state===3){
+   if(y>=548&&y<=618&&abs(x-640)<244)toggle(4)
+   else b.choose(b.card_at(x,y))
+ }else if(y>626&&x>962)b.focus(b.hero_x,b.hero_y)
+ else{held=true;b.focus(b.hero_x+x-640,b.hero_y+y-400)}
+}
+function pos(e){let r=c.getBoundingClientRect();mx=(e.clientX-r.left)*1280/r.width;my=(e.clientY-r.top)*720/r.height}
+c.onpointerdown=e=>{if(!loaded||!e.isPrimary)return;e.preventDefault();arm();pos(e);c.setPointerCapture(e.pointerId);if(e.pointerType==="touch"&&b.state===1&&!b.paused&&mx<485&&my>100){touch={x:mx,y:my};return}press(mx,my)}
+c.onpointermove=e=>{if(e.isPrimary)pos(e)}
+c.onpointercancel=c.onlostpointercapture=c.onpointerup=()=>{held=false;touch=null}
+c.oncontextmenu=e=>e.preventDefault()
+window.onkeydown=e=>{
+ if(!loaded||e.altKey||e.ctrlKey||e.metaKey)return
+ keys.add(e.code)
+ if(e.repeat)return
+ arm()
+ let t=['KeyV','KeyF','KeyM','KeyP','Escape'].indexOf(e.code)
+ if(t>=0)toggle(min(t,3))
+ if(e.code==='KeyR')reset()
+ if(e.code==='KeyC')toggle(4)
+ if(/^Digit[123]$/.test(e.code)){const n=Number(e.code.slice(-1))-1;if(b.state===0&&n<2)b.set_mode(n===1);else if(b.state===3)b.choose(n)}
+ if(['Space','Enter'].includes(e.code)){e.preventDefault();if(!b.state)b.set_mode(false);else if(b.state!==3||b.paused)press(1100,681)}
+}
+window.onkeyup=e=>keys.delete(e.code)
+window.onblur=()=>{held=false;touch=null;keys.clear();if(b.state==1||b.state==3)b.paused=true}
+function frame(ms){
+ let dt=prev?min(0.15,(ms-prev)*.001):0;prev=ms
+ const key=(a,s)=>+(keys.has(a)||keys.has(s))
+ b.move_x=key('KeyD','ArrowRight')-key('KeyA','ArrowLeft')
+ b.move_y=key('KeyS','ArrowDown')-key('KeyW','ArrowUp')
+ b.hover_x=mx;b.hover_y=my
+ if(b.state!==1){touch=null;held=false}
+ if(touch){b.move_x=clamp((mx-touch.x)/42,-1,1);b.move_y=clamp((my-touch.y)/42,-1,1)}
+ if(held)b.focus(b.hero_x+mx-640,b.hero_y+my-400)
+ b.advance(dt);for(let s of b.audio)play(s);b.audio.length=0
+ paint()
+ if(touch&&b.state===1){circ(touch.x,touch.y,48,48,'ffffff',0.3,3);circ(touch.x+b.move_x*35,touch.y+b.move_y*35,17,17,'ffffff',0.48)}
+ requestAnimationFrame(frame)
+}
+async function boot(){
+ await Promise.all(Object.entries(textures).map(async([k,v])=>{
+ let p=new Image();p.src=v;await p.decode();sprites[k]=p
+ if(!['mage','back','giant','slime','bat'].includes(k))return
+ let q=document.createElement('canvas');q.width=p.width;q.height=p.height
+ let ctx=q.getContext('2d');ctx.drawImage(p,0,0);ctx.globalCompositeOperation='source-atop';ctx.fillStyle='#ffffddd9';ctx.fillRect(0,0,p.width,p.height);sprites[k+'*']=q
+ }))
+ try{await document.fonts.load('bold 20px Ember')}catch{}
+ g.imageSmoothingEnabled=false;g.textAlign='center';g.textBaseline='middle';g.lineJoin='round'
+ loaded=true;document.getElementById('msg').hidden=true;requestAnimationFrame(frame)
+}
+boot().catch(()=>{document.getElementById('msg').textContent='파일을 다시 열어 주세요'})
+</script><!--LICENSE-->
+</body></html>

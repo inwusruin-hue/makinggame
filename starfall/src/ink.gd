@@ -1,13 +1,16 @@
 extends Node2D
 # Small immediate-mode primitives. Tests can collect the same draw list without a GPU.
 const IMAGES := {
-	"map":preload("res://art/valley.png"),
+	"map":preload("res://art/moss.png"),"cover":preload("res://art/dusk.png"),
+	"bolt0":preload("res://art/bolt0.png"),"bolt1":preload("res://art/bolt1.png"),"bolt2":preload("res://art/bolt2.png"),
+	"hit0":preload("res://art/hit0.png"),"hit1":preload("res://art/hit1.png"),"hit2":preload("res://art/hit2.png"),
+	"shard":preload("res://art/shard.png"),
 	"star":preload("res://art/sun.png"),"mage":preload("res://art/pl_wizard_df.png"),
 	"back":preload("res://art/pl_wizard_db.png"),
 	"giant":preload("res://art/ai_ogre.png"),"bat":preload("res://art/ai_bat.png"),
 	"slime":preload("res://art/ai_slime.png")
 }
-const TYPE := preload("res://art/NotoSansKR.ttf")
+const TYPE := preload("res://art/GroveKR.otf")
 const DARK := Color("16213b")
 const CREAM := Color("fff4ca")
 const GOLD := Color("ffd276")
@@ -20,7 +23,7 @@ var face := FontVariation.new()
 
 func _init() -> void:
 	face.base_font = TYPE
-	face.variation_embolden = 0.63
+	face.variation_embolden = 0.06
 
 func pic(key: String, center: Vector2, size: Vector2, turn := 0.0, color := Color.WHITE) -> void:
 	var p := center+offset
