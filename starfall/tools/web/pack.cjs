@@ -32,7 +32,7 @@ function convert(src,game){
 const web='const {atan2,sin,cos,abs,floor,ceil,sqrt,min,max,round}=Math, clamp=(x,a,b)=>min(b,max(x,a)), int=Math.trunc,float=Number,str=String,fmod=(x,y)=>x%y;\nfunction make(){\n'+convert(read('src/battle.gd'),true)+'return {'+vars.map(v=>'get '+v+'(){return '+v+'}'+(/^[A-Z]/.test(v)?'':',set '+v+'(z){'+v+'=z}')).join(',')+','+funcs.join(',')+'}}\n'+convert(read('src/main.gd').split('# Scene drawing')[1],false)
 const bitmaps={}
 for(const [,k,path] of read('src/ink.gd').matchAll(/"(\w+)":preload\("res:\/\/(art\/\w+\.png)"\)/g))bitmaps[k]='data:image/png;base64,'+b64(path)
-const sounds=Object.fromEntries(['boom','strike','cast','bell','reward','debris'].map(k=>[k,b64('tools/web/sound/'+k+'.wav')]))
+const sounds=Object.fromEntries(['blade','bow','warn','boom','strike','cast','bell','reward','debris'].map(k=>[k,b64('tools/web/sound/'+k+'.wav')]))
 const html=read('tools/web/shell.html').replace('/*GAME*/',()=>web).replace('/*PICS*/',()=>JSON.stringify(bitmaps)).replace('/*SFX*/',()=>JSON.stringify(sounds)).replace('FONTDATA',b64('art/GroveKR.otf')).replace('<!--LICENSE-->','<!--\n'+read('art/GroveKR-LICENSE.txt').replace(/--+/g,'-')+'-->')
 new Function(html.split('<script>')[1].split('</script>')[0])
 fs.writeFileSync(process.argv[2]||'build/index.html',html)

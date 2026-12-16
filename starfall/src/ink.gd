@@ -1,14 +1,29 @@
 extends Node2D
 # Small immediate-mode primitives. Tests can collect the same draw list without a GPU.
 const IMAGES := {
+	"leg0":preload("res://art/leg0.png"),"leg1":preload("res://art/leg1.png"),
 	"map":preload("res://art/moss.png"),"cover":preload("res://art/dusk.png"),
 	"bolt0":preload("res://art/bolt0.png"),"bolt1":preload("res://art/bolt1.png"),"bolt2":preload("res://art/bolt2.png"),
 	"hit0":preload("res://art/hit0.png"),"hit1":preload("res://art/hit1.png"),"hit2":preload("res://art/hit2.png"),
 	"shard":preload("res://art/shard.png"),
-	"star":preload("res://art/sun.png"),"mage":preload("res://art/pl_wizard_df.png"),
-	"back":preload("res://art/pl_wizard_db.png"),
-	"giant":preload("res://art/ai_ogre.png"),"bat":preload("res://art/ai_bat.png"),
-	"slime":preload("res://art/ai_slime.png")
+	"hero0":preload("res://art/hero0.png"),
+	"hero1":preload("res://art/hero1.png"),
+	"hero2":preload("res://art/hero2.png"),
+	"arm0":preload("res://art/arm0.png"),
+	"arm1":preload("res://art/arm1.png"),
+	"arm2":preload("res://art/arm2.png"),
+	"maw0":preload("res://art/maw0.png"),
+	"maw1":preload("res://art/maw1.png"),
+	"maw2":preload("res://art/maw2.png"),
+	"maw3":preload("res://art/maw3.png"),
+	"wraith0":preload("res://art/wraith0.png"),
+	"wraith1":preload("res://art/wraith1.png"),
+	"wraith2":preload("res://art/wraith2.png"),
+	"wraith3":preload("res://art/wraith3.png"),
+	"brute0":preload("res://art/brute0.png"),
+	"brute1":preload("res://art/brute1.png"),
+	"king0":preload("res://art/king0.png"),
+	"king1":preload("res://art/king1.png")
 }
 const TYPE := preload("res://art/GroveKR.otf")
 const DARK := Color("16213b")

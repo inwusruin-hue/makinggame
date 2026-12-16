@@ -1,7 +1,7 @@
 extends Node
 # Four distinct envelopes: rising rush, hard transient, falling sub and delayed shards.
 const RATE := 22050
-const LENGTH := {"cast":0.42, "strike":0.15, "boom":0.76, "debris":0.47, "bell":0.45, "reward":0.93}
+const LENGTH := {"blade":0.26,"bow":0.26,"warn":0.62,"cast":0.42, "strike":0.15, "boom":0.76, "debris":0.47, "bell":0.45, "reward":0.93}
 var voices := []
 var clips := {}
 var cursor := 0
@@ -46,6 +46,12 @@ func bake(key: String) -> AudioStreamWAV:
 		high = lerpf(high,noise,0.65)
 		var amp := 0.0
 		match key:
+			"blade":
+				amp = (0.34*high+0.45*low)*sin(PI*x)*exp(-x*2.1)+0.1*sin(TAU*2183*t)*exp(-t*22)
+			"bow":
+				amp = (0.2*sin(TAU*(590-620*t)*t)+0.17*high)*exp(-t*24)
+			"warn":
+				amp = (0.23*sin(TAU*107*t)+0.10*sin(TAU*161*t))*sin(PI*x)*sin(PI*x*2)
 			"cast":
 				phase += TAU*(92+540*x*x)/RATE
 				amp = (0.25*low+0.08*high+0.088*sin(phase))*sin(PI*x)

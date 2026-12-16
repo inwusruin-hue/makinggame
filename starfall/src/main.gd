@@ -9,7 +9,7 @@ var pointer = Vector2.ZERO
 
 func _ready():
 	add_child(synth)
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	b.prepare()
 
 func restart():
@@ -20,6 +20,7 @@ func restart():
 	next.motion = b.motion
 	next.record = b.record
 	next.prepare()
+	next.select_job(b.job)
 	b = next
 	held = false
 
@@ -47,12 +48,15 @@ func click_at(p):
 		restart()
 	elif b.state==0:
 		if p.x>=105 and p.x<=565:
-			if p.y>=324 and p.y<=397: b.set_mode(false)
+			if p.y>=179 and p.y<=306: b.select_job(int((p.x-105)/157))
+			elif p.y>=324 and p.y<=397: b.set_mode(false)
 			elif p.y>=417 and p.y<=490: b.set_mode(true)
 			elif p.y>=510 and p.y<=564: toggle(4)
 	elif b.state==3:
 		if p.y>=548 and p.y<=618 and abs(p.x-640)<244: toggle(4)
 		else: b.choose(b.card_at(p.x,p.y))
+	elif p.y>626 and abs(p.x-870)<87:
+		b.evade()
 	elif p.y>626 and p.x>962:
 		b.focus(b.hero_x,b.hero_y)
 	else:
@@ -75,6 +79,8 @@ func _input(e):
 			KEY_F: toggle(1)
 			KEY_M: toggle(2)
 			KEY_R: restart()
+			KEY_SHIFT: b.evade()
+			KEY_Q, KEY_W, KEY_E: b.select_job([KEY_Q,KEY_W,KEY_E].find(e.keycode))
 			KEY_C: toggle(4)
 			KEY_1, KEY_2, KEY_3:
 				var n = [KEY_1, KEY_2, KEY_3].find(e.keycode)
@@ -125,6 +131,11 @@ func box(x,y,w,h,fill,edge):
 func shift(x,y):
 	offset = Vector2(x,y)
 
+func sorted_mobs():
+	var order = b.mobs.duplicate()
+	order.sort_custom(func(a,z): return a.y<z.y)
+	return order
+
 # Scene drawing
 func paint():
 	commands.clear()
@@ -148,21 +159,35 @@ func paint():
 		stroke(xx,yy,xx+6*cos(b.clock*3+i),yy+3,2,"ffbf67",0.7)
 	shift(cx,cy)
 	for h in b.blasts:
-		if h.age>0 and h.kind!=1 and h.kind!=3:
+		if b.job==1 and h.age>0 and h.kind!=1 and h.kind!=3:
 			var fade = min(1.0,(0.96-h.age)*2.6)
 			circ(h.x,h.y,h.r*0.65,h.r*0.42,"662331",fade*0.36)
 			for i in 7:
 				var x = h.x+cos(i*2.4)*h.r*0.62*sqrt((i+1)/7.0)
 				var y = h.y+sin(i*2.4)*h.r*0.39*sqrt((i+1)/7.0)
 				var width = 26+8*sin(i+b.clock*16)
-				img("bolt0",x,y-10,width*1.6,width,1.53+sin(i+b.clock*7)*0.3,fade*0.87)
+				img("bolt0",x,y-10,width*1.6,width,1.53+sin(i+b.clock*7)*0.3,fade*0.52)
 	for w in b.danger:
 		circ(w.x,w.y,112,112,"8f0811",0.53)
 		circ(w.x,w.y,112,112,"ffce9a",0.9,4)
 		circ(w.x,w.y,112*(1-w.t),112*(1-w.t),"ff2b12",0.8,7)
 		txt("!",w.x,w.y-22,43,"ffffff",5)
-	for e in b.mobs:
-		draw_mob(e)
+	for enemy in b.raiders:
+		if enemy.wind>0:
+			var end_u = enemy.x+enemy.ux*500
+			var end_v = enemy.y+enemy.uy*500
+			stroke(enemy.x,enemy.y,end_u,end_v,87,"b21524",0.27)
+			stroke(enemy.x,enemy.y,end_u,end_v,4,"ff7857",0.92)
+			for j in 2:
+				var px = enemy.uy*(j*2-1)*44
+				var py = -enemy.ux*(j*2-1)*44
+				stroke(enemy.x+px,enemy.y+py,end_u+px,end_v+py,2,"ff9b68",0.81)
+	for e in sorted_mobs():
+		if e.wind<=0:
+			draw_mob(e)
+	for enemy in b.raiders:
+		if enemy.wind>0:
+			draw_mob(enemy)
 	if b.pending:
 		circ(b.focus_x,b.focus_y,36,20,"fff4ab",0.95,3)
 		circ(b.focus_x,b.focus_y,21,11,"ff643a",0.96,4)
@@ -170,7 +195,7 @@ func paint():
 		var t = s.t*s.t
 		var x = s.x+(b.hero_x-s.x)*t+s.swirl*sin(t*3.14159)
 		var y = s.y+(b.hero_y-38-s.y)*t-sin(t*3.14159)*73
-		img("shard",x,y,27,31,b.clock*2,1.0-t*0.63)
+		img("shard",x,y,17,21,b.clock*2,1.0-t*0.63)
 	for l in b.arcs:
 		var x = l.x
 		var y = l.y-20
@@ -183,7 +208,32 @@ func paint():
 			x = u1
 			y = v1
 		img("hit2",x,y,72,72,b.clock*2,l.life*4.5)
+	for sw in b.sweeps:
+		var a = sw.life/0.24
+		var r = sw.r*(1-0.77*a*a*a)
+		var color = "f74430"
+		if b.ranks[1]>0:
+			color = "36b5ed"
+		for j in 2:
+			var x = sw.x+cos(sw.a-sw.half)*r
+			var y = sw.y+sin(sw.a-sw.half)*r-25
+			for i in 36:
+				var phi = sw.a+sw.half*((i+1)/18.0-1)
+				var u1 = sw.x+cos(phi)*r
+				var v1 = sw.y+sin(phi)*r-25
+				var w = sin((i+0.5)*0.087266)
+				stroke(x,y,u1,v1,29*w,color,a*0.38)
+				stroke(x,y,u1,v1,7*w,"fff5dc",a)
+				x = u1
+				y = v1
+			r *= 0.62
 	for o in b.shots:
+		if b.job==2:
+			var tint = "52ffbd"
+			if o.ice:
+				tint = "7fe9ff"
+			missile(o.x,o.y-32,o.dx,o.dy,99,tint,1.0)
+			continue
 		var scale = o.radius*0.034
 		var key = "bolt0"
 		if o.ice:
@@ -195,9 +245,18 @@ func paint():
 	for h in b.blasts:
 		if h.age<0.4:
 			burst(h)
+	for echo in b.echoes:
+		figure(0,echo.x,echo.y-35,76,echo.face,0.12,0,echo.life*3.1,1)
 	draw_hero()
+	for enemy in b.raiders:
+		if enemy.wind>0:
+			stroke(enemy.x,enemy.y,enemy.x+enemy.ux*500,enemy.y+enemy.uy*500,4,"ff6338",0.76)
+			var yy = enemy.y-121
+			stroke(enemy.x-48,yy,enemy.x+48,yy,12,"1c1224")
+			stroke(enemy.x-46,yy,enemy.x-46+92*enemy.shield/float(enemy.full),yy,7,"ffb34e")
+			txt("돌진  "+str(int(ceil(enemy.wind))),enemy.x,yy-23,18,"ffe5b7",4)
 	for p in b.sparks:
-		stroke(p.x,p.y,p.x-p.vx*0.032,p.y-p.vy*0.032,3.2,"ffdf60",min(1.0,p.life*6))
+		stroke(p.x,p.y,p.x-p.vx*0.032,p.y-p.vy*0.032,2.4,["ff9970","ffdf60","69ffcf"][b.job],min(1.0,p.life*6))
 	for f in b.values:
 		var size = 17
 		var tint = "ffffff"
@@ -211,7 +270,7 @@ func paint():
 	hud()
 
 func draw_mob(e):
-	var width = [41,49,96,154][e.k]
+	var width = [61,68,110,171][e.k]
 	var face = 1
 	if e.x<b.hero_x:
 		face = -1
@@ -220,7 +279,7 @@ func draw_mob(e):
 	var x = e.x
 	var y = e.y
 	var t = b.clock*7+e.id
-	var spin = 0.04*sin(t)
+	var spin = 0.018*sin(t)
 	var glow = 1.0
 	var alpha = 1.0
 	var air = abs(sin(t))*4
@@ -235,48 +294,106 @@ func draw_mob(e):
 		width *= 0.41+alpha*0.59
 		if e.hit>0:
 			img("shard",x,y-air-13,45,87,atan2(e.dy,e.dx),alpha)
-	circ(x,y,width*0.38,width*0.102,"0a1940",0.43*alpha)
-	img(["slime","bat","giant","giant"][e.k],x,y-width*0.44-air,width*face*(1+e.hit*2.9),width*(1-e.hit*2.9),spin,alpha,glow)
+	circ(x,y,width*0.39,width*0.113,"110d21",0.63*alpha)
+	var frame = int(fmod(t*1.6,4.0))
+	if e.k>=2:
+		frame = int(fmod(t*0.58,2.0))
+	var key = ["maw","wraith","brute","king"][e.k]+str(frame)
+	if e.wind>0:
+		spin = 0.14*e.ux
+		circ(x,y-52,58,58,"ff3f22",0.35+sin(t*3)*0.16)
+	img(key,x,y-width*0.44-air,width*face*(1+e.hit*1.48),width*(1-e.hit*1.48),spin,alpha,glow)
+	if not e.dead and e.wind<=0 and e.hp<e.maxhp and e.k==2:
+		stroke(x-27,y-109,x+27,y-109,7,"160f20")
+		stroke(x-26,y-109,x-26+52*e.hp/float(e.maxhp),y-109,4,"eb634b")
 	if e.ice>0 and not e.dead:
 		img("hit1",x,y-width*0.38,width,width,0,0.65)
 	if e.k==3 and not e.dead:
 		txt("폭군",x,y-190,20,"ffbd8e",4)
 		stroke(x-66,y-163,x+66,y-163,12,"2a1830")
-		stroke(x-64,y-163,x-64+128*e.hp/6100.0,y-163,7,"ff4552")
+		stroke(x-64,y-163,x-64+128*e.hp/float(e.maxhp),y-163,7,"ff4552")
+
+func missile(x,y,dx,dy,n,tint,a):
+	stroke(x,y,x-dx*n,y-dy*n,10,tint,a*0.34)
+	stroke(x,y,x-dx*n*0.74,y-dy*n*0.74,3,"edffff",a)
+	for j in 2:
+		stroke(x,y,x-dx*16+dy*(j*2-1)*7,y-dy*16-dx*(j*2-1)*7,4,tint,a)
+
+func figure(job,x,y,h,face,lean,swing,alpha,glow,stride=0.0):
+	var q = h/144.0
+	var px = [ -29,14,14 ][job]*q
+	var py = [10,-17,-17][job]*q
+	var ax = x+face*(px*cos(lean)-py*sin(lean))
+	var ay = y+py*cos(lean)+px*sin(lean)
+	for j in 2:
+		var dir = j*2-1
+		var leg = stride*dir*0.62
+		var rise = max(0.0,-dir*stride)*7*q
+		img("leg"+str(j),x+(dir*8-6)*q*face,y+8*q-rise,h*face,h,(leg+lean*0.35)*face,alpha,glow)
+	img("hero"+str(job),x,y,h*face,h,lean*face,alpha,glow)
+	img("arm"+str(job),ax,ay,224*q*face,224*q,(lean+swing)*face,alpha,glow)
 
 func draw_hero():
 	var x = b.hero_x
 	var y = b.hero_y
-	var kick = sin(b.cast*11.63)
-	var step = sin(b.clock*4)*2
+	var step = sin(b.clock*4)*1.1
+	var stride = 0.0
 	if abs(b.move_x)+abs(b.move_y)>0:
-		step += abs(sin(b.clock*11))*5
-	circ(x,y,43,12,"152840",0.53)
-	circ(x,y,49,16,"fff6af",0.92,3)
-	for j in 5:
-		var a = j*1.256637+b.clock*2
-		circ(x+cos(a)*49,y+sin(a)*16,3,3,"fffcc9")
-	var pose = "mage"
-	if sin(b.aim)< -0.65:
-		pose = "back"
+		stride = sin(b.clock*17)
+		step += abs(stride)*2
+	circ(x,y,32,9,"101328",0.7)
+	circ(x,y,36,11,"fff4ba",0.88,2)
+	var wind = 0.0
+	if b.cooldown<0.12:
+		wind = sin(min(1.0,1-b.cooldown/0.12)*2.14)
+	var release = b.cast/0.21
+	var lean = -0.12*wind+0.21*release+0.027*b.lean_x*b.face
+	var swing = [-1.72,-0.91,-0.19][b.job]*wind+[0.42,0.69,0.14][b.job]*release*release
+	if b.cooldown<0.05:
+		var pull = clamp(1-b.cooldown/0.05,0.0,1.0)
+		swing += (0.12-swing)*pull*pull
+		lean += 0.17*pull*pull
+	if b.dash_left>0:
+		stride = 0.68
+		lean = 0.4
+		swing = -0.55
 	var glow = 1.0
 	if b.hurt>0.55:
 		glow = 3.7
-	img(pose,x-b.face*kick*6,y-51-step,b.face*(108-kick*9),109+kick*8,b.face*kick*0.1,1.0,glow)
-	var orb = 39+sin(b.clock*4)*7
-	if b.state==0:
-		orb = 87+8*sin(b.clock*4)
-	img("hit0",x+42*b.face,y-80-step,orb,orb,b.clock*3)
+	if b.job==1 and b.cast>0.08:
+		for i in 7:
+			var t = i/7.0
+			var angle = 0.29+swing+lean-t*1.6
+			img("hit0",x+b.face*(8+sin(angle)*29),y-44-step-cos(angle)*29,20-11*t,20-11*t,angle,(1-t)*release)
+	figure(b.job,x,y-35-step,76,b.face,lean,swing,1.0,glow,stride)
 	if b.state==1:
 		stroke(x-34,y+26,x+34,y+26,9,"12283c")
 		if b.hp>0:
 			stroke(x-32,y+26,x-32+64*b.hp/100.0,y+26,5,"60ffbf")
-	if b.state==0:
-		txt("별부름이",x,y-135,19,"fffad4",4)
+
 
 func burst(h):
 	var x = h.x
 	var y = h.y-24
+	if b.job!=1 and h.kind!=1:
+		var tint = ["ff6c44","ff9942","65ffc4"][b.job]
+		var fade = 1-max(0.0,h.age)*2.5
+		var r = h.r*(1-fade*fade)
+		if h.kind==2:
+			for i in 17:
+				var d = i*2.4
+				var u = x+cos(d)*sqrt(i/17.0)*h.r*0.78
+				var v = y+sin(d)*sqrt(i/17.0)*h.r*0.73+min(0.0,h.age)*1610
+				if b.job==0:
+					stroke(u,v-117,u,v,12,tint,fade*0.6)
+					stroke(u-18,v-85,u+18,v-85,6,"ffd679",fade)
+					stroke(u,v-88,u,v,4,"fff5db",fade)
+				else:
+					missile(u,v,-0.31,0.95,148,tint,fade)
+		if h.age>=0:
+			circ(x,y,r,r*0.88,tint,fade*0.86,4)
+			img("hit1",x,y,r*0.85,r*0.85,h.age,fade*0.55)
+		return
 	if h.age<0:
 		if h.kind==2:
 			img("bolt2",x,y+h.age*1700-61,394,200,1.57)
@@ -296,9 +413,9 @@ func burst(h):
 			var angle = i*0.69813
 			img("bolt2",x+cos(angle)*radius*0.71,y+sin(angle)*radius*0.71,153,77,angle,a)
 	if h.kind==1:
-		img("hit0",x,y,radius*1.3,radius*1.3,h.x,a)
+		img(["hit0","hit0","hit1"][b.job],x,y,radius*1.3,radius*1.3,h.x,a)
 	else:
-		img(key,x,y,radius*2.17,radius*1.83,h.y+t*0.48,a*a)
+		img(key,x,y,radius*2.03,radius*1.73,h.y+t*0.48,a*a*0.81)
 		img("shard",x,y,radius*2.4,radius*0.64,0.12,a*a)
 		for j in 6:
 			var d = j*1.047+h.x
@@ -319,19 +436,34 @@ func controls():
 func title_scene():
 	img("cover",640,360,1280,720)
 	var t = b.clock
-	img("mage",904,401+sin(t*3)*4,-264,261,-0.018+0.021*sin(t*3))
-	img("hit0",797,342+sin(t*3)*5,125,125,t*0.9)
+	circ(915,524,154,21,"151224",0.69)
+	figure(b.job,915,373+sin(t*3)*2,331,-1,0.012*sin(t*3),0.04*sin(t*2),1,1)
+	txt(b.JOBS[b.job],915,579,36,"fff4db",4)
+	txt(["광역 검기  ·  질풍참  ·  천검강림","화염구  ·  잔불  ·  대폭발","관통 화살  ·  파열  ·  폭풍천궁"][b.job],915,627,19,"ffe1b3",3)
 	for i in 70:
 		var x = 650+fmod(i*89+t*13,640.0)
 		var y = 685-fmod(i*57+t*47,720.0)
 		var size = 5+6*abs(sin(i+t*2))
 		img("shard",x,y,size,size*2.4,0.46)
 	controls()
-	txt("S T A R F A L L",335,113,21,"f5be76",0)
-	stroke(106,113,222,113,1.4,"d09a58")
-	stroke(448,113,564,113,1.4,"d09a58")
-	txt("불꽃의 숲",335,189,82,"ffedca",3)
-	txt("별부름이   /   30초 동안 몬스터 2,000마리 처치",335,269,19,"dfdfe0",1)
+	txt("S T A R F A L L",335,39,17,"f5be76",0)
+	stroke(106,39,231,39,1.4,"d09a58")
+	stroke(439,39,564,39,1.4,"d09a58")
+	txt("불꽃의 숲",335,93,61,"ffedca",3)
+	txt("2,000마리 처치    /    폭군 격파    /    강타 무피격",335,149,17,"dfdfe0",1)
+	for i in 3:
+		var left = 105+i*157
+		var fill = "0f192aea"
+		var tone = "8994aa"
+		if b.hover_x>=left and b.hover_x<=left+146 and b.hover_y>=179 and b.hover_y<=306:
+			fill = "2f4258ef"
+		if b.job==i:
+			fill = "57352bf7"
+			tone = "ffce75"
+		box(left,179,146,127,fill,tone)
+		figure(i,left+73,225,90,1,0,0,1,1)
+		txt(["Q","W","E"][i],left+16,197,14,tone,0)
+		txt(b.JOBS[i],left+73,284,19,"ffe9ca",1)
 	for i in 2:
 		var y = 324+i*93
 		var tint = ["ffdb84","f99a7c"][i]
@@ -341,21 +473,21 @@ func title_scene():
 		box(105,y,460,73,fill,tint)
 		img(["hit0","hit2"][i],145,y+36,55,55,t*0.7)
 		txt(["보통","전문가"][i],224,y+35,26,tint,1)
-		txt(["시원한 연쇄 폭발","적 1.5배 · 폭군 추가 공격"][i],406,y+36,17,"fff4e2",0)
+		txt(["30초 생존 · 연쇄 폭발","적 1.5배 · 폭군 추가 공격"][i],406,y+36,17,"fff4e2",0)
 		txt(">",535,y+36,20,tint,0)
 	var pick_text = "카드 직접 선택"
 	if b.auto_pick:
 		pick_text = "카드 자동 선택"
 	box(105,515,460,45,"0b192dea","54687c")
 	txt(pick_text+"    [ C ]",335,537,17,"a4e9df",0)
-	txt("WASD 이동     클릭 조준     SPACE 대폭발",335,620,17,"f2d9b4",1)
-	txt("난이도를 선택하면 바로 시작합니다",335,657,15,"95a7b8",0)
+	txt("WASD 이동    SHIFT 대시    SPACE 필살기",335,620,17,"f2d9b4",1)
+	txt("직업과 난이도를 선택하세요  ·  빨간 돌진선은 옆으로 회피",335,657,15,"95a7b8",0)
 
 func card_screen():
 	circ(640,360,980,810,"040b1b",0.80)
 	txt("LEVEL   "+str(b.level+2),640,98,21,"ffd985",1)
 	txt("스킬 한 장 선택",640,150,37,"fff4da",3)
-	var shades = ["ffbc64","83eeff","e4aeff","ff985e","e497ff","a8f6d9"]
+	var shades = ["ffbc64","83eeff","e4aeff","ff985e","e497ff","a8f6d9","ffa788"]
 	for i in 3:
 		var which = b.offers[i]
 		var tint = shades[which]
@@ -369,7 +501,15 @@ func card_screen():
 		txt(str(i+1),x-117,y+28,18,tint,0)
 		txt("LV "+str(b.ranks[which]+1),x+103,y+28,15,tint,0)
 		var t = b.card_time
-		if which==0 or which==1:
+		if which==6:
+			circ(x,y+96,46,46,"ff9655",0.7,5)
+			for j in 3:
+				stroke(x-24,y+72+j*17,x,y+90+j*17,5,"ffe3bb")
+				stroke(x+24,y+72+j*17,x,y+90+j*17,5,"ffe3bb")
+		elif b.job!=1 and which!=2 and which!=5:
+			circ(x,y+92,47,47,tint,0.24,3)
+			img("arm"+str(b.job),x-13,y+100,163,163,-0.94+0.08*sin(t*3))
+		elif which==0 or which==1:
 			for j in 3:
 				img(["bolt0","bolt1"][which],x-20,y+95+(j-1)*29,106,53,(j-1)*0.43-0.32)
 		elif which==2:
@@ -415,6 +555,14 @@ func hud():
 	txt("00 : "+digits,640,59,24,"ffffff",0)
 	controls()
 	if b.state==1:
+		var goals = ["2,000 처치","폭군 격파","강타 회피"]
+		for i in 3:
+			var tone = "a8b9c5"
+			if [b.hit_goal,b.boss_down,b.rush_hits+b.boss_hits==0][i]:
+				tone = "ffdc7f"
+			elif i==2:
+				tone = "ff8978"
+			txt(goals[i],276+92*i,46,16,tone,4)
 		if b.link>0 and b.chain>2:
 			txt(str(b.chain)+" 연쇄",640,123,27,"ffe470",5)
 		if b.boost>0 and b.hit_goal:
@@ -422,7 +570,7 @@ func hud():
 		elif b.boost>0 and b.last_pick>=0:
 			txt(b.SKILLS[b.last_pick]+" 강화!",640,163,25,"fffef4",5,b.boost*4)
 		box(18,639,338,63,navy,edge)
-		img("hit0",51,671,54,54,b.clock)
+		figure(b.job,51,669,56,1,0,0,1,1)
 		txt("LV  "+str(b.level+1),120,661,19,"ffe196",0)
 		var width = 242.0
 		var detail = "MAX"
@@ -437,11 +585,21 @@ func hud():
 		stroke(87,685,329,685,7,"45536a")
 		if width>0:
 			stroke(87,685,87+width,685,7,"ffb537")
+		if b.threat()!=null:
+			txt("돌진 경고    /    집중 공격 또는 옆으로 대시",640,594,19,"ffe69d",5)
+		elif b.parry>0:
+			txt("돌진 저지!",640,594,25,"99fff5",4,b.parry*3)
+		var dash = ["질풍참","대시","대시"][b.job]
+		if b.dash_cd>0:
+			dash = str(int(ceil(b.dash_cd)))+"초"
+		box(786,639,168,63,navy,edge)
+		txt("SHIFT",830,670,15,"b5cbd8",0)
+		txt(dash,902,670,18,"89ffe3",0)
 		var status = "준비"
 		if b.special>0:
 			status = str(int(ceil(b.special)))+"초"
 		box(1003,639,258,63,navy,edge)
-		txt("대폭발",1060,670,19,"ffd783",0)
+		txt(b.ULT[b.job],1060,670,19,"ffd783",0)
 		txt("SPACE",1146,670,15,"b5cbd8",0)
 		txt(status,1222,670,20,"ffffff",0)
 	if b.state==3 and not b.paused:
@@ -455,13 +613,12 @@ func hud():
 			txt("V  AUTO     F  효과     M  소리     R  시작 화면",640,438,16)
 		else:
 			txt(str(b.kills)+" 마리 처치",640,276,42,"ffe38e",4)
-			var verdict = "시간 종료"
+			var verdict = str(b.medals())+" / 3 달성"
 			if b.hp<=0:
 				verdict = "전투 실패"
-			elif b.hit_goal and b.boss_down:
-				verdict = "목표 달성  +  폭군 처치"
-			elif b.hit_goal:
-				verdict = "목표 달성"
-			txt(verdict+"     /     최고 "+str(b.record)+" 마리",640,350,22,"ffffff")
+			elif b.medals()==3:
+				verdict = "완벽 방어  3 / 3"
+			txt(verdict+"     /     최고 "+str(b.record)+" 마리",640,335,22,"ffffff")
+			txt(b.JOBS[b.job]+"    ·    돌진 저지 "+str(b.breaks)+"회    ·    강타 피격 "+str(b.rush_hits+b.boss_hits)+"회",640,375,18,"a3ece2")
 			box(489,410,302,59,"a33524","ffd374")
-			txt("난이도 선택",640,438,21,"fffad1")
+			txt("직업 선택",640,438,21,"fffad1")
