@@ -111,6 +111,209 @@ var boss_hits = 0
 var parry = 0.0
 var raiders = []
 
+# Each expedition starts empty. Loot has a separate random stream, so it
+# cannot change formations or card rolls just by choosing a different item.
+const SLOTS = ["무기","투구","갑옷","장갑","신발","망토","반지","목걸이"]
+const RARITY = ["미획득","일반","희귀","전설"]
+const TONES = ["61758e","d3deec","6fdfff","ffca69"]
+const ORDER = [0,4,6,3,1,7,5,2]
+var gear = [0,0,0,0,0,0,0,0]
+var temper = [0,0,0,0,0,0,0,0]
+var loot_count = 0
+var pieces = 0
+var power = 0
+var crowns = 0
+var loot_rng = 12161
+var loot_flights = []
+var notice = 0.0
+var recent = -1
+var bag = false
+var path_id = 0
+var swings = 0
+var echo_in = 0.0
+var echo_angle = 0.0
+var rush_cd = 0.0
+var rush_charge = 0
+var rush_fx = []
+var proc_name = ""
+var proc_t = 0.0
+var triggers = 0
+
+func relic_name(slot):
+	if slot==0:
+		return ["잔월검","유성 지팡이","회오리 활"][job]
+	return ["","파성 투구","성벽 갑옷","광풍 장갑","유령 장화","흡혈 망토","뇌광 반지","일식 목걸이"][slot]
+
+func icon_id(slot):
+	if slot==0:
+		return [0,9,8][job]
+	return slot
+
+func art_name(n):
+	if n==0:
+		return ["잔월 연참","쌍둥이 유성","폭풍 일제사격"][job]
+	return ["환영 질풍참","불사조 돌진","바람길 돌파"][job]
+
+func effect(slot):
+	var r = gear[slot]
+	if r==0:
+		return "미획득"
+	if slot==0:
+		return art_name(path_id)+" · 피해 +"+str(6*r)+"%"
+	return ["","보스·문 피해 +"+str(12*r)+"%","최대 체력 +"+str(12*r),"공격 속도 +"+str(6*r)+"%","대시 대기 −"+str(15*r)+"%","120처치마다 체력 +"+str(2*r),"낙뢰 전이 "+str(2*r)+"명","필살기 충전 +"+str(10*r)+"%"][slot]
+
+func toggle_bag():
+	if bag:
+		bag = false
+		paused = false
+	elif (state==1 or state==3) and not paused:
+		bag = true
+		paused = true
+
+func attune(n):
+	if not bag or n<0 or n>1 or gear[0]==0 or (n==1 and gear[4]==0) or path_id==n:
+		return
+	path_id = n
+	sound("bell")
+
+func bag_click(x,y):
+	if bag:
+		if y>=497 and y<=584 and x>=151 and x<=1129:
+			attune(int(x>=640))
+		elif (y>=600 and y<=668 and abs(x-640)<170) or x<108 or x>1172 or y<39 or y>680 or (x>1071 and y<111):
+			toggle_bag()
+		return true
+	if (state==1 or state==3) and not paused and y>=632 and y<=709 and x>=370 and x<=772:
+		toggle_bag()
+		return true
+	return false
+
+func drop_relic(x,y,boss):
+	var slot = ORDER[loot_count%8]
+	loot_rng = (loot_rng*16807)%2147483647
+	var chance = loot_rng%100
+	var grade = 1
+	if boss or chance<25:
+		grade = 2
+	if (boss and phase==4) or chance<5:
+		grade = 3
+	if loot_count==0:
+		grade = 1
+	if loot_count>=8:
+		# Prefer the least developed slot with a seeded tie-break.
+		slot = loot_rng%8
+		for i in 8:
+			if gear[i]+temper[i]<gear[slot]+temper[slot]:
+				slot = i
+		grade = max(grade,min(3,gear[slot]+1))
+	loot_count += 1
+	loot_flights.append({"slot":slot,"grade":grade,"x":x,"y":y,"age":0.0})
+	sound("bell")
+
+func equip(slot,grade):
+	var old = gear[slot]
+	if old==0:
+		pieces += 1
+	if grade<=old:
+		temper[slot] += 1
+		power += 1
+	gear[slot] = max(grade,old)
+	if slot==2:
+		var gain = 12*(gear[slot]-old)
+		max_hp += gain
+		hp = min(max_hp,hp+gain)
+	if slot==0 and old==0:
+		swings = 2
+	recent = slot
+	notice = 2.35
+	sound("reward")
+
+func relic_tick(dt):
+	notice = max(0.0,notice-dt)
+	proc_t = max(0.0,proc_t-dt)
+	for f in loot_flights:
+		f.age += dt
+		if f.age>=0.73:
+			equip(f.slot,f.grade)
+	if loot_flights.size()>0:
+		loot_flights = loot_flights.filter(func(f): return f.age<0.73)
+	for q in rush_fx:
+		q.t -= dt
+	if rush_fx.size()>0:
+		rush_fx = rush_fx.filter(func(q): return q.t>0)
+	if echo_in>0:
+		echo_in -= dt
+		if echo_in<=0:
+			repeat_strike()
+	rush_cd = max(0.0,rush_cd-dt)
+	if (path_id==1 or dual()) and rush_charge>=100 and rush_cd<=0:
+		var angle = aim
+		if dual():
+			angle = atan2(gate_y-hero_y,gate_x-hero_x)
+			if not boss_down:
+				for enemy in mobs:
+					if enemy.k==3 and not enemy.dead:
+						angle = atan2(enemy.y-hero_y,enemy.x-hero_x)
+		phantom(angle)
+
+func trigger(n):
+	triggers += 1
+	proc_name = art_name(n)
+	proc_t = 0.58
+	sound(["blade","cast","bow"][job])
+
+func repeat_strike():
+	trigger(0)
+	var a = echo_angle
+	var tier = gear[0]
+	if job==0:
+		var reach = 385+30*tier
+		sweeps.append({"x":hero_x,"y":hero_y,"a":a+3.14159,"r":reach,"half":2.28,"life":0.24})
+		for e in mobs:
+			var x = e.x-hero_x
+			var y = e.y-hero_y
+			if not e.dead and x*x+y*y<(reach+e.r)*(reach+e.r) and x*cos(a)+y*sin(a)<=0.651*sqrt(x*x+y*y):
+				hurt_enemy(e,210+55*tier+30*level,-cos(a),-sin(a))
+	elif job==1:
+		for i in 2:
+			var dir = a+(i*2-1)*0.57
+			var x = hero_x+cos(dir)*225
+			var y = hero_y+sin(dir)*225
+			ignite(x,y,145+18*tier,cos(dir),sin(dir),0)
+			rush_fx.append({"x":x-65,"y":y-280,"u":x,"v":y,"t":0.24,"meteor":true})
+	else:
+		for i in 7:
+			var dir = a+(i-3)*0.19
+			shots.append({"hits":0,"last":-1,"x":hero_x,"y":hero_y,"dx":cos(dir),"dy":sin(dir),"age":0.0,"v":1340.0,"ice":true,"radius":15.0+2*tier,"gone":false})
+
+func dual():
+	return crowns>0 and boss_active
+
+func phantom(a):
+	if rush_cd>0 or (path_id!=1 and not dual()):
+		return
+	rush_cd = 1.0
+	rush_charge = 0
+	trigger(1)
+	var dx = cos(a)
+	var dy = sin(a)
+	var x = hero_x-dx*105
+	var y = hero_y-dy*105
+	var length = 615
+	rush_fx.append({"x":x,"y":y,"u":x+length*dx,"v":y+length*dy,"t":0.33,"meteor":false})
+	for e in mobs:
+		var along = (e.x-x)*dx+(e.y-y)*dy
+		var across = abs((e.x-x)*dy-(e.y-y)*dx)
+		if not e.dead and along>=-e.r and along<=length+e.r and across<92+e.r+gear[4]*11:
+			if job==2:
+				e.ice = 0.78
+			hurt_enemy(e,540+100*gear[0]+65*level,dx,dy)
+	if job==1:
+		for i in 3:
+			ignite(x+dx*(140+i*172),y+dy*(140+i*172),109,dx,dy,0)
+	if job==0:
+		sweeps.append({"x":x+dx*380,"y":y+dy*380,"a":a,"r":223,"half":2.05,"life":0.24})
+
 func medals():
 	if hp<=0:
 		return 0
@@ -143,7 +346,8 @@ func evade():
 	if dash_x<0:
 		face = -1.0
 	dash_left = 0.15
-	dash_cd = 2.0
+	dash_cd = 2.0*(1.0-gear[4]*0.15)
+	phantom(angle)
 	dash_id += 1
 	hurt = max(hurt,0.24)
 	sound(["blade","cast","bow"][job])
@@ -259,6 +463,9 @@ func choose(index):
 
 func advance_front():
 	# The field, hero, weapons, incoming attacks and combo remain live.
+	if phase==4:
+		crowns += 1
+		sound("bell")
 	ruins_x = gate_x
 	ruins_y = gate_y
 	breach = 1.12
@@ -334,10 +541,16 @@ func resolve_assault():
 		boss_time = timer
 		boss_attack = timer+0.72
 		spawn(gate_x,gate_y,3)
+		if dual():
+			rush_charge = 100
+			swings = 2
 		sound("warn")
 	if boss_down and core==null:
 		spawn(gate_x,gate_y,4)
 		core = mobs[mobs.size()-1]
+		if dual():
+			rush_charge = 100
+			swings = 2
 		cooldown = 0.0
 		special = 0.0
 		danger = []
@@ -373,7 +586,7 @@ func card_at(x,y):
 func bolt_chain(e):
 	var x = e.x
 	var y = e.y
-	var limit = ranks[2]*3
+	var limit = ranks[2]*3+gear[6]*2
 	lightning_cd = 0.28
 	for i in limit:
 		var sq = 235.0*235.0
@@ -472,6 +685,13 @@ func volley():
 		face = -1.0
 	cast = 0.21
 	cooldown = max(0.31,0.61-level*0.047)/sqrt(1.0+0.25*ranks[9])
+	cooldown /= 1.0+gear[3]*0.06
+	if gear[0]>0 and (path_id==0 or dual()):
+		swings += 1
+		if swings>=3:
+			swings = 0
+			echo_in = 0.135
+			echo_angle = target
 	var count = 1+int(level*0.77)+2*ranks[0]+2*ranks[1]
 	if job==0:
 		var reach = 323+level*26+60*ranks[3]
@@ -491,7 +711,7 @@ func volley():
 			if ranks[1]>0:
 				e.ice = 0.38
 			hurt_enemy(e,174+level*36+ranks[0]*60+ranks[1]*55,cos(target),sin(target))
-			if ranks[2]>0 and lightning_cd<=0:
+			if (ranks[2]>0 or gear[6]>0) and lightning_cd<=0:
 				bolt_chain(e)
 		return
 	if job==2:
@@ -540,6 +760,7 @@ func focus(x,y):
 
 func solar(x,y):
 	special = 4.4/(1.0+0.42*ranks[4])/sqrt(1.0+0.25*ranks[9])
+	special /= 1.0+gear[7]*0.1
 	solar_count += 1
 	pending = false
 	ignite(x,y,295.0+level*23,0.0,0.0,2)
@@ -567,7 +788,10 @@ func shower(x,y,n):
 func hurt_enemy(e,dmg,dx,dy):
 	if e.dead:
 		return
-	dmg = int(dmg*(1.0+0.15*ranks[7]+0.04*max(0,cards-3)))
+	var bonus = gear[0]*0.06+power*0.02
+	if e.k>=3:
+		bonus += gear[1]*0.12+crowns*0.08
+	dmg = int(dmg*(1.0+bonus+0.15*ranks[7]+0.04*max(0,cards-3)))
 	if e.k==4:
 		var band = int(ceil(3.0*e.hp/e.maxhp))
 		e.hp = max(0,e.hp-dmg)
@@ -630,6 +854,14 @@ func hurt_enemy(e,dmg,dx,dy):
 	e.dead = true
 	kills += 1
 	total += 1
+	if path_id==1 or dual():
+		rush_charge = min(100,rush_charge+1)
+	if kills==60 or kills==900:
+		drop_relic(e.x,e.y,false)
+	if e.k==3:
+		drop_relic(e.x,e.y,true)
+	if gear[5]>0 and total%120==0:
+		hp = min(max_hp,hp+gear[5]*2)
 	if e.id%3==0 and trails.size()<42:
 		trails.append({"x":e.x,"y":e.y,"t":0.0,"swirl":sin(e.id)*55})
 	if ranks[5]>0 and kills%95==0:
@@ -689,7 +921,7 @@ func detonate(b):
 		if b.kind==3:
 			e.ice = 0.61
 		hurt_enemy(e,dmg,cos(a),sin(a))
-		if ranks[2]>0 and lightning_cd<=0:
+		if (ranks[2]>0 or gear[6]>0) and lightning_cd<=0:
 			bolt_chain(e)
 
 func fly(dt):
@@ -714,7 +946,7 @@ func fly(dt):
 					if s.ice:
 						e.ice = 0.52
 					hurt_enemy(e,147+level*25,s.dx,s.dy)
-					if ranks[2]>0 and lightning_cd<=0:
+					if (ranks[2]>0 or gear[6]>0) and lightning_cd<=0:
 						bolt_chain(e)
 					if s.hits>=4+ranks[3] or e.k>=2:
 						ignite(e.x,e.y,84+15*ranks[3],s.dx,s.dy,0)
@@ -846,6 +1078,7 @@ func step_game(dt):
 	if hp<=0:
 		resolve_assault()
 		return
+	relic_tick(dt)
 	if timer>=next_surge:
 		next_surge += 4.0
 		danger.append({"x":hero_x,"y":hero_y,"t":1.0})

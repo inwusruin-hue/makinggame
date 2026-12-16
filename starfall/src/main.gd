@@ -11,6 +11,7 @@ func _ready():
 	add_child(synth)
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	b.prepare()
+	b.loot_rng = randi_range(1,2147483646)
 
 func restart():
 	var next = Game.new()
@@ -21,11 +22,15 @@ func restart():
 	next.record = b.record
 	next.record_front = b.record_front
 	next.prepare()
+	next.loot_rng = randi_range(1,2147483646)
 	next.select_job(b.job)
 	b = next
 	held = false
 
 func toggle(index):
+	if b.bag:
+		if index==3: b.toggle_bag()
+		return
 	if index==0:
 		b.auto_cast = not b.auto_cast
 	elif index==1:
@@ -41,6 +46,9 @@ func toggle(index):
 		b.card_time = 0.0
 
 func click_at(p):
+	if b.bag_click(p.x,p.y):
+		held = false
+		return
 	if p.y>=15 and p.y<=62 and p.x>=949 and p.x<=1265:
 		toggle(int((p.x-949)/80))
 	elif b.paused:
@@ -80,6 +88,7 @@ func _input(e):
 			KEY_F: toggle(1)
 			KEY_M: toggle(2)
 			KEY_R: restart()
+			KEY_I: b.toggle_bag()
 			KEY_SHIFT: b.evade()
 			KEY_Q, KEY_W, KEY_E: b.select_job([KEY_Q,KEY_W,KEY_E].find(e.keycode))
 			KEY_C: toggle(4)
@@ -90,6 +99,7 @@ func _input(e):
 			KEY_SPACE, KEY_ENTER:
 				if b.state==0: b.set_mode(false)
 				elif b.state==2: restart()
+				elif b.bag: b.toggle_bag()
 				elif b.paused: b.paused = false
 				else: b.focus(b.hero_x,b.hero_y)
 
@@ -136,6 +146,13 @@ func sorted_mobs():
 	var order = b.mobs.duplicate()
 	order.sort_custom(func(a,z): return a.y<z.y)
 	return order
+
+func relic(col,row,x,y,size):
+	if recording:
+		commands.append(["r",col,row,x,y,size])
+		return
+	var pos = Vector2(x,y)+offset-Vector2.ONE*size*0.5
+	draw_texture_rect_region(IMAGES["relics"],Rect2(pos,Vector2.ONE*size),Rect2(col*48,(row-1)*48,48,48))
 
 # Scene drawing
 func paint():
@@ -265,6 +282,7 @@ func paint():
 	for echo in b.echoes:
 		figure(0,echo.x,echo.y-35,76,echo.face,0.12,0,echo.life*3.1,1)
 	draw_hero()
+	draw_relics()
 	for enemy in b.raiders:
 		if enemy.wind>0:
 			stroke(enemy.x,enemy.y,enemy.x+enemy.ux*500,enemy.y+enemy.uy*500,4,"ff6338",0.76)
@@ -560,7 +578,8 @@ func title_scene():
 		pick_text = "카드 자동 선택"
 	box(105,515,460,45,"0b192dea","54687c")
 	txt(pick_text+"    [ C ]",335,537,17,"a4e9df",0)
-	txt("WASD 이동    SHIFT 대시    SPACE 필살기",335,620,17,"f2d9b4",1)
+	txt("60처치 첫 무기     ·     900처치 돌진형 해금",335,589,16,"ffca7a",1)
+	txt("WASD 이동    SHIFT 대시    SPACE 필살기    I 장비",335,625,16,"f2d9b4",1)
 	txt("직업과 난이도를 선택하세요  ·  빨간 돌진선은 옆으로 회피",335,657,15,"95a7b8",0)
 
 func card_screen():
@@ -618,7 +637,139 @@ func card_screen():
 	txt(caption,640,580,17,"aceddb",0)
 	if b.auto_pick:
 		stroke(407,600,407+465*max(0,1-b.card_time/1.8),600,3,"6ff2d3")
-	txt("선택하는 동안 전투와 시간은 멈춥니다",640,647,16,"c2cbd9",0)
+	belt()
+	txt("선택 중에는 전투가 멈춥니다",978,673,16,"c2cbd9",0)
+
+func draw_relics():
+	for q in b.rush_fx:
+		if q.meteor:
+			var t = min(1.0,(0.24-q.t)*9)
+			img("bolt0",q.x+(q.u-q.x)*t,q.y+(q.v-q.y)*t,200,98,1.34,q.t*5)
+		else:
+			var c = ["ff7659","ffaf48","6dffc7"][b.job]
+			var t = min(1.0,(0.33-q.t)*5)
+			var dx = q.u-q.x
+			var dy = q.v-q.y
+			var face_dir = 1
+			if dx<0:
+				face_dir = -1
+			for i in 4:
+				var f = max(0.0,t-i*0.16)
+				var x = q.x+dx*f
+				var y = q.y+dy*f
+				stroke(q.x,q.y-30,x,y-30,7+i*9,c,q.t*0.51)
+				figure(b.job,x,y-34,80,face_dir,0.19,0,q.t*(3.2-i*0.68),1)
+			stroke(q.x,q.y-30,q.x+dx*t,q.y+dy*t-30,3,"fffde3",q.t*3)
+	for f in b.loot_flights:
+		var u = clamp((f.age-0.26)/0.47,0.0,1.0)
+		var t = u*u
+		var x = f.x+(b.hero_x-f.x)*t
+		var y = f.y-42+(b.hero_y-f.y)*t-65*sin(f.age*4.30)
+		var c = b.TONES[f.grade]
+		stroke(x,y-85,x,y,16,c,0.36*(1-t))
+		stroke(x,y-95,x,y,3,c,0.8*(1-t))
+		circ(x,y,32,32,"101628",0.94)
+		circ(x,y,32,32,c,1,2)
+		relic(b.icon_id(f.slot),f.grade,x,y,59)
+
+func belt():
+	box(378,639,390,63,"0c1828f7","ac9062")
+	txt("장비  I",420,658,16,"ffdc93",0)
+	txt(str(b.pieces)+" / 8",420,683,15,"fff6df",0)
+	for i in 8:
+		var x = 479+i*36
+		var grade = b.gear[i]
+		var c = b.TONES[grade]
+		if grade==0:
+			circ(x,669,4,4,c)
+		else:
+			relic(b.icon_id(i),grade,x,666,36)
+			stroke(x-12,689,x+12,689,3,c)
+	if b.notice>0 and b.recent>=0:
+		var slot = b.recent
+		var r = b.gear[slot]
+		var c = b.TONES[r]
+		var title = b.RARITY[r]+"  "+b.relic_name(slot)
+		var desc = b.effect(slot)
+		if slot==4:
+			desc = "돌진형 해금   ·   장비 [ I ]"
+		if b.temper[slot]>0:
+			title += "  +"+str(b.temper[slot])
+			desc = "추가 피해 합계 +"+str(b.power*2)+"%"
+		box(18,544,338,83,"0b1628f7",c)
+		relic(b.icon_id(slot),r,66,586,70)
+		txt(title,219,568,18,c,0)
+		txt(desc,219,603,15,"fff6e5",0)
+
+func wardrobe():
+	circ(640,360,1000,860,"020919",0.78)
+	box(108,39,1064,642,"0a1425fc","e7bf7f")
+	txt("공성 전리품",235,86,30,"ffe5ab",0)
+	txt("WAVE  "+str(b.front)+"    /    장착  "+str(b.pieces)+" / 8",642,86,19,"cee2f4",0)
+	txt("닫기  ×",1115,85,17,"ffce81",0)
+	stroke(148,124,1132,124,1,"927855")
+	for i in 8:
+		var x = 149
+		if i>=4:
+			x = 798
+		var y = 142+i%4*83
+		var r = b.gear[i]
+		var c = b.TONES[r]
+		box(x,y,333,75,"111f34",c)
+		var name_text = b.SLOTS[i]
+		if r>0:
+			name_text = b.relic_name(i)
+			if b.temper[i]>0:
+				name_text += " +"+str(b.temper[i])
+			relic(b.icon_id(i),r,x+42,y+37,65)
+			txt(b.RARITY[r],x+291,y+21,15,c,0)
+		else:
+			txt(b.SLOTS[i],x+42,y+38,15,"8da1b9",0)
+			name_text = b.relic_name(i)
+		txt(name_text,x+169,y+22,18,c,0)
+		txt(b.effect(i),x+194,y+52,16,"c1d2e5",0)
+	circ(640,288,132,132,"192841",0.74)
+	circ(640,288,132,132,"917349",0.75,1)
+	circ(640,288,121,121,"977b51",0.52,1)
+	figure(b.job,640,276,221,1,0,0,1,1)
+	txt(b.JOBS[b.job],640,409,25,"ffe490",4)
+	var hint = "60마리 처치 시 무기 획득"
+	if b.pieces>0:
+		hint = "장비 자동 장착"
+	if b.power>0:
+		hint = "제련 피해 +"+str(b.power*2)+"%"
+	txt(hint,640,450,16,"aecbe5",0)
+	for i in 2:
+		var x = 151+i*495
+		var active = b.path_id==i and b.gear[0]>0
+		var c = "8ca4bf"
+		var bg = "111f34"
+		var tag = "선택"
+		var desc = ["세 번째 공격마다 뒤쪽까지 추가 베기","세 번째 공격마다 유성 두 발 추가","세 번째 공격마다 냉기 화살 7발 추가"][b.job]
+		if i==1:
+			desc = "대시 또는 100처치 시 환영 돌진"
+		if active:
+			bg = "432c22"
+			c = "ffd38a"
+			tag = "적용 중"
+		elif b.gear[0]==0 or (i==1 and b.gear[4]==0):
+			tag = "잠김"
+			desc = ["무기 획득 시 해금  ·  60처치","신발 획득 시 해금  ·  900처치"][i]
+		elif abs(b.hover_x-x-241)<242 and abs(b.hover_y-540)<44:
+			bg = "243b54"
+		box(x,497,483,87,bg,c)
+		txt(tag,x+64,540,17,c,0)
+		stroke(x+119,514,x+119,566,1,c)
+		txt(b.art_name(i),x+297,523,21,c,0)
+		txt(desc,x+297,558,16,"e8eff9",0)
+	box(490,602,300,57,"663a22","fcc477")
+	txt("전투 복귀    [ I ]",640,630,20,"fff4d7",0)
+	if b.crowns==0:
+		txt("군단장 처치 시 전설 장비 확정",305,630,16,"a9c6df",0)
+		txt("5웨이브 점령 시 왕관 획득",977,630,16,"ffd598",0)
+	else:
+		txt("왕관 "+str(b.crowns)+"개   ·   보스와 문 피해 +"+str(b.crowns*8)+"%",305,630,16,"ffcf77",0)
+		txt("보스전에서 두 전투 기술 동시 발동",977,630,16,"ffd598",0)
 
 func hud():
 	var navy = "0c1828ee"
@@ -685,6 +836,15 @@ func hud():
 			txt("적을 처치해 결계를 깨세요",640,163,20,"ffefc9",4)
 		elif b.core!=null:
 			txt("소환문을 공격하세요",640,163,22,"ffdf97",4)
+		belt()
+		if b.crowns>0 and b.phase==0 and b.timer<4.0:
+			txt("군단장의 왕관 획득   ·   보스전에서 두 기술 동시 발동",640,204,19,"ffdc82",4)
+		elif b.dual():
+			txt("왕관 발동   ·   연속 공격 + 환영 돌진",640,208,17,"ffd582",4)
+		elif b.phase==4 and b.timer<4.0:
+			txt("점령 보상   ·   군단장의 왕관",640,205,19,"ffdc82",4)
+		if b.proc_t>0:
+			txt(b.proc_name,640,273,19,"a9ffef",4,min(1.0,b.proc_t*4))
 		box(18,639,338,63,navy,edge)
 		figure(b.job,51,669,56,1,0,0,1,1)
 		txt("LV  "+str(b.cards*2+1),120,661,19,"ffe196",0)
@@ -720,6 +880,9 @@ func hud():
 		txt(status,1222,670,20,"ffffff",0)
 	if b.state==3 and not b.paused:
 		card_screen()
+	if b.bag:
+		wardrobe()
+		return
 	if b.paused or b.state==2:
 		circ(640,360,900,780,"081022",0.69)
 		box(375,206,530,308,"111d30fc","ffce77")

@@ -59,6 +59,7 @@ func run_match(expert,fps,slot,job=1):
 	check(b.shots.size()==before_shots and living.all(func(e): return b.mobs.has(e)),"preserve enemies and shots")
 	return saved_kills
 func run():
+	check_loot()
 	for mode in [false,true]:
 		var first = run_match(mode,60,0)
 		check(run_match(mode,30,-1)==first,"card AUTO same outcome")
@@ -127,6 +128,12 @@ func run():
 	check(m.b.state==3,"selection")
 	m.click_at(Vector2(641,320))
 	check(m.b.ranks[1]==2,"second card")
+	m.click_at(Vector2(534,673))
+	m.recording = true
+	m.paint()
+	check(m.b.bag and m.commands.any(func(c):return c[0]=="r"),"render acquired weapon")
+	m.click_at(Vector2(610,630))
+	m.recording = false
 	m.toggle(3)
 	var t = m.b.timer
 	m.b.advance(0.2)
@@ -138,6 +145,7 @@ func run():
 	m.restart()
 	m.click_at(Vector2(206,350))
 	check(m.b.state==1 and not m.b.expert and m.b.level==0,"normal reset")
+	check(m.b.pieces==0 and m.b.gear.max()==0 and m.b.path_id==0,"restart clean")
 	m.free()
 	print("checks=", checks," failed=", failures)
 	quit(1 if failures else 0)
@@ -181,3 +189,67 @@ func for_new_classes():
 		check(b.medals()==2,"boss strike costs a medal")
 		b.hp = 0
 		check(b.medals()==0,"survival required")
+
+func check_loot():
+	for j in 3:
+		var g = Game.new()
+		g.prepare()
+		g.select_job(j)
+		g.set_mode(false)
+		g.bag_click(514,670)
+		g.attune(1)
+		g.advance(0.16)
+		check(g.bag and g.elapsed==0.0 and g.path_id==0,"empty wardrobe locks paths and pauses")
+		g.toggle_bag()
+		g.drop_relic(30,30,false)
+		g.relic_tick(0.3)
+		check(g.gear[0]==0,"pickup flight")
+		g.relic_tick(0.44)
+		check(g.gear[0]==1 and g.icon_id(0)==[0,9,8][j],"class weapon")
+		g.volley()
+		g.relic_tick(0.17)
+		check(g.triggers==1 and g.proc_name==g.art_name(0),"opening weapon attack")
+		g.drop_relic(60,60,false)
+		g.drop_relic(60,60,true)
+		g.relic_tick(1.0)
+		check(g.gear[4]>0 and g.gear[6]>=2,"boots and rare boss ring")
+		g.toggle_bag()
+		g.bag_click(854,530)
+		g.bag_click(640,635)
+		check(not g.paused and g.path_id==1,"touch path change and resume")
+		g.evade()
+		check(g.triggers==2 and g.dash_cd<2.0,"dash proc")
+		g.rush_charge = 100
+		g.relic_tick(1.1)
+		check(g.triggers==3 and g.rush_charge==0,"automatic phantom")
+		for i in 5:
+			g.drop_relic(60,60,false)
+		g.relic_tick(0.8)
+		check(g.pieces==8 and g.max_hp>100,"complete set")
+		g.phase = 4
+		g.drop_relic(60,60,true)
+		check(g.loot_flights[0].grade==3,"milestone legendary")
+		g.relic_tick(0.8)
+		for i in 40:
+			g.drop_relic(60,60,true)
+			g.relic_tick(0.8)
+		check(g.power>0 and g.gear.min()==3 and g.pieces==8,"late refinement")
+		g.equip(0,1)
+		check(g.gear[0]==3,"no downgrade")
+		g.advance_front()
+		check(g.crowns==1 and not g.dual(),"crown survives capture")
+		g.kills = g.ward
+		g.resolve_assault()
+		check(g.dual() and g.rush_charge==100 and g.swings==2,"boss activates both paths")
+		g.volley()
+		check(g.echo_in>0,"second path gets echo")
+		g.toggle_bag()
+		g.attune(0)
+		g.toggle_bag()
+		var hits = g.triggers
+		g.relic_tick(0.02)
+		check(g.triggers==hits+1,"first path gets phantom")
+		g.offer()
+		g.toggle_bag()
+		g.advance(1.5)
+		check(g.bag and g.state==3 and g.card_time==0,"card freeze")
