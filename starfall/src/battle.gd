@@ -2,6 +2,12 @@ extends RefCounted
 
 const GOALS = [180,650,1350]
 var front = 1
+const WAVES = ["선봉대","마수 돌격","비행 군단","중갑 부대","대공세"]
+var phase = 0
+var elapsed = 0.0
+var ruins_x = 0.0
+var ruins_y = 0.0
+var record_front = 1
 var earned = 0
 var cards = 0
 var total = 0
@@ -173,7 +179,7 @@ func siege(dt):
 	if raid<5 and timer>=[3.6,9.2,14.8,20.3,25.8][raid]:
 		var a = [2.84,-0.58,0.37,3.62,0.0][raid]
 		var n = 1
-		if expert and raid%2==1:
+		if phase==4 or (expert and raid%2==1):
 			n = 2
 		for i in n:
 			a += 3.14159*i
@@ -252,14 +258,20 @@ func choose(index):
 	sound("reward")
 
 func advance_front():
+	# The field, hero, weapons, incoming attacks and combo remain live.
+	ruins_x = gate_x
+	ruins_y = gate_y
+	breach = 1.12
 	front += 1
+	phase = (front-1)%5
+	record_front = max(record_front,front)
 	side *= -1
-	gate_x = 668.0+side*370
-	gate_y = [395.0,441.0,343.0][(front-1)%3]
+	gate_x = hero_x+side*370
+	gate_y = hero_y+[0.0,45.0,-53.0][(front-1)%3]
 	fracture = 0.0
 	timer = 0.0
 	wave = 0
-	next_wave = 0.8
+	next_wave = 0.35
 	next_surge = 32.0
 	earned = 0
 	kills = 0
@@ -271,48 +283,40 @@ func advance_front():
 	hit_goal = false
 	broken = false
 	core = null
-	breach = 0.0
 	boost = 0.0
-	parry = 0.0
-	focus_t = 0.0
-	pending = false
-	freeze = 0.0
-	flash = 0.0
-	shake = 0.0
-	chain = 0
-	hurt = 0.0
-	cast = 0.0
-	dash_left = 0.0
-	dash_cd = 0.0
-	lean_x = 0.0
-	lean_y = 0.0
-	special = 2.25
-	cooldown = 0.12
-	hero_x = 668.0
-	hero_y = 396.0
-	face = 1.0
 	hp = min(max_hp,hp+32)
-	mobs = []
-	shots = []
-	blasts = []
-	sparks = []
-	values = []
-	trails = []
-	danger = []
-	raiders = []
-	echoes = []
-	sweeps = []
-	arcs = []
+	mobs = mobs.filter(func(e): return e.k!=4)
 	ward = 1650+min(850,100*(front-1))
 	force_scale = 1.0+0.21*(front-1)+0.008*(front-1)*(front-1)
 	speed_mult = 1.0+min(0.65,0.045*(front-1))
 	if expert:
 		speed_mult *= 1.2
 	state = 1
-	prepare()
+	# The next vanguard pours out at the new gate. Do not reset to the opening formation.
+	var count = 60
 	if expert:
-		reinforce()
+		count = 87
+	if phase==4:
+		count += 88
+	var room = max(0,448-mobs.size())
+	count = min(count,room)
+	for i in count:
+		var a = i*2.399963+phase
+		var d = 72+rand01()*164
+		var k = int(rand01()*1.7)
+		if phase==1:
+			k = 0
+		elif phase==2:
+			k = 1
+		elif phase==3 and i%10==0:
+			k = 2
+		if phase==4 and i%2==0:
+			spawn(hero_x+cos(a)*448,hero_y+sin(a)*255,i%3)
+		else:
+			spawn(gate_x+cos(a)*d,gate_y+sin(a)*d*0.72,k)
 	sound("bell")
+	if phase==4:
+		sound("warn")
 
 func reinforce():
 	for i in 48:
@@ -411,6 +415,12 @@ func spawn(x,y,kind):
 	health.append(10200)
 	health[kind] = int(health[kind]*force_scale)
 	var speed = [53,74,44,51,0]
+	if phase==1 and kind==0:
+		speed[0] = 88
+	if phase==2 and kind==1:
+		speed[1] = 99
+	if phase==4 and kind==3:
+		health[3] = int(health[3]*1.45)
 	var radii = [18,18,37,59,64]
 	mobs.append({"dash_id":0,"wind":0.0,"dash":0.0,"struck":false,"maxhp":health[kind],"id":enemy_id,"x":x,"y":y,"k":kind,"r":radii[kind],"hp":health[kind],"ice":0.0,"v":(speed[kind]+rand01()*15+timer*1.35)*speed_mult,"hit":0.0,"air":0.0,"dx":0.0,"dy":0.0,"dead":false,"toss":false})
 
@@ -454,7 +464,7 @@ func volley():
 		target = atan2(urgent.y-hero_y,urgent.x-hero_x)
 	if focus_t>0:
 		target = atan2(focus_y-hero_y,focus_x-hero_x)
-	if timer<0.5:
+	if front==1 and timer<0.5:
 		target = atan2(0.0,side)
 	aim = target
 	face = 1.0
@@ -498,7 +508,7 @@ func volley():
 				primary = 0
 			cold = (i+count-primary)%count<2*ranks[1]
 		var v = 765.0+level*32.0
-		if timer<0.5:
+		if front==1 and timer<0.5:
 			v = 490.0
 		var radius = 34.0+4*ranks[3]
 		var sx = hero_x+face*34
@@ -779,7 +789,7 @@ func march(dt):
 			e.ice = max(0.0,e.ice-dt)
 			if (e.k!=3 and (e.hit>0.056 or e.ice>0)) or e.wind>0 or e.dash>0:
 				continue
-			if expert and e.k==3 and timer>=boss_attack:
+			if (expert or phase==4) and e.k==3 and timer>=boss_attack:
 				boss_attack = timer+1.55
 				danger.append({"x":hero_x,"y":hero_y,"t":0.88})
 			if dist<e.r+14.0:
@@ -795,12 +805,14 @@ func march(dt):
 
 func pack():
 	wave += 1
-	next_wave += 0.5
+	next_wave += 0.5-min(0.11,(front-1)*0.012)
 	var n = 10+int(min(timer,35.0)*1.19)
 	if wave%11==0 or wave==57:
 		n += 121
 	if timer>25:
 		n += 13
+	if phase==4 and wave%4==1:
+		n += 64
 	var cap = 310
 	if expert:
 		n = int(n*1.5)
@@ -816,12 +828,20 @@ func pack():
 			x = gate_x-side*(42+rand01()*92)
 			y = gate_y-52+rand01()*112
 		var k = int(rand01()*1.7)
+		if phase==1 and i%3!=0:
+			k = 0
+		if phase==2 and i%3!=0:
+			k = 1
+		if phase==3 and i%12==0:
+			k = 2
 		if wave%3==0 and (i==0 or (expert and i==1)):
 			k = 2
 		spawn(x,y,k)
 
 func step_game(dt):
 	timer += dt
+	elapsed += dt
+	breach = max(0.0,breach-dt)
 	fracture = max(0.0,fracture-dt)
 	if hp<=0:
 		resolve_assault()
@@ -918,9 +938,7 @@ func advance(dt):
 		return
 	clock += dt
 	if state==4:
-		breach -= dt
-		if breach<=0:
-			advance_front()
+		advance_front()
 		return
 	if state!=1:
 		return

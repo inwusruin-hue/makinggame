@@ -44,12 +44,19 @@ func run_match(expert,fps,slot,job=1):
 	var saved_kills = b.kills
 	var saved_ranks = b.ranks.duplicate()
 	var saved_hp = b.hp
+	var saved_chain = b.chain
+	var before_time = b.elapsed
+	var before_x = b.hero_x
+	var before_shots = b.shots.size()
+	var living = b.mobs.filter(func(e): return not e.dead and e.k!=4)
 	for i in fps*2:
 		if b.front==2: break
 		b.advance(1.0/fps)
 	check(b.front==2 and b.state==1 and b.kills==0 and b.total==saved_kills,"automatic next assault")
 	check(b.job==job and b.expert==expert and b.ranks==saved_ranks and b.hp==min(100,saved_hp+32),"progress preserved")
 	check(b.earned==0 and b.raid==0 and b.core==null and not b.boss_down and not b.broken,"fresh fort")
+	check(b.elapsed==before_time and b.chain==saved_chain and b.hero_x==before_x,"uninterrupted assault")
+	check(b.shots.size()==before_shots and living.all(func(e): return b.mobs.has(e)),"preserve enemies and shots")
 	return saved_kills
 func run():
 	for mode in [false,true]:
@@ -58,6 +65,25 @@ func run():
 		run_match(mode,60,1)
 		run_match(mode,60,2)
 	for_new_classes()
+	var field = Game.new()
+	field.prepare()
+	field.set_mode(false)
+	field.hero_x = 1789.0
+	field.hero_y = -300.0
+	field.chain = 19
+	field.link = 0.84
+	field.dash_cd = 0.5
+	field.front = 4
+	field.advance_front()
+	check(field.phase==4 and field.front==5 and field.WAVES[field.phase]=="대공세","fifth wave")
+	check(field.hero_x==1789 and field.hero_y==-300 and field.dash_cd==0.5 and field.chain==19,"position and cooldown continuity")
+	check(abs(field.gate_x-field.hero_x)==370 and field.mobs.size()>200,"new front and mass reinforcements")
+	field.timer = 3.7
+	field.siege(0.016)
+	check(field.raiders.size()==2,"two chargers")
+	field.front = 9
+	field.advance_front()
+	check(field.phase==4 and field.front==10,"repeating milestone")
 	var endless = Game.new()
 	endless.prepare()
 	endless.set_mode(false)
@@ -74,6 +100,12 @@ func run():
 	var m = load("res://main.tscn").instantiate()
 	root.add_child(m)
 	m.set_process(false)
+	m.recording = true
+	m.paint()
+	for i in 3:
+		check(m.commands.any(func(c):return c[0]=="i" and c[1]=="hero"+str(i)),"original selection art")
+		check(m.IMAGES["hero"+str(i)].get_width()==128,"classic 128px sprite")
+	m.recording = false
 	await process_frame
 	for j in [0,2,1]:
 		m.click_at(Vector2(170+j*157,226))

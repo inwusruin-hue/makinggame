@@ -14,6 +14,7 @@ function shift(x,y){ox=x;oy=y}
 function img(k,x,y,w,h,ang=0,a=1,lum=1){
  if(a<=0)return
  g.save();g.translate(x+ox,y+oy);g.rotate(ang);if(w<0)g.scale(-1,1);w=abs(w)
+ if(k.startsWith("hero")&&w>=86)g.imageSmoothingEnabled=false
  g.globalAlpha=clamp(a,0,1)
  g.drawImage(lum>1?sprites[k+'*']:sprites[k],-w/2,-h/2,w,h)
  g.restore()
@@ -48,7 +49,7 @@ function play(k){if(!ac||!cache[k]||b.quiet)return
 }
 function reset(){
  let old=b;b=make();b.prepare();b.select_job(old.job)
- for(let key of ['auto_cast','motion','quiet','record','auto_pick'])b[key]=old[key]
+ for(let key of ['auto_cast','motion','quiet','record','record_front','auto_pick'])b[key]=old[key]
  held=false;touch=null
 }
 function toggle(i){
@@ -115,7 +116,7 @@ function frame(ms){
 async function boot(){
  await Promise.all(Object.entries(textures).map(async([k,v])=>{
  let p=new Image();p.src=v;await p.decode();sprites[k]=p
- if(!/^(arm|leg|hero|maw|wraith|brute|king)/.test(k))return
+ if(!/^(gear|torso|leftfoot|rightfoot|hero|maw|wraith|brute|king)/.test(k))return
  let q=document.createElement('canvas');q.width=p.width;q.height=p.height
  let ctx=q.getContext('2d');ctx.drawImage(p,0,0);ctx.globalCompositeOperation='source-atop';ctx.fillStyle='#ffffddd9';ctx.fillRect(0,0,p.width,p.height);sprites[k+'*']=q
  }))

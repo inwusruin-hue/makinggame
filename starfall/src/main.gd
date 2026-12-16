@@ -19,6 +19,7 @@ func restart():
 	next.quiet = b.quiet
 	next.motion = b.motion
 	next.record = b.record
+	next.record_front = b.record_front
 	next.prepare()
 	next.select_job(b.job)
 	b = next
@@ -158,6 +159,13 @@ func paint():
 		var yy = fmod(i*137+b.clock*47+sin(b.clock+i)*13,720.0)
 		stroke(xx,yy,xx+6*cos(b.clock*3+i),yy+3,2,"ffbf67",0.7)
 	shift(cx,cy)
+	if b.breach>0 and not b.broken:
+		var past = 1-b.breach/1.12
+		for j in 2:
+			var side = j*2-1
+			img("portal",b.ruins_x+side*99*past,b.ruins_y-78+86*past*past,-side*184,184,side*past*0.93,1-past*past)
+		img("hit0",b.ruins_x,b.ruins_y-63,128+past*360,128+past*360,past,1-past)
+		circ(b.ruins_x,b.ruins_y-63,280*past,245*past,"ffefbb",1-past,7)
 	if b.core==null:
 		draw_portal()
 	for h in b.blasts:
@@ -365,7 +373,10 @@ func draw_mob(e):
 	if e.ice>0 and not e.dead:
 		img("hit1",x,y-width*0.38,width,width,0,0.65)
 	if e.k==3 and not e.dead:
-		txt("폭군",x,y-190,20,"ffbd8e",4)
+		var boss_name = "폭군"
+		if b.phase==4:
+			boss_name = "군단장"
+		txt(boss_name,x,y-190,20,"ffbd8e",4)
 		stroke(x-66,y-163,x+66,y-163,12,"2a1830")
 		stroke(x-64,y-163,x-64+128*e.hp/float(e.maxhp),y-163,7,"ff4552")
 
@@ -375,19 +386,32 @@ func missile(x,y,dx,dy,n,tint,a):
 	for j in 2:
 		stroke(x,y,x-dx*16+dy*(j*2-1)*7,y-dy*16-dx*(j*2-1)*7,4,tint,a)
 
+# The selection screen and resting pose use the original 128px sprites.
+# Moving layers each rotate around a joint in the original sprite coordinates.
+func joint(key,x,y,h,face,lean,px,py,turn,lift,alpha,glow):
+	var q = h/128.0
+	var dx = (px-64)*q
+	var dy = (py-64)*q
+	var a = lean+turn
+	var ox = dx*(cos(lean)-cos(a))-dy*(sin(lean)-sin(a))
+	var oy = dy*(cos(lean)-cos(a))+dx*(sin(lean)-sin(a))
+	img(key,x+face*ox,y+oy-lift,h*face,h,face*a,alpha,glow)
+
 func figure(job,x,y,h,face,lean,swing,alpha,glow,stride=0.0):
-	var q = h/144.0
-	var px = [ -29,14,14 ][job]*q
-	var py = [10,-17,-17][job]*q
-	var ax = x+face*(px*cos(lean)-py*sin(lean))
-	var ay = y+py*cos(lean)+px*sin(lean)
+	var key = str(job)
+	if abs(swing)+abs(stride)<0.001:
+		img("hero"+key,x,y,h*face,h,face*lean,alpha,glow)
+		return
+	if job==0:
+		# Cloth hidden by the sword in the original resting pose.
+		var dx = -5*cos(lean)-30*sin(lean)
+		var dy = 30*cos(lean)-5*sin(lean)
+		circ(x+face*dx*h/128.0,y+dy*h/128.0,h*0.131,h*0.095,"241932",alpha)
 	for j in 2:
-		var dir = j*2-1
-		var leg = stride*dir*0.62
-		var rise = max(0.0,-dir*stride)*7*q
-		img("leg"+str(j),x+(dir*8-6)*q*face,y+8*q-rise,h*face,h,(leg+lean*0.35)*face,alpha,glow)
-	img("hero"+str(job),x,y,h*face,h,lean*face,alpha,glow)
-	img("arm"+str(job),ax,ay,224*q*face,224*q,(lean+swing)*face,alpha,glow)
+		var leg = stride*(j*2-1)
+		joint(["leftfoot","rightfoot"][j]+key,x,y,h,face,lean,45+23*j,101,leg*0.37,max(0.0,leg)*h*0.056,alpha,glow)
+	img("torso"+key,x,y,h*face,h,face*lean,alpha,glow)
+	joint("gear"+key,x,y,h,face,lean,[43,90,87][job],[90,70,80][job],swing+stride*0.055,0,alpha,glow)
 
 func draw_hero():
 	var x = b.hero_x
@@ -419,8 +443,8 @@ func draw_hero():
 	if b.job==1 and b.cast>0.08:
 		for i in 7:
 			var t = i/7.0
-			var angle = 0.29+swing+lean-t*1.6
-			img("hit0",x+b.face*(8+sin(angle)*29),y-44-step-cos(angle)*29,20-11*t,20-11*t,angle,(1-t)*release)
+			var angle = 0.14+swing+lean-t*1.6
+			img("hit0",x+b.face*(15+sin(angle)*28),y-32-step-cos(angle)*28,20-11*t,20-11*t,angle,(1-t)*release)
 	figure(b.job,x,y-35-step,76,b.face,lean,swing,1.0,glow,stride)
 	if b.state==1:
 		stroke(x-34,y+26,x+34,y+26,9,"12283c")
@@ -493,14 +517,14 @@ func title_scene():
 	img("cover",640,360,1280,720)
 	var t = b.clock
 	circ(915,524,154,21,"151224",0.69)
-	figure(b.job,915,373+sin(t*3)*2,331,-1,0.012*sin(t*3),0.04*sin(t*2),1,1)
-	txt(b.JOBS[b.job],915,579,36,"fff4db",4)
-	txt(["광역 검기  ·  질풍참  ·  천검강림","화염구  ·  잔불  ·  대폭발","관통 화살  ·  파열  ·  폭풍천궁"][b.job],915,627,19,"ffe1b3",3)
 	for i in 70:
 		var x = 650+fmod(i*89+t*13,640.0)
 		var y = 685-fmod(i*57+t*47,720.0)
 		var size = 5+6*abs(sin(i+t*2))
 		img("shard",x,y,size,size*2.4,0.46)
+	figure(b.job,915,373+sin(t*3)*2,312,-1,0,0,1,1)
+	txt(b.JOBS[b.job],915,579,36,"fff4db",4)
+	txt(["광역 검기  ·  질풍참  ·  천검강림","화염구  ·  잔불  ·  대폭발","관통 화살  ·  파열  ·  폭풍천궁"][b.job],915,627,19,"ffe1b3",3)
 	controls()
 	txt("무한 웨이브",335,39,17,"f5be76",0)
 	stroke(106,39,231,39,1.4,"d09a58")
@@ -517,7 +541,7 @@ func title_scene():
 			fill = "57352bf7"
 			tone = "ffce75"
 		box(left,179,146,127,fill,tone)
-		figure(i,left+73,225,90,1,0,0,1,1)
+		figure(i,left+73,227,84,1,0,0,1,1)
 		txt(["Q","W","E"][i],left+16,197,14,tone,0)
 		txt(b.JOBS[i],left+73,284,19,"ffe9ca",1)
 	for i in 2:
@@ -529,7 +553,7 @@ func title_scene():
 		box(105,y,460,73,fill,tint)
 		img(["hit0","hit2"][i],145,y+36,55,55,t*0.7)
 		txt(["보통","전문가"][i],224,y+35,26,tint,1)
-		txt(["끝없이 이어지는 공성전","적 1.5배 · 폭군 추가 공격"][i],406,y+36,17,"fff4e2",0)
+		txt(["5웨이브마다 대공세","적 1.5배 · 폭군 추가 공격"][i],406,y+36,17,"fff4e2",0)
 		txt(">",535,y+36,20,tint,0)
 	var pick_text = "카드 직접 선택"
 	if b.auto_pick:
@@ -567,7 +591,7 @@ func card_screen():
 				stroke(x+24,y+72+j*17,x,y+90+j*17,5,"ffe3bb")
 		elif b.job!=1 and which!=2 and which!=5:
 			circ(x,y+92,47,47,tint,0.24,3)
-			img("arm"+str(b.job),x-13,y+100,163,163,-0.94+0.08*sin(t*3))
+			joint("gear"+str(b.job),x-21,y+76,142,1,0,[43,90,87][b.job],[90,70,80][b.job],[-0.74,0.2,0.18][b.job]+0.08*sin(t*3),0,1,1)
 		elif which==0 or which==1:
 			for j in 3:
 				img(["bolt0","bolt1"][which],x-20,y+95+(j-1)*29,106,53,(j-1)*0.43-0.32)
@@ -608,6 +632,8 @@ func hud():
 	var bar = "87ecff"
 	if b.boss_active:
 		goal = "폭군 격파"
+		if b.phase==4:
+			goal = "군단장 격파"
 		bar = "e891ff"
 		ratio = 0.0
 		for e in b.mobs:
@@ -617,7 +643,15 @@ func hud():
 		goal = "소환문 파괴"
 		bar = "ff905e"
 		ratio = b.core.hp/float(b.core.maxhp)
-	txt("WAVE  "+str(b.front),311,46,19,"ffe09f",0)
+	var title_color = "ffe09f"
+	if b.phase==4:
+		title_color = "ff8765"
+	txt("WAVE  "+str(b.front),311,36,18,title_color,0)
+	for i in 5:
+		var c = "414a5e"
+		if i<=b.phase:
+			c = title_color
+		stroke(267+i*19,60,279+i*19,60,5,c)
 	txt(goal,451,34,17,bar,0)
 	txt(str(int(ceil(100*ratio)))+"%",624,34,16,"ffffff",0)
 	stroke(388,60,661,60,8,"3c4859")
@@ -626,12 +660,12 @@ func hud():
 	var difficulty = "보통"
 	if b.expert:
 		difficulty = "전문가"
-	txt(difficulty+"    "+str(int(b.timer))+"초",805,43,17,"fff2d5",3)
+	var seconds = str(int(fmod(b.elapsed,60.0)))
+	if int(fmod(b.elapsed,60.0))<10:
+		seconds = "0"+seconds
+	txt(b.WAVES[b.phase],805,31,18,title_color,3)
+	txt(difficulty+"   "+str(int(floor(b.elapsed/60.0)))+":"+seconds,805,56,15,"fff2d5",3)
 	controls()
-	if b.state==4:
-		box(418,267,444,137,"101629ed","ffc769")
-		txt("WAVE "+str(b.front)+"   점령 완료",640,306,30,"ffde8c",2)
-		txt("다음 공성전    /    체력 회복",640,357,18,"a5ffdb",1)
 	if b.state==1:
 		var gx = b.gate_x-b.hero_x
 		var gy = b.gate_y-b.hero_y
@@ -645,6 +679,8 @@ func hud():
 			txt(str(b.chain)+" 연쇄",640,123,27,"ffe470",5)
 		if b.boost>0 and b.last_pick>=0:
 			txt(b.SKILLS[b.last_pick]+"  +2",640,163,25,"fffef4",5,b.boost*4)
+		elif b.front>1 and b.timer<2.15:
+			txt("WAVE "+str(b.front)+"   "+b.WAVES[b.phase],640,161,27,title_color,5,min(1.0,(2.15-b.timer)*3))
 		elif b.timer<2.3:
 			txt("적을 처치해 결계를 깨세요",640,163,20,"ffefc9",4)
 		elif b.core!=null:
@@ -694,7 +730,7 @@ func hud():
 		else:
 			txt(str(b.total)+" 마리 처치",640,276,42,"ffe38e",4)
 			var verdict = "WAVE "+str(b.front)+"   /   점령 "+str(b.front-1)+"회"
-			txt(verdict+"     /     최고 "+str(b.record)+" 마리",640,335,22,"ffffff")
-			txt(b.JOBS[b.job]+"    ·    돌진 저지 "+str(b.breaks)+"회    ·    강타 피격 "+str(b.rush_hits+b.boss_hits)+"회",640,375,18,"a3ece2")
+			txt(verdict+"    /    최고 WAVE "+str(b.record_front),640,335,21,"ffffff")
+			txt(b.JOBS[b.job]+"    ·    최고 연쇄 "+str(b.peak)+"    ·    최고 처치 "+str(b.record),640,375,18,"a3ece2")
 			box(489,410,302,59,"a33524","ffd374")
 			txt("직업 선택",640,438,21,"fffad1")
