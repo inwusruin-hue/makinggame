@@ -315,10 +315,16 @@ function bossBelt(r, T, P, o) {
   r.commit();
   var c = T(-1.6, .92);
   if (o.buckle === 'skull') {
-    r.ell(c[0], c[1], 1.9 * s, 1.7 * s, M.BONE, { hi: .7 });
-    r.put(round(c[0] - .8 * s), round(c[1] - .1 * s), M.OUT, 0); r.put(round(c[0] - .8 * s) + 1, round(c[1] - .1 * s), M.OUT, 0);
-    r.put(round(c[0] + .5 * s), round(c[1] - .1 * s), M.OUT, 0); r.put(round(c[0] + .5 * s) + 1, round(c[1] - .1 * s), M.OUT, 0);
-    r.line(round(c[0] - .8 * s), round(c[1] + .9 * s), round(c[0] + .8 * s), round(c[1] + .9 * s), M.OUT, 0);
+    var cx = c[0], cy = c[1] - .3 * s;
+    r.ell(cx, cy - .2 * s, 1.75 * s, 1.45 * s, M.BONE, { n: [-.25, -.35, .9] });
+    r.poly([cx - 1.15 * s, cy + .5 * s, cx + 1.15 * s, cy + .5 * s, cx + .8 * s, cy + 1.9 * s, cx - .8 * s, cy + 1.9 * s], M.BONE, { n: [-.1, .2, .95] });
+    r.commit();
+    [-.72, .72].forEach(function (dx) {
+      r.ell(cx + dx * s, cy + .05 * s, .55 * s, .48 * s, M.DARK, { flat: .2 });
+      r.put(round(cx + dx * s), round(cy + .05 * s), M.GLOW, 6);
+    });
+    r.put(round(cx), round(cy + .75 * s), M.DARK, 1);
+    for (var tk = -1; tk <= 1; tk++) r.put(round(cx + tk * .55 * s), round(cy + 1.45 * s), M.OUT, 0);
   } else {
     r.poly([c[0] - 2 * s, c[1] - 1.5 * s, c[0] + 1.8 * s, c[1] - 1.5 * s, c[0] + 1.8 * s, c[1] + 1.5 * s, c[0] - 2 * s, c[1] + 1.5 * s], o.buckleMat || M.GOLD, { n: [-.2, -.3, .9], bevel: 1, spec: .9 });
     r.ell(c[0] - .1 * s, c[1], .9 * s, .9 * s, M.GEM, { flat: .5 });
@@ -694,12 +700,3 @@ function bossPost(r, P, C) {
 }
 
 /* ---------------- 보스 굽기 ---------------- */
-function bakeBoss(key, opt) {
-  var B = findBoss(key);
-  if (!B) throw new Error('보스 없음: ' + key);
-  var el = findElement(B.element);
-  var G = { weapon: B.weapon || 'none', shield: 'none', shoulder: 'none', helm: 'none' };
-  var out = bakeBody(B, B, G, el, false, 0, opt);
-  out.key = B.key; out.name = B.name; out.title = B.title;
-  return out;
-}

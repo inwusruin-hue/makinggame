@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SIEGE 도트 에셋 팩 — 보기</title>
+<style>
+:root{--bg:#0f141d;--panel:#171f2c;--card:#1d2636;--line:#2a364b;--text:#e8edf5;--dim:#94a1b5;--gold:#f2c86a;--pick:#3b6fd8}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 "Noto Sans KR","Malgun Gothic","Apple SD Gothic Neo",sans-serif}
+header{padding:18px 20px 10px;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:baseline}
+h1{margin:0;font-size:22px;color:var(--gold)}
+.stat{color:var(--dim);font-size:13px}
+nav{display:flex;gap:6px;padding:0 20px 12px;border-bottom:1px solid var(--line)}
+nav button,.chip{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:7px 14px;font:inherit;cursor:pointer}
+nav button.on,.chip.on{background:var(--pick);border-color:var(--pick)}
+main{padding:16px 20px 40px}
+.tab{display:none}.tab.on{display:block}
+.builder{display:grid;grid-template-columns:260px 1fr;gap:16px}
+@media (max-width:760px){.builder{grid-template-columns:1fr}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px}
+label{display:block;color:var(--dim);font-size:12px;margin:10px 0 4px}
+select,input[type=search]{width:100%;background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:7px 8px;font:inherit}
+.row{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.stage{background:radial-gradient(ellipse at 50% 85%,#25324a 0,#151c28 70%);border:1px solid var(--line);border-radius:8px;display:block;width:100%}
+.name{font-size:18px;font-weight:700;margin:0 0 4px}
+code{display:block;background:#0b1018;border:1px solid var(--line);border-radius:6px;padding:8px 10px;color:#bcd3ff;font-size:12px;white-space:pre-wrap;word-break:break-all}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px;margin-top:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 4px 8px;text-align:center;cursor:pointer}
+.card:hover{border-color:var(--gold)}
+.card canvas{display:block;margin:0 auto}
+.card div{font-size:11.5px;color:var(--text);line-height:1.3;min-height:30px}
+.pager{display:flex;gap:8px;align-items:center;margin-top:12px;color:var(--dim)}
+.filters{display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:8px;align-items:end}
+@media (max-width:760px){.filters{grid-template-columns:1fr 1fr}}
+.hint{color:var(--dim);font-size:12px}
+</style></head>
+<body>
+<header><h1>SIEGE 도트 에셋 팩</h1><span class="stat" id="stat"></span></header>
+<nav><button data-t="build" class="on">조합기</button><button data-t="list">몬스터 목록</button><button data-t="boss">레이드 보스</button></nav>
+<main>
+<section class="tab on" id="t-build">
+ <div class="builder">
+  <div class="panel">
+   <label>체형</label><select id="b-body"></select>
+   <label>무기</label><select id="b-weapon"></select>
+   <label>방패 (지옥견은 갑주)</label><select id="b-shield"></select>
+   <label>어깨</label><select id="b-shoulder"></select>
+   <label>투구</label><select id="b-helm"></select>
+   <label>속성</label><select id="b-element"></select>
+   <div class="row"><label style="margin:0;color:var(--text)"><input type="checkbox" id="b-elite"> 정예</label>
+   <label style="margin:0 0 0 12px;color:var(--text)"><input type="checkbox" id="b-variant"> 지팡이 해골 머리</label></div>
+   <button class="chip" id="b-rand">무작위</button>
+  </div>
+  <div>
+   <p class="name" id="b-name"></p>
+   <div class="row" id="b-anims"></div>
+   <canvas class="stage" id="b-stage" style="height:300px"></canvas>
+   <canvas class="stage" id="b-strip" style="height:150px;margin-top:10px"></canvas>
+   <label>이 모습을 코드로 부르기</label><code id="b-code"></code>
+  </div>
+ </div>
+</section>
+<section class="tab" id="t-list">
+ <div class="filters">
+  <div><label>이름 찾기</label><input type="search" id="l-q" placeholder="예: 화염 오크, 창병, 해골"></div>
+  <div><label>체형</label><select id="l-body"></select></div>
+  <div><label>속성</label><select id="l-el"></select></div>
+  <div><label style="color:var(--text)"><input type="checkbox" id="l-elite"> 정예로 보기</label></div>
+ </div>
+ <div class="pager"><button class="chip" id="l-prev">이전</button><span id="l-page"></span><button class="chip" id="l-next">다음</button><span class="hint">카드를 누르면 조합기에서 열림</span></div>
+ <div class="grid" id="l-grid"></div>
+</section>
+<section class="tab" id="t-boss">
+ <div class="row" id="s-list"></div>
+ <p class="name" id="s-name"></p><p class="hint" id="s-title"></p>
+ <div class="row" id="s-anims"></div>
+ <canvas class="stage" id="s-stage" style="height:520px"></canvas>
+ <canvas class="stage" id="s-strip" style="height:300px;margin-top:10px"></canvas>
+</section>
+</main>
+<script>/*PACK*/</script>
+<script>
+(function () {
+  var P = SiegeDotPack, DPR = Math.max(1, Math.round(window.devicePixelRatio || 1)), $ = function (id) { return document.getElementById(id); };
+  var ANAME = { walk: '걷기', idle: '대기', attack: '공격', block: '막기', hurt: '피격', die: '쓰러짐', special: '필살' };
+  var st = P.stats();
+  $('stat').textContent = '체형 ' + st.bodies + ' · 속성 ' + st.elements + '+무속성 · 이름 붙은 몬스터 ' + st.catalog.toLocaleString() + '종 (정예 포함 ' + st.catalogWithElite.toLocaleString() + ') · 조합 전체 ' + st.combos.toLocaleString() + ' · 레이드 보스 ' + P.bosses.length;
+  document.querySelectorAll('nav button').forEach(function (b) { b.onclick = function () { document.querySelectorAll('nav button').forEach(function (x) { x.classList.toggle('on', x === b); }); document.querySelectorAll('.tab').forEach(function (t) { t.classList.toggle('on', t.id === 't-' + b.dataset.t); }); if (b.dataset.t === 'list') renderList(); if (b.dataset.t === 'boss' && !boss.sp) pickBoss(P.bosses[0].key); }; });
+  function fit(c) { var w = c.clientWidth, h = c.clientHeight; if (c.width !== w * DPR || c.height !== h * DPR) { c.width = w * DPR; c.height = h * DPR; } var x = c.getContext('2d'); x.imageSmoothingEnabled = false; return x; }
+  function opt(sel, list, val) { sel.innerHTML = ''; list.forEach(function (o) { var e = document.createElement('option'); e.value = o[0]; e.textContent = o[1]; sel.appendChild(e); }); if (val != null && list.some(function (o) { return o[0] === val; })) sel.value = val; }
+  function ground(x, y, w) { x.fillStyle = 'rgba(120,150,200,.18)'; x.fillRect(0, y, w, DPR); }
+
+  /* ---------- 조합기 ---------- */
+  var B = { anim: 'walk', sp: null, t0: performance.now() };
+  opt($('b-body'), P.bodies.map(function (b) { return [b.key, b.name]; }));
+  opt($('b-element'), [['none', '무속성']].concat(P.elements.map(function (e) { return [e.key, e.name]; })));
+  function gearOpts(keep) {
+    var b = P.bodies.filter(function (x) { return x.key === $('b-body').value; })[0], g = b.gear || {};
+    function uniq(a) { return (a || ['none']).filter(function (v, i, s) { return s.indexOf(v) === i; }); }
+    function names(a, T) { return uniq(a).map(function (k) { return [k, T[k] || k]; }); }
+    opt($('b-weapon'), names(g.weapons, P.parts.weapons), keep && keep.weapon);
+    opt($('b-shield'), names(g.shields, P.parts.shields), keep && keep.shield);
+    opt($('b-shoulder'), names(g.shoulders, P.parts.shoulders), keep && keep.shoulder);
+    opt($('b-helm'), names(g.helms, P.parts.helms), keep && keep.helm);
+  }
+  function spec() { return { body: $('b-body').value, weapon: $('b-weapon').value, shield: $('b-shield').value, shoulder: $('b-shoulder').value, helm: $('b-helm').value, element: $('b-element').value, elite: $('b-elite').checked, variant: $('b-variant').checked ? 1 : 0 }; }
+  function build() {
+    var s = spec(); B.sp = P.monster(s); B.t0 = performance.now();
+    var e = P.entry(s), el = P.elements.filter(function (x) { return x.key === s.element; })[0], nm = e ? e.name : (el ? el.name + ' ' : '') + B.sp.name + ' (자유 조합)';
+    $('b-name').textContent = (s.elite ? '정예 ' : '') + nm + (e ? '  (목록 ' + e.id + '번)' : '');
+    var o = {}; for (var k in s) if (s[k] && s[k] !== 'none') o[k] = s[k];
+    $('b-code').textContent = 'SiegeDotPack.monster(' + JSON.stringify(o) + ')' + (e ? '\n// 또는 SiegeDotPack.monster(' + e.id + ')' : '');
+    strip();
+  }
+  ['b-weapon', 'b-shield', 'b-shoulder', 'b-helm', 'b-element', 'b-elite', 'b-variant'].forEach(function (id) { $(id).onchange = build; });
+  $('b-body').onchange = function () { gearOpts(); build(); };
+  $('b-rand').onclick = function () { loadEntry(P.random((Math.random() * 1e9) | 0)); };
+  function loadEntry(e, elite) {
+    $('b-body').value = e.body; gearOpts(e); $('b-element').value = e.element; $('b-elite').checked = !!elite; $('b-variant').checked = !!e.variant; build();
+  }
+  ['walk', 'idle', 'attack', 'block', 'hurt', 'die'].forEach(function (a) { var b = document.createElement('button'); b.className = 'chip' + (a === B.anim ? ' on' : ''); b.textContent = ANAME[a]; b.onclick = function () { B.anim = a; B.t0 = performance.now(); document.querySelectorAll('#b-anims .chip').forEach(function (x) { x.classList.toggle('on', x === b); }); strip(); }; $('b-anims').appendChild(b); });
+  function strip() {
+    var c = $('b-strip'), x = fit(c), n = B.sp.counts[B.anim], w = c.width / n;
+    x.clearRect(0, 0, c.width, c.height);
+    var k = 2 * DPR, gy = c.height - 18 * DPR;
+    ground(x, gy, c.width);
+    for (var i = 0; i < n; i++) P.draw(x, B.sp, B.anim, i, Math.round(w * i + w / 2), gy, { scale: k });
+  }
+  /* ---------- 목록 ---------- */
+  var L = { page: 0, per: 60, list: [], token: 0 };
+  opt($('l-body'), [['', '전체']].concat(P.bodies.map(function (b) { return [b.key, b.name]; })));
+  opt($('l-el'), [['', '전체'], ['none', '무속성']].concat(P.elements.map(function (e) { return [e.key, e.name]; })));
+  function filterList() {
+    var q = $('l-q').value.trim(), bd = $('l-body').value, el = $('l-el').value;
+    L.list = P.catalog().filter(function (c) { return (!bd || c.body === bd) && (!el || c.element === el) && (!q || q.split(/\s+/).every(function (w) { return c.name.indexOf(w) >= 0; })); });
+    L.page = 0; renderList();
+  }
+  ['l-q', 'l-body', 'l-el'].forEach(function (id) { $(id).oninput = filterList; });
+  $('l-elite').onchange = renderList;
+  $('l-prev').onclick = function () { if (L.page > 0) { L.page--; renderList(); } };
+  $('l-next').onclick = function () { if ((L.page + 1) * L.per < L.list.length) { L.page++; renderList(); } };
+  function renderList() {
+    if (!L.list.length && !$('l-q').value && !$('l-body').value && !$('l-el').value) L.list = P.catalog();
+    var g = $('l-grid'), from = L.page * L.per, items = L.list.slice(from, from + L.per), tok = ++L.token, elite = $('l-elite').checked;
+    $('l-page').textContent = L.list.length ? (from + 1) + '–' + (from + items.length) + ' / ' + L.list.length.toLocaleString() + '종' : '없음';
+    g.innerHTML = '';
+    var cards = items.map(function (e) {
+      var d = document.createElement('div'); d.className = 'card';
+      var c = document.createElement('canvas'); c.style.width = '128px'; c.style.height = '120px'; c.width = 128 * DPR; c.height = 120 * DPR;
+      var t = document.createElement('div'); t.textContent = (elite ? '정예 ' : '') + e.name;
+      d.appendChild(c); d.appendChild(t); d.onclick = function () { loadEntry(e, elite); document.querySelector('nav button[data-t=build]').click(); };
+      g.appendChild(d); return c;
+    });
+    P.prepare(items.map(function (e) { return { id: e.id, elite: elite }; }), { anims: ['idle'] }).then(function (sps) {
+      if (tok !== L.token) return;
+      sps.forEach(function (sp, i) {
+        var c = cards[i], x = c.getContext('2d'), k = DPR * ((sp.l + sp.r) * 2 <= 128 && sp.stand * 2 <= 108 ? 2 : 1);
+        x.imageSmoothingEnabled = false; P.draw(x, sp, 'idle', 0, c.width / 2, c.height - 8 * DPR, { scale: k });
+      });
+    });
+  }
+  /* ---------- 보스 ---------- */
+  var boss = { key: null, sp: null, anim: 'idle', t0: 0 };
+  P.bosses.forEach(function (b) { var e = document.createElement('button'); e.className = 'chip'; e.textContent = b.name; e.dataset.k = b.key; e.onclick = function () { pickBoss(b.key); }; $('s-list').appendChild(e); });
+  ['idle', 'walk', 'attack', 'special', 'hurt', 'die'].forEach(function (a) { var b = document.createElement('button'); b.className = 'chip' + (a === 'idle' ? ' on' : ''); b.textContent = ANAME[a]; b.onclick = function () { boss.anim = a; boss.t0 = performance.now(); document.querySelectorAll('#s-anims .chip').forEach(function (x) { x.classList.toggle('on', x === b); }); bossStrip(); }; $('s-anims').appendChild(b); });
+  function pickBoss(key) {
+    boss.key = key; var info = P.bosses.filter(function (b) { return b.key === key; })[0];
+    document.querySelectorAll('#s-list .chip').forEach(function (x) { x.classList.toggle('on', x.dataset.k === key); });
+    $('s-name').textContent = info.name + ' 굽는 중…'; $('s-title').textContent = info.title + (info.weapon ? ' · 무기: ' + info.weapon : '');
+    P.prepare([{ boss: key }]).then(function (s) { if (boss.key !== key) return; boss.sp = s[0]; boss.t0 = performance.now(); $('s-name').textContent = info.name; bossStrip(); });
+  }
+  function bossStrip() {
+    if (!boss.sp) return;
+    var c = $('s-strip'), x = fit(c), sp = boss.sp, n = sp.counts[boss.anim], w = c.width / n, gy = c.height - 26 * DPR;
+    x.clearRect(0, 0, c.width, c.height); ground(x, gy, c.width);
+    var k = Math.max(1, Math.min(DPR, Math.floor(w / ((sp.l + sp.r) * .9)))) || 1;
+    for (var i = 0; i < n; i++) { x.save(); x.beginPath(); x.rect(Math.round(w * i), 0, Math.round(w), c.height); x.clip(); P.draw(x, sp, boss.anim, i, Math.round(w * i + w * .6), gy, { scale: k }); x.restore(); }
+  }
+  /* ---------- 움직이기 ---------- */
+  function loop(now) {
+    if ($('t-build').classList.contains('on') && B.sp) {
+      var c = $('b-stage'), x = fit(c), gy = c.height - 40 * DPR;
+      x.clearRect(0, 0, c.width, c.height); ground(x, gy, c.width);
+      var k = Math.max(2, Math.min(4, Math.floor((c.height - 60 * DPR) / DPR / (B.sp.t + 4)))) * DPR;
+      P.draw(x, B.sp, B.anim, B.sp.frameAt(B.anim, (now - B.t0) / 1000), Math.round(c.width / 2), gy, { scale: k });
+    }
+    if ($('t-boss').classList.contains('on') && boss.sp) {
+      var c2 = $('s-stage'), x2 = fit(c2), gy2 = c2.height - 30 * DPR, sp = boss.sp;
+      x2.clearRect(0, 0, c2.width, c2.height); ground(x2, gy2, c2.width);
+      var k2 = (sp.t + 10) * 2 * DPR <= c2.height ? 2 * DPR : DPR;
+      P.draw(x2, sp, boss.anim, sp.frameAt(boss.anim, (now - boss.t0) / 1000), Math.round(c2.width * .58), gy2, { scale: k2 });
+    }
+    requestAnimationFrame(loop);
+  }
+  gearOpts(); $('b-body').value = 'orc'; gearOpts({ weapon: 'axe', shield: 'round', shoulder: 'iron', helm: 'cap' }); $('b-element').value = 'fire'; build();
+  window.addEventListener('resize', function () { if (B.sp) strip(); bossStrip(); });
+  requestAnimationFrame(loop);
+})();
+</script>
+</body></html>

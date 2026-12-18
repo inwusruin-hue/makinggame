@@ -4,7 +4,8 @@ const SRC = path.join(__dirname, '..', 'src');
 function loadInternals() {
   const files = fs.readdirSync(SRC).filter(f => f.endsWith('.js')).sort();
   let code = files.map(f => fs.readFileSync(path.join(SRC, f), 'utf8')).join('\n');
-  code += '\n;module.exports={M,CI,Raster,rasterToRGBA,scaleRGBA,buildPalette,ELEMENTS,BODIES,WEAPONS,SHIELDS,SHOULDERS,HELMS,ANIMS,ANIM_ORDER,renderBiped,bakeSpec:typeof bakeSpec!=="undefined"?bakeSpec:null,normSpec:typeof normSpec!=="undefined"?normSpec:null,' +
+  const names = ['M','CI','Raster','rasterToRGBA','scaleRGBA','buildPalette','ELEMENTS','BODIES','WEAPONS','SHIELDS','SHOULDERS','HELMS','ANIMS','ANIM_ORDER','renderBiped','bakeSpec','normSpec','specKey','BOSSES','bakeBoss','findBoss','findBody','scaleBody','uniformFrames','CATALOG','buildCatalog','R10_ROWS','R10_BOSSES','PACK_API'];
+  code += '\n;module.exports={' + names.map(n => n + ':typeof ' + n + '!=="undefined"?' + n + ':null').join(',') + '};';
     'renderAny:typeof renderAny!=="undefined"?renderAny:null, BOSSES:typeof BOSSES!=="undefined"?BOSSES:null, renderBoss:typeof renderBoss!=="undefined"?renderBoss:null, bakeBoss:typeof bakeBoss!=="undefined"?bakeBoss:null, API:typeof API!=="undefined"?API:null};';
   const tmp = '/tmp/dp/dev-bundle.js';
   fs.writeFileSync(tmp, code);

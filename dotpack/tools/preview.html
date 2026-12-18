@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>SIEGE 도트 팩 미리보기</title>
+<style>
+body{margin:0;background:#0f141d;color:#e8edf5;font-family:"Noto Sans CJK KR","Noto Sans KR","Malgun Gothic",sans-serif}
+canvas{display:block;margin:0 0 24px 0}
+</style></head>
+<body>
+<script src="../dist/siege-dot-pack.js"></script>
+<script>
+const P = SiegeDotPack, DPR = window.devicePixelRatio || 1;
+const BG = '#141b27', CARD = '#1b2433', CARD2 = '#202b3d', GOLD = '#f2c86a', DIM = '#9aa7ba';
+function sheet(id, w, h) {
+  const c = document.createElement('canvas'); c.id = id; c.width = w * DPR; c.height = h * DPR; c.style.width = w + 'px'; c.style.height = h + 'px';
+  document.body.appendChild(c); const x = c.getContext('2d'); x.fillStyle = BG; x.fillRect(0, 0, c.width, c.height); return x;
+}
+function text(x, s, X, Y, size, col, align, weight) {
+  x.save(); x.setTransform(DPR, 0, 0, DPR, 0, 0); x.font = (weight || 600) + ' ' + size + 'px "Noto Sans CJK KR","Noto Sans KR",sans-serif';
+  x.fillStyle = col || '#e8edf5'; x.textAlign = align || 'left'; x.textBaseline = 'alphabetic'; x.fillText(s, X, Y); x.restore();
+}
+function box(x, X, Y, w, h, col) { x.save(); x.setTransform(DPR, 0, 0, DPR, 0, 0); x.fillStyle = col; x.fillRect(X, Y, w, h); x.restore(); }
+function ground(x, X, Y, w) { box(x, X, Y, w, 1, '#2c3a52'); }
+function spr(x, sp, anim, f, X, Y, k, opt) { x.save(); x.setTransform(1, 0, 0, 1, 0, 0); P.draw(x, sp, anim, f, Math.round(X * DPR), Math.round(Y * DPR), Object.assign({ scale: k * DPR }, opt || {})); x.restore(); }
+function title(x, s, sub, w) { text(x, s, 28, 46, 26, GOLD, 'left', 800); if (sub) text(x, sub, 28, 74, 15, DIM, 'left', 500); }
+const st = P.stats();
+const EL = ['fire', 'frost', 'storm', 'venom', 'shadow', 'holy', 'earth', 'blood', 'arcane', 'void', 'wind', 'magma', 'soul', 'plague'];
+
+/* 1) 체형 25 */
+function bodies() {
+  const cols = 5, cw = 236, ch = 214, W = cols * cw + 40, H = 5 * ch + 110, x = sheet('bodies', W, H);
+  title(x, '몬스터 체형 25종', '각 체형마다 무기·방패·어깨·투구를 바꿔 끼우고, 속성 14종 색·오라를 입힘 (그림은 게임 크기 2배)');
+  const L = P.catalog(), bodies = P.bodies;
+  bodies.forEach((b, i) => {
+    const e = L.find(c => c.body === b.key && c.loadout === 0 && c.element === EL[i % EL.length]) || L.find(c => c.body === b.key);
+    const sp = P.monster(e.id), cx = 20 + (i % cols) * cw, cy = 96 + Math.floor(i / cols) * ch;
+    box(x, cx + 6, cy, cw - 12, ch - 12, CARD);
+    ground(x, cx + 30, cy + 160, cw - 72);
+    spr(x, sp, 'idle', 0, cx + cw / 2, cy + 160, 2);
+    text(x, b.name, cx + cw / 2, cy + 186, 16, '#fff', 'center', 700);
+    text(x, e.elementName + ' · ' + b.looks + '가지 장비 모양', cx + cw / 2, cy + 204, 12, DIM, 'center', 500);
+  });
+}
+/* 2) 속성 15 */
+function elements() {
+  const n = 15, cw = 118, W = n * cw + 56, H = 300, x = sheet('elements', W, H);
+  title(x, '속성 팔레트·오라 14종 + 무속성', '같은 오크 방패 도끼병에 속성만 바꾼 모습 — 옷·장식 색, 눈빛, 무기 빛, 주변 오라 입자가 함께 바뀜');
+  ['none'].concat(EL).forEach((el, i) => {
+    const sp = P.monster({ body: 'orc', weapon: 'axe', shield: 'round', shoulder: 'iron', helm: 'cap', element: el });
+    const cx = 28 + i * cw;
+    box(x, cx + 3, 96, cw - 6, 186, i % 2 ? CARD : CARD2);
+    ground(x, cx + 14, 236, cw - 28);
+    spr(x, sp, 'idle', 1, cx + cw / 2, 236, 2);
+    text(x, el === 'none' ? '무속성' : P.elements.find(e => e.key === el).name, cx + cw / 2, 266, 15, '#fff', 'center', 700);
+  });
+}
+/* 3) 장비 조합 + 정예 */
+function loadouts() {
+  const cw = 128, n = 12, W = n * cw + 56, H = 560, x = sheet('loadouts', W, H);
+  title(x, '장비 조합 — 해골병 12가지 (같은 체형, 파츠만 교체)', '무기 9 · 방패 5 · 어깨 4 · 투구 4 → 해골병 한 체형만 ' + P.bodies.find(b => b.key === 'skeleton').looks + '가지 모양 × 속성 15 × 정예');
+  const L = P.catalog().filter(c => c.body === 'skeleton' && c.element === 'none');
+  L.slice(0, n).forEach((e, i) => {
+    const sp = P.monster(e.id), cx = 28 + i * cw;
+    box(x, cx + 3, 96, cw - 6, 196, i % 2 ? CARD : CARD2);
+    ground(x, cx + 14, 250, cw - 28);
+    spr(x, sp, 'idle', 0, cx + cw / 2, 250, 2);
+    text(x, (e.name.replace('해골병 ', '') || '해골병'), cx + cw / 2, 278, 12, '#fff', 'center', 600);
+  });
+  text(x, '일반 → 정예 (정예는 몸이 커지고, 속성 빛 장비·두꺼운 테두리·오라가 붙음)', 28, 336, 18, GOLD, 'left', 700);
+  const pairs = [{ body: 'goblin', weapon: 'scimitar', shield: 'buckler', helm: 'hood', element: 'venom' }, { body: 'darkknight', weapon: 'greatsword', shoulder: 'spiked', element: 'blood' },
+    { body: 'necromancer', weapon: 'staff', element: 'soul', variant: 1 }, { body: 'minotaur', weapon: 'axe', shoulder: 'spiked', element: 'magma' }];
+  pairs.forEach((p, i) => {
+    const cx = 28 + i * 382;
+    box(x, cx + 3, 352, 370, 190, i % 2 ? CARD : CARD2);
+    ground(x, cx + 20, 508, 336);
+    const a = P.monster(p), b = P.monster(Object.assign({}, p, { elite: true }));
+    spr(x, a, 'idle', 0, cx + 110, 508, 2); spr(x, b, 'idle', 0, cx + 270, 508, 2);
+    text(x, '일반', cx + 110, 530, 13, DIM, 'center'); text(x, '정예', cx + 270, 530, 13, '#db7aff', 'center', 700);
+  });
+}
+/* 4) 동작 */
+function motions() {
+  const rows = [
+    ['오크 방패 도끼병', { body: 'orc', weapon: 'axe', shield: 'round', shoulder: 'iron', helm: 'cap', element: 'fire' }],
+    ['해골병 창병', { body: 'skeleton', weapon: 'spear', shield: 'kite', shoulder: 'bone', helm: 'horned', element: 'frost' }],
+    ['암흑 기사', { body: 'darkknight', weapon: 'greatsword', shoulder: 'spiked', element: 'shadow' }],
+    ['네크로맨서', { body: 'necromancer', weapon: 'staff', shoulder: 'bone', element: 'soul', variant: 1 }],
+    ['지옥견', { body: 'hellhound', shield: 'spiked', shoulder: 'bone', element: 'magma' }],
+    ['하피', { body: 'harpy', weapon: 'spear', element: 'storm' }]
+  ];
+  const groups = [['walk', '걷기 8 (왼발·오른발 교차)'], ['attack', '공격 6'], ['block', '막기 2'], ['hurt', '피격 2'], ['die', '쓰러짐 4']];
+  const fw = 92, rh = 150, gap = 22;
+  const W = 210 + groups.reduce((a, g) => a + (g[0] === 'walk' ? 8 : g[0] === 'attack' ? 6 : g[0] === 'die' ? 4 : 2) * fw + gap, 0) + 20, H = 120 + rows.length * rh;
+  const x = sheet('motions', W, H);
+  title(x, '동작 프레임 — 걷기·공격·방패 막기·피격·쓰러짐', '모든 몬스터 공통 26프레임 (팔·어깨·무기·왼발·오른발이 따로 움직이는 레이어 구조)');
+  let gx = 210; groups.forEach(g => { const n = g[0] === 'walk' ? 8 : g[0] === 'attack' ? 6 : g[0] === 'die' ? 4 : 2; text(x, g[1], gx + 4, 104, 14, GOLD, 'left', 700); gx += n * fw + gap; });
+  rows.forEach((r, ri) => {
+    const sp = P.monster(r[1]), y = 118 + ri * rh;
+    box(x, 16, y, W - 32, rh - 10, ri % 2 ? CARD : CARD2);
+    text(x, r[0], 30, y + rh / 2 + 2, 16, '#fff', 'left', 700);
+    let gx = 210;
+    groups.forEach(g => {
+      const n = sp.counts[g[0]];
+      for (let f = 0; f < n; f++) spr(x, sp, g[0], f, gx + f * fw + fw / 2, y + rh - 26, 2);
+      ground(x, gx, y + rh - 25, n * fw - 4);
+      gx += n * fw + gap;
+    });
+  });
+}
+/* 5) 보스 12 */
+function bosses() {
+  const cols = 6, cw = 330, ch = 360, W = cols * cw + 40, H = 2 * ch + 110, x = sheet('bosses', W, H);
+  title(x, '레이드 보스 12종', '이름·모습 모두 오리지널 (게임 화면에서는 이 그림의 2배 = 키 약 370~480px)');
+  P.bosses.forEach((b, i) => {
+    const sp = P.boss(b.key, { anims: ['idle'] }), cx = 20 + (i % cols) * cw, cy = 96 + Math.floor(i / cols) * ch;
+    box(x, cx + 5, cy, cw - 10, ch - 12, i % 2 ? CARD : CARD2);
+    const k = 1, gy = cy + ch - 64;
+    ground(x, cx + 24, gy, cw - 48);
+    spr(x, sp, 'idle', 0, cx + cw / 2, gy, k);
+    text(x, b.name, cx + cw / 2, cy + ch - 36, 18, '#fff', 'center', 800);
+    text(x, b.title, cx + cw / 2, cy + ch - 17, 12, DIM, 'center', 500);
+  });
+}
+/* 6) 보스 휘두르기 — 프레임마다 칸을 잘라서(겹치지 않게) */
+function swings() {
+  const rows = [['titan', 'attack', '거신 타이탄 — 내려찍기 8프레임 (충격파)'], ['tyrant', 'attack', '흑철군주 — 대각 베기 8프레임'], ['king_frost', 'attack', '빙왕 — 언월도 찌르기 8프레임'],
+    ['wraithlord', 'attack', '망령왕 — 톱날 대검 베기 8프레임'], ['king_void', 'special', '공허왕 — 성좌 시전 6프레임'], ['firedragon', 'special', '홍염룡 — 숨 들이켜기 → 화염 숨결 6프레임']];
+  const maxW = 2300;
+  const items = rows.map(r => {
+    const sp = P.boss(r[0], { anims: [r[1]] }), fr = sp.anims[r[1]];
+    let L = 0, R = 0, T = 0, B = 0; fr.forEach(f => { L = Math.max(L, f.ax); R = Math.max(R, f.w - f.ax); T = Math.max(T, f.ay); B = Math.max(B, f.h - f.ay); });
+    const cw = L + R + 14, n = fr.length, per = Math.max(1, Math.min(n, Math.floor((maxW - 40) / cw))), lines = Math.ceil(n / per);
+    return { r, sp, L, R, T, B, cw, n, per, lines, ch: T + B + 34 };
+  });
+  const W = Math.max(...items.map(it => it.per * it.cw)) + 56, H = 100 + items.reduce((a, it) => a + 44 + it.lines * it.ch + 16, 0), x = sheet('swings', W, H);
+  title(x, '보스 공격 프레임 (휘두르기·필살)', '준비 → 들어올림 → 멈춤 → 휘두르기(잔상) → 충격·베기 → 회수 / 시전·숨결 — 게임에서는 이 그림의 2배');
+  let y = 96;
+  items.forEach((it, ri) => {
+    const hh = 44 + it.lines * it.ch;
+    box(x, 16, y, W - 32, hh, ri % 2 ? CARD : CARD2);
+    text(x, it.r[2], 30, y + 28, 16, GOLD, 'left', 700);
+    for (let f = 0; f < it.n; f++) {
+      const col = f % it.per, line = Math.floor(f / it.per), cx = 28 + col * it.cw, cy = y + 40 + line * it.ch;
+      box(x, cx + 2, cy, it.cw - 4, it.ch - 6, f % 2 ? '#1e2839' : '#222d40');
+      text(x, String(f + 1), cx + 10, cy + 18, 12, DIM, 'left', 700);
+      const gy = cy + 8 + it.T + 12;
+      x.save(); x.beginPath(); x.rect((cx + 2) * DPR, cy * DPR, (it.cw - 4) * DPR, (it.ch - 6) * DPR); x.clip();
+      ground(x, cx + 8, gy, it.cw - 16);
+      spr(x, it.sp, it.r[1], f, cx + 7 + it.L, gy, 1);
+      x.restore();
+    }
+    y += hh + 16;
+  });
+}
+/* 0) 표지 */
+function cover() {
+  const W = 1600, H = 900, x = sheet('cover', W, H);
+  const g = x.createLinearGradient(0, 0, 0, H * DPR); g.addColorStop(0, '#1a2233'); g.addColorStop(1, '#0d1118'); x.fillStyle = g; x.fillRect(0, 0, W * DPR, H * DPR);
+  text(x, 'SIEGE 도트 에셋 팩', 60, 92, 46, GOLD, 'left', 900);
+  text(x, 'siege-dot-pack.js · 한 파일 · 외부 그림 없음 · 뭉개짐 없는 정수배 도트', 62, 128, 18, DIM, 'left', 500);
+  const chips = ['체형 25종', '속성 14종 + 무속성', '이름 붙은 몬스터 ' + st.catalog.toLocaleString() + '종', '정예 포함 ' + st.catalogWithElite.toLocaleString() + '종', '조합 전체 ' + st.combos.toLocaleString() + '가지', '레이드 보스 12종'];
+  let cx = 62; chips.forEach(c => { x.save(); x.setTransform(DPR, 0, 0, DPR, 0, 0); x.font = '700 17px "Noto Sans CJK KR",sans-serif'; const w = x.measureText(c).width + 28; x.fillStyle = '#26324a'; x.fillRect(cx, 152, w, 34); x.fillStyle = '#e8edf5'; x.fillText(c, cx + 14, 175); x.restore(); cx += w + 10; });
+  ground(x, 40, 440, W - 80);
+  const mobs = [{ body: 'goblin', weapon: 'spear', shield: 'round', helm: 'hood', element: 'earth' }, { body: 'orc', weapon: 'axe', shield: 'spiked', shoulder: 'spiked', helm: 'horned', element: 'fire' },
+    { body: 'skeleton', weapon: 'scythe', shield: 'skull', shoulder: 'bone', helm: 'crown', element: 'soul' }, { body: 'darkknight', weapon: 'greatsword', shoulder: 'spiked', element: 'blood', elite: true },
+    { body: 'demon', weapon: 'scythe', shield: 'skull', shoulder: 'bone', element: 'void' }, { body: 'necromancer', weapon: 'staff', shoulder: 'bone', element: 'shadow', variant: 1 },
+    { body: 'hellhound', shield: 'spiked', shoulder: 'bone', element: 'magma' }, { body: 'minotaur', weapon: 'greatsword', shoulder: 'spiked', element: 'storm' },
+    { body: 'lizardman', weapon: 'trident', shield: 'kite', shoulder: 'bone', element: 'frost' }, { body: 'harpy', weapon: 'spear', element: 'wind' }, { body: 'ogre', weapon: 'hammer', shoulder: 'iron', element: 'earth', elite: true }];
+  mobs.forEach((m, i) => { const sp = P.monster(m); spr(x, sp, 'idle', 0, 112 + i * 137, 440, 2); });
+  text(x, '몬스터 (게임 크기의 2배로 표시)', W - 60, 470, 14, DIM, 'right', 500);
+  ground(x, 40, 860, W - 80);
+  [['titan', 230], ['tyrant', 560], ['king_flame', 850], ['king_frost', 1110], ['firedragon', 1400]].forEach((b, i) => { const sp = P.boss(b[0], { anims: ['idle'] }); spr(x, sp, 'idle', 0, b[1], 860, 1); });
+  text(x, '레이드 보스 (게임에서는 이 그림의 2배)', W - 60, 890, 14, DIM, 'right', 500);
+}
+window.SECTIONS = { cover, bodies, elements, loadouts, motions, bosses, swings };
+const want = (location.hash || '#all').slice(1).split(',');
+for (const k in window.SECTIONS) if (want[0] === 'all' || want.includes(k)) { try { window.SECTIONS[k](); } catch (e) { console.error(k, e); } }
+window.DONE = true;
+</script>
+</body></html>

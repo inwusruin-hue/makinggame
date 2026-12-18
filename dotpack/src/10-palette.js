@@ -14,7 +14,7 @@ var ELEMENTS = [
   { key: 'void',   name: '공허', glow: '#5cffe4', aura: '#2fbfcf', cloth: '#171c3e', trim: '#3f7395', tint: '#2f3459', mix: .44, dark: '#080a18', fx: 'star' },
   { key: 'wind',   name: '질풍', glow: '#e0fff0', aura: '#93ecc4', cloth: '#3f826c', trim: '#c4f4dc', tint: '#a0ccb9', mix: .2,  dark: '#13281f', fx: 'gust' },
   { key: 'magma',  name: '용암', glow: '#ffb838', aura: '#ff6d00', cloth: '#2e1e1b', trim: '#e2681e', tint: '#4c2e28', mix: .42, dark: '#160b08', fx: 'ember', veins: 1 },
-  { key: 'soul',   name: '망령', glow: '#a6ffdc', aura: '#58d8b3', cloth: '#2e4b54', trim: '#93dcc8', tint: '#a3cdc4', mix: .44, dark: '#0e1c20', fx: 'wisp', ghost: 1 },
+  { key: 'soul',   name: '영혼', glow: '#a6ffdc', aura: '#58d8b3', cloth: '#2e4b54', trim: '#93dcc8', tint: '#a3cdc4', mix: .44, dark: '#0e1c20', fx: 'wisp', ghost: 1 },
   { key: 'plague', name: '역병', glow: '#e9ff70', aura: '#bac638', cloth: '#5c5524', trim: '#a99d3e', tint: '#928c4c', mix: .3,  dark: '#1d1b0b', fx: 'fly' }
 ];
 var ELEMENT_INDEX = {};

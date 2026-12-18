@@ -363,7 +363,7 @@ kingBoss({ key: 'king_storm', name: '뇌왕', title: '칠흑의 일곱 왕 · �
   colors: { metal: '#3c4258', gold: '#e0b84a', cloth: '#2a2f6e', leather: '#2a2a3a', dark: '#12141f', glow: '#fff27a', aura: '#ffe04a', steel: '#5c6478' },
   face: function (r, P, x, y, s) { boltHorns(r, P, x, y, s); greatHelm(r, P, x, y, s); r.part(function () { crownBand(r, x + .2 * s, y - 3.4 * s, s, 4); }); } });
 kingBoss({ key: 'king_venom', name: '독왕', title: '칠흑의 일곱 왕 · 넷째', element: 'venom', weapon: 'b_venomscythe', auraKind: 'bubble', pad: 'spiked', spikeMat: M.BONE,
-  colors: { metal: '#34422a', gold: '#a8a040', cloth: '#2c3c1c', leather: '#2a2a18', dark: '#121a0c', wood: '#3a2a1a', glow: '#c2ff45', aura: '#86e52c', steel: '#7a8470' },
+  colors: { metal: '#34422a', gold: '#a8a040', cloth: '#2c3c1c', leather: '#2a2a18', dark: '#121a0c', wood: '#3a2a1a', glow: '#c2ff45', aura: '#86e52c', steel: '#55703f' },
   face: function (r, P, x, y, s) { hoodMask(r, P, x, y, s, 1); thornCrown(r, P, x - .2 * s, y - 4.2 * s, s); } });
 kingBoss({ key: 'king_bone', name: '골왕', title: '칠흑의 일곱 왕 · 다섯째', element: 'shadow', weapon: 'b_boneaxe', attack: K_SLAM, auraKind: 'smoke', pad: 'bone', ragged: 1, buckle: 'skull',
   colors: { metal: '#6a5646', gold: '#b08a50', cloth: '#3a2a4a', leather: '#3a2a20', dark: '#16101c', bone: '#e2d8bc', glow: '#cf8cff', aura: '#9255ff', steel: '#6e6458' },

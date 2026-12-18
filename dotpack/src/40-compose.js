@@ -119,7 +119,7 @@ function workSize(B) {
   if (!B._ws) {
     var tall = B.hipY + B.torsoH + B.headDY + B.headR * 2, reach = (B.upper + B.fore) + 18 * B.sc * (B.wScale || 1);
     var W = round(max(B.box[0], tall * 1.2 + reach * 2) + 8), H = round(max(B.box[1], tall + reach) + 10);
-    var bot = B.boss ? 30 : 6;
+    var bot = B.boss ? max(30, round(B.sc * 5.8)) : 6;
     B._ws = [W + (W & 1), H + bot - 6, round(W / 2), H - 6];
   }
   return B._ws;
