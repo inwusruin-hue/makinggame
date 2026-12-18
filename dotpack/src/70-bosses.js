@@ -19,7 +19,7 @@ function bossBody(def) {
     torsoH: 11.5, shW: 6.4, shDX: 0, shDY: 1.4, upper: 5.6, fore: 5.4, armR: [2.25, 2.05, 1.95], hand: 'gauntlet', armReach: 10,
     headDX: -.6, headDY: 5.6, headR: 4.2, lean: .04, stride: 2.4, lift: 1.5, bob: 3, twoHand: 3, wScale: 1,
     frames: BOSS_FRAMES, anims: BOSS_ORDER, noShoulder: 1, rimSh: 3, rimFoot: .6, smearInner: .4, shadowW: 22,
-    clothMix: .12, trimMix: .2, darkMix: .25, metalMix: .06, tintScale: .25, headFollow: .5, restFront: 1, render: renderGiant
+    clothMix: .12, trimMix: .2, darkMix: .25, metalMix: .06, tintScale: .25, headFollow: .5, restFront: 1, render: renderGiant, goldMetal: 1
   };
   for (var k in def) d[k] = def[k];
   var g = def.geo || BOSS_GEO;
@@ -91,11 +91,11 @@ var K_ROAR = [
 /* 쓰러짐 6 */
 var K_DIE = [
   { h: [1.4, 4.4], a: .9, lean: -.16, b: [1.2, 0], fl: 8, ht: .2, oh: [1.6, 3] },
-  { h: [-1.2, 6.4], a: 1.7, lean: .06, b: [1, 0], sink: 3, fl: 8, ft: [-1.6, 1.6], ht: .1, oh: [-1, 5] },
-  { h: [-3, 7], a: 2.0, lean: .22, b: [.6, 0], sink: 5.2, fl: 8, ft: [-2.4, 2], ht: -.1, oh: [-2.6, 6.6] },
-  { h: [-4.2, 7.2], a: 2.2, lean: .34, b: [.2, 0], sink: 6.4, fl: 8, ft: [-2.6, 2.2], ht: -.2, oh: [-3.8, 7.6] },
-  { h: [-4.8, 7.4], a: 2.3, lean: .44, sink: 7.2, fl: 8, ft: [-2.8, 2.4], ht: -.24, oh: [-4.4, 8], al: 200, fx: 'dissolve', fxT: .3 },
-  { h: [-5, 7.6], a: 2.35, lean: .48, sink: 7.6, fl: 8, ft: [-2.8, 2.4], ht: -.26, oh: [-4.6, 8.2], al: 120, fx: 'dissolve', fxT: .8 }
+  { h: [-1.2, 6.4], a: 2.45, lean: .06, b: [1, 0], sink: 3, fl: 8, ft: [-1.6, 1.6], ht: .1, oh: [-1, 5] },
+  { h: [-3, 7], a: 2.7, lean: .22, b: [.6, 0], sink: 5.2, fl: 8, ft: [-2.4, 2], ht: -.1, oh: [-2.6, 6.6] },
+  { h: [-4.2, 7.2], a: 2.86, lean: .34, b: [.2, 0], sink: 6.4, fl: 8, ft: [-2.6, 2.2], ht: -.2, oh: [-3.8, 7.6] },
+  { h: [-4.8, 7.4], a: 2.95, lean: .44, sink: 7.2, fl: 8, ft: [-2.8, 2.4], ht: -.24, oh: [-4.4, 8], al: 200, fx: 'dissolve', fxT: .3 },
+  { h: [-5, 7.6], a: 3, lean: .48, sink: 7.6, fl: 8, ft: [-2.8, 2.4], ht: -.26, oh: [-4.6, 8.2], al: 120, fx: 'dissolve', fxT: .8 }
 ];
 var K_CAST_SPECIAL = [
   { h: [-3.2, 2.4], a: -1.5, fl: 4 },
@@ -124,10 +124,11 @@ function bandTex(step, phase, deep) { return function (u, v, sh, X, Y) { return 
 /* 돌 표면: 패임 + 잔금 */
 function stoneTex(seed) {
   return function (u, v, sh, X, Y) {
-    var h = hash2(X >> 1, Y >> 1, seed);
-    if (h < .07) return sh - 2;
-    if (h < .2) return sh - 1;
-    if (hash2(X, Y, seed + 5) > .985) return sh + 1;
+    var h = hash2(X >> 2, Y >> 2, seed), g = hash2(X >> 1, Y >> 1, seed + 9);
+    /* 굵은 잔금: 4px 칸 경계 일부를 어둡게 */
+    if (h < .16 && ((X & 3) === 0 || (Y & 3) === 0) && g < .55) return sh - 1;
+    if (g < .035) return sh - 2;
+    if (hash2(X, Y, seed + 5) > .988) return sh + 1;
     return sh;
   };
 }
@@ -135,8 +136,8 @@ function stoneTex(seed) {
 function chainTex(u, v, sh, X, Y) { return ((X + (Y >> 1)) % 2 === 0 && Y % 2 === 0) ? sh - 1 : sh; }
 
 /* ---------------- 대형 판금 부품 ---------------- */
-var PLATE = { spec: .9, hi: .66 };
-function plateOpt(extra) { var o = { spec: .9, hi: .66 }; if (extra) for (var k in extra) o[k] = extra[k]; return o; }
+/* 판금 면은 평면 음영(모서리 bevel 이 반사광 역할). 하이라이트는 필요한 곳에만 따로 */
+function plateOpt(extra) { var o = {}; if (extra) for (var k in extra) o[k] = extra[k]; return o; }
 
 /* 셀 음영 팔다리: 빛 쪽부터 4단 띠 (풍선처럼 둥글게 보이지 않게) */
 var LIGHT2 = [-.66, -.75];
@@ -171,24 +172,26 @@ function pauldron(r, P, x, y, near, style, o) {
     });
   }
   if (style === 'fur') r.part(function () { furClump(r, x + .6 * s, y + 1.8 * s, W * 1.15, H * .8, M.FUR, 7, { bias: bias }); });
-  function plate(dy, w, h, bb) {
-    var pts = [], i;
-    for (i = 0; i <= 12; i++) { var a = PI + i / 12 * PI; pts.push(x + cos(a) * w, y + dy + sin(a) * h); }
-    pts.push(x + w * 1.02, y + dy + 1.2 * s, x + w * .5, y + dy + 2.1 * s, x - w * .5, y + dy + 2.3 * s, x - w * 1.02, y + dy + 1.5 * s);
-    r.poly(pts, mt, { n: [-.4, -.62, .68], bevel: 1, grad: [.5, 1, 1.8], bias: bias + bb });
+  /* 각진 판: 위·바깥이 솟은 고딕형 윤곽 */
+  function plate(dy, w, h, bb, main) {
+    var y0 = y + dy, pts = [x - w, y0 + .3 * h, x - .72 * w, y0 - .78 * h, x - .1 * w, y0 - h, x + .62 * w, y0 - .86 * h, x + w * 1.06, y0 - .1 * h, x + w * .96, y0 + .62 * h, x + .3 * w, y0 + .86 * h, x - .5 * w, y0 + .8 * h];
+    r.poly(pts, mt, { n: [-.42, -.62, .66], bevel: 1, grad: [.55, 1, 1.1], bias: bias + bb - .04 });
+    if (main) {
+      r.line(round(x - .66 * w), round(y0 - .72 * h), round(x - .08 * w), round(y0 - .94 * h), mt, 7 - (bias < 0 ? 1 : 0), { only: 1 });
+      r.line(round(x - .94 * w), round(y0 + .26 * h), round(x - .66 * w), round(y0 - .7 * h), mt, 6 - (bias < 0 ? 1 : 0), { only: 1 });
+      r.line(round(x - .9 * w), round(y0 + .1 * h), round(x + .9 * w), round(y0 - .2 * h), mt, 2, { only: 1 });
+      r.line(round(x - .88 * w), round(y0 + .1 * h) - 1, round(x + .88 * w), round(y0 - .2 * h) - 1, mt, 6, { only: 1 });
+    }
   }
-  r.part(function () { plate(1.9 * s, W * .92, H * .45, -.12); });
-  r.part(function () { plate(1 * s, W * .97, H * .55, -.06); });
+  r.part(function () { plate(1.9 * s, W * .9, H * .55, -.14); });
+  r.part(function () { plate(1 * s, W * .96, H * .7, -.07); });
+  r.part(function () { plate(0, W, H, 0, 1); });
   r.part(function () {
-    plate(0, W, H, 0);
-    for (var a = PI * 1.12; a < PI * 1.55; a += .03) r.put(round(x + cos(a) * W * .72), round(y + sin(a) * H * .72), mt, 7 - (bias < 0 ? 1 : 0));
-  });
-  r.part(function () {
-    r.line(round(x - W * .98), round(y + 1.4 * s), round(x - W * .5), round(y + 2.2 * s), tr, 6, { only: 1 });
-    r.line(round(x - W * .5), round(y + 2.2 * s), round(x + W * .5), round(y + 2 * s), tr, 5, { only: 1 });
-    r.line(round(x + W * .5), round(y + 2 * s), round(x + W * .98), round(y + 1.1 * s), tr, 4, { only: 1 });
-    rivet(r, x - W * .55, y + .6 * s, tr); rivet(r, x + W * .45, y + .4 * s, tr);
-    if (o.gem) { r.ell(x - .3 * s, y - .5 * s, 1 * s, .9 * s, M.GEM, { flat: .5 }); r.put(round(x - .7 * s), round(y - .9 * s), M.WHITE, 7); }
+    r.line(round(x - W * .96), round(y + .42 * H), round(x - W * .5), round(y + .82 * H), tr, 6, { only: 1 });
+    r.line(round(x - W * .5), round(y + .82 * H), round(x + W * .3), round(y + .88 * H), tr, 5, { only: 1 });
+    r.line(round(x + W * .3), round(y + .88 * H), round(x + W * .96), round(y + .62 * H), tr, 4, { only: 1 });
+    rivet(r, x - W * .55, y + .25 * H, tr); rivet(r, x + W * .5, y + .1 * H, tr);
+    if (o.gem) { r.ell(x - .2 * s, y - .25 * H, .9 * s, .8 * s, M.GEM, { flat: .5 }); r.put(round(x - .5 * s), round(y - .25 * H - .5 * s), M.WHITE, 7); }
   }, { noLine: 1 });
 }
 /* 각진 주먹 (무기를 쥔 건틀릿) */
@@ -285,13 +288,13 @@ function plateLeg(r, P, C, i, L, near, o) {
   o = o || {};
   var B = C.B, s = P.sc, bias = near ? 0 : -.14, mt = o.mat || M.METAL, lr = B.legR;
   var hip = L.hip, kn = L.knee, an = L.ankle, ang = atan2(an[1] - kn[1], an[0] - kn[0]);
-  limb(r, hip, kn, lr[0] * s, lr[1] * s, o.thighMat || mt, { bias: bias, hi: o.stone ? 0 : 6, tex: o.thighTex || bandTex(7, 0, 1) });
+  limb(r, hip, kn, lr[0] * s, lr[1] * s, o.thighMat || mt, { bias: bias, hi: o.stone ? 0 : 6, tex: o.thighTex });
   r.commit();
   limb(r, kn, an, lr[1] * s * 1.04, lr[2] * s, o.shinMat || mt, { bias: bias, hi: o.stone ? 0 : 6, tex: o.shinTex });
   r.commit();
   /* 무릎 덮개: 앞으로 뾰족한 판 */
   var km = o.kneeMat || mt, ca = cos(ang), sa = sin(ang);
-  var kp = [kn[0] - 1.2 * s, kn[1] - 2 * s, kn[0] + 1.8 * s, kn[1] - 1.6 * s, kn[0] + 1.6 * s, kn[1] + 1.4 * s, kn[0] - .6 * s, kn[1] + 2.2 * s, kn[0] - 2.6 * s, kn[1] + .2 * s];
+  var kp = [kn[0] - .8 * s, kn[1] - 1.5 * s, kn[0] + 1.2 * s, kn[1] - 1.2 * s, kn[0] + 1.1 * s, kn[1] + 1 * s, kn[0] - .4 * s, kn[1] + 1.6 * s, kn[0] - 2.1 * s, kn[1] + .1 * s];
   r.poly(kp, km, { n: [-.5, -.5, .7], bevel: 1, bias: bias });
   if (o.kneeSpike) r.cap(kn[0] - 2 * s, kn[1], kn[0] - 4 * s, kn[1] - .8 * s, .8 * s, .15 * s, o.kneeSpike, { bias: bias, hi: .7 });
   r.commit();
@@ -341,10 +344,10 @@ function tassets(r, T, P, mat, o) {
   o = o || {};
   var s = P.sc, sw = P.anim === 'walk' ? sin(TAU * P.ph) * .5 : 0;
   r.part(function () {
-    tpoly(r, T, [-1.2, .96, 5.4, .96, 6.2 + sw, 1.42, 1.2 + sw, 1.5], mat, plateOpt({ n: [.1, -.2, .95], bevel: 1, bias: -.08, tex: bandTex(6, 2, 1) }));
+    tpoly(r, T, [-1.2, .96, 5.4, .96, 6.2 + sw, 1.42, 1.2 + sw, 1.5], mat, plateOpt({ n: [.1, -.2, .95], bevel: 1, bias: -.08, tex: bandTex(11, 5, 1) }));
   });
   r.part(function () {
-    tpoly(r, T, [-6, .96, -1.4, .98, -.8 - sw, 1.52, -6.6 - sw, 1.44], mat, plateOpt({ n: [-.3, -.2, .9], bevel: 1, tex: bandTex(6, 2, 1) }));
+    tpoly(r, T, [-6, .96, -1.4, .98, -.8 - sw, 1.52, -6.6 - sw, 1.44], mat, plateOpt({ n: [-.3, -.2, .9], bevel: 1, tex: bandTex(11, 5, 1) }));
     if (o.trim != null) tline(r, T, [-6.5 - sw, 1.43, -.9 - sw, 1.51], o.trim, 5);
   });
 }
@@ -380,7 +383,7 @@ bw('b_greatmace', { name: '흑철 대철퇴', style: 'swing', carry: 'rest2h', l
   r.part(function () {
     wcap(r, h, ang, A(-6.4), 0, A(13), 0, A(.85), A(.85), M.DARK, { hi: .8 });
     wcap(r, h, ang, A(-5.4), 0, A(1.2), 0, A(.95), A(.95), M.LEATHER, { tex: function (u, v, sh) { return (floor(u * 1.2) + (v > 0 ? 1 : 0)) % 3 === 0 ? sh - 1 : sh; } });
-    var p = W2(h, ang, A(-6.8), 0); r.ell(p[0], p[1], A(1.3), A(1.3), M.METAL, plateOpt());
+    var p = W2(h, ang, A(-6.8), 0); r.ell(p[0], p[1], A(1.3), A(1.3), M.STEEL, plateOpt());
     wcap(r, h, ang, A(1.4), 0, A(2.2), 0, A(1.25), A(1.25), M.GOLD, plateOpt());
   });
   r.part(function () {
@@ -388,10 +391,10 @@ bw('b_greatmace', { name: '흑철 대철퇴', style: 'swing', carry: 'rest2h', l
     var F = [[-1, 1], [1, 1], [-1, .55], [1, .55]];
     for (var i = 0; i < F.length; i++) {
       var sd = F[i][0], w = F[i][1];
-      wpoly(r, h, ang, [A(12.2), A(sd * 1.6), A(13.4), A(sd * 4.6 * w), A(17.6), A(sd * 4.2 * w), A(19), A(sd * 1.4)], M.METAL, plateOpt({ n: [-.3 * sd, -.5, .8], bevel: 1, bias: w < 1 ? -.12 : 0 }));
+      wpoly(r, h, ang, [A(12.2), A(sd * 1.6), A(13.4), A(sd * 4.6 * w), A(17.6), A(sd * 4.2 * w), A(19), A(sd * 1.4)], M.STEEL, plateOpt({ n: [-.3 * sd, -.5, .8], bevel: 1, bias: w < 1 ? -.12 : 0 }));
     }
-    var c = W2(h, ang, A(15.6), 0); r.ell(c[0], c[1], A(2.1), A(2.1), M.METAL, plateOpt());
-    wcap(r, h, ang, A(17.6), 0, A(21.4), 0, A(1.2), A(.2), M.METAL, plateOpt());
+    var c = W2(h, ang, A(15.6), 0); r.ell(c[0], c[1], A(2.1), A(2.1), M.STEEL, plateOpt());
+    wcap(r, h, ang, A(17.6), 0, A(21.4), 0, A(1.2), A(.2), M.STEEL, plateOpt());
   });
   r.part(function () {
     wline(r, h, ang, A(13.6), A(-4.3), A(17.2), A(-4), M.GLOW, 6); wline(r, h, ang, A(13.6), A(4.3), A(17.2), A(4), M.GLOW, 4);
@@ -404,14 +407,14 @@ bw('b_grimblade', { name: '망령왕의 톱날 대검', style: 'swing', carry: '
   r.part(function () {
     wcap(r, h, ang, A(-5.2), 0, A(.8), 0, A(.85), A(.85), M.DARK, { tex: function (u, v, sh) { return floor(u) % 2 ? sh - 1 : sh; } });
     var p = W2(h, ang, A(-6), 0); r.ell(p[0], p[1], A(1.25), A(1.1), M.BONE, { hi: .7 });
-    wpoly(r, h, ang, [A(.6), A(-5), A(1.8), A(-4.2), A(1.8), A(4.2), A(.6), A(5), A(-.8), A(3.8), A(.2), A(0), A(-.8), A(-3.8)], M.METAL, plateOpt({ n: [-.3, -.5, .8], bevel: 1 }));
+    wpoly(r, h, ang, [A(.6), A(-5), A(1.8), A(-4.2), A(1.8), A(4.2), A(.6), A(5), A(-.8), A(3.8), A(.2), A(0), A(-.8), A(-3.8)], M.STEEL, plateOpt({ n: [-.3, -.5, .8], bevel: 1 }));
   });
   r.part(function () {
-    wpoly(r, h, ang, [A(1.8), A(-2), A(9), A(-2.1), A(16), A(-1.8), A(21.4), A(-1.1), A(23.6), 0, A(22), A(1), A(19.6), A(1.2), A(18.8), A(2.4), A(17.4), A(1.5), A(14.6), A(1.7), A(13.8), A(2.8), A(12.4), A(1.8), A(9.6), A(1.9), A(8.8), A(3), A(7.4), A(2), A(1.8), A(2)], M.METAL, plateOpt({ n: [-.25, -.5, .82], bevel: 1, grad: [cos(ang), sin(ang), .5] }));
+    wpoly(r, h, ang, [A(1.8), A(-2), A(9), A(-2.1), A(16), A(-1.8), A(21.4), A(-1.1), A(23.6), 0, A(22), A(1), A(19.6), A(1.2), A(18.8), A(2.4), A(17.4), A(1.5), A(14.6), A(1.7), A(13.8), A(2.8), A(12.4), A(1.8), A(9.6), A(1.9), A(8.8), A(3), A(7.4), A(2), A(1.8), A(2)], M.STEEL, plateOpt({ n: [-.25, -.5, .82], bevel: 1, grad: [cos(ang), sin(ang), .5] }));
   });
   r.part(function () {
-    wline(r, h, ang, A(2.6), A(-.2), A(19.6), A(-.1), M.METAL, 1, { only: 1 });
-    wline(r, h, ang, A(2.6), A(-1.6), A(20.6), A(-.9), M.METAL, 7, { only: 1 });
+    wline(r, h, ang, A(2.6), A(-.2), A(19.6), A(-.1), M.STEEL, 1, { only: 1 });
+    wline(r, h, ang, A(2.6), A(-1.6), A(20.6), A(-.9), M.STEEL, 7, { only: 1 });
     for (var a = 4; a < 19; a += 2.6) { wdot(r, h, ang, A(a), A(.5), M.GLOW, 6); wdot(r, h, ang, A(a + .5), A(.5), M.GLOW, 5); }
   }, { noLine: 1 });
 });
@@ -428,7 +431,7 @@ bw('b_flameblade', { name: '염왕의 화염 대검', style: 'swing', carry: 're
     for (i = 0; i <= N; i++) { var a = 2 + i * 1.9, w = 2.1 - i * .12; pts.push(A(a), A(-w - (i % 2 ? .6 : 0))); }
     pts.push(A(22.6), 0);
     for (i = N; i >= 0; i--) { a = 2 + i * 1.9; w = 2.1 - i * .12; pts.push(A(a + .9), A(w + (i % 2 ? 0 : .6))); }
-    wpoly(r, h, ang, pts, M.METAL, plateOpt({ n: [-.25, -.5, .82], bevel: 1 }));
+    wpoly(r, h, ang, pts, M.STEEL, plateOpt({ n: [-.25, -.5, .82], bevel: 1 }));
   });
   r.part(function () {
     wline(r, h, ang, A(2.6), 0, A(20.8), 0, M.GLOW, 6, { only: 1 });
@@ -440,12 +443,12 @@ bw('b_flameblade', { name: '염왕의 화염 대검', style: 'swing', carry: 're
 bw('b_iceglaive', { name: '빙왕의 서리 언월도', style: 'thrust', carry: 'polearm', len: 25 }, function (r, h, ang, s, o) {
   function A(v) { return v * s; }
   r.part(function () {
-    wcap(r, h, ang, A(-10.5), 0, A(15.4), 0, A(.75), A(.75), M.METAL, plateOpt({ tex: function (u, v, sh) { return floor(u / 2.2) % 4 === 0 ? sh - 2 : sh; } }));
+    wcap(r, h, ang, A(-10.5), 0, A(15.4), 0, A(.75), A(.75), M.STEEL, plateOpt({ tex: function (u, v, sh) { return floor(u / 2.2) % 4 === 0 ? sh - 2 : sh; } }));
     [-9.4, 6, 14.2].forEach(function (a) { wcap(r, h, ang, A(a), 0, A(a + .9), 0, A(1.15), A(1.15), M.TRIM, plateOpt()); });
   });
   r.part(function () {
     wpoly(r, h, ang, [A(14.8), A(1.4), A(14.8), A(-1.6), A(18), A(-3.8), A(22.4), A(-3.4), A(25.2), A(-.6), A(23.6), A(.9), A(19), A(1.6)], M.GLOW, { n: [-.3, -.5, .8], bevel: 1, flat: .35, tex: function (u, v, sh, X, Y) { return (X + Y * 2) % 7 === 0 ? sh + 1 : (X - Y) % 9 === 0 ? sh - 1 : sh; } });
-    wpoly(r, h, ang, [A(14.4), A(-1.4), A(16.8), A(-1.6), A(16.8), A(1.6), A(14.4), A(1.5)], M.METAL, plateOpt({ bevel: 1 }));
+    wpoly(r, h, ang, [A(14.4), A(-1.4), A(16.8), A(-1.6), A(16.8), A(1.6), A(14.4), A(1.5)], M.STEEL, plateOpt({ bevel: 1 }));
   });
   r.part(function () {
     wline(r, h, ang, A(17.8), A(-3.6), A(24.8), A(-.7), M.WHITE, 7, { only: 1 });
@@ -461,7 +464,7 @@ bw('b_stormhammer', { name: '뇌왕의 천둥 망치', style: 'swing', carry: 'r
     var p = W2(h, ang, A(-6.8), 0); r.ell(p[0], p[1], A(1.2), A(1.2), M.GOLD, plateOpt());
   });
   r.part(function () {
-    wpoly(r, h, ang, [A(11.4), A(-6.2), A(17.6), A(-6.4), A(18.4), A(-5.6), A(18.4), A(5.6), A(17.6), A(6.4), A(11.4), A(6.2), A(10.8), A(5.2), A(10.8), A(-5.2)], M.METAL, plateOpt({ n: [-.35, -.55, .75], bevel: 1, tex: bandTex(9, 3, 1) }));
+    wpoly(r, h, ang, [A(11.4), A(-6.2), A(17.6), A(-6.4), A(18.4), A(-5.6), A(18.4), A(5.6), A(17.6), A(6.4), A(11.4), A(6.2), A(10.8), A(5.2), A(10.8), A(-5.2)], M.STEEL, plateOpt({ n: [-.35, -.55, .75], bevel: 1, tex: bandTex(9, 3, 1) }));
   });
   r.part(function () {
     /* 날개 장식 */
@@ -482,8 +485,8 @@ bw('b_venomscythe', { name: '독왕의 가시 대낫', style: 'swing', carry: 'r
   });
   r.part(function () {
     var C = [[15.6, .6, 1.9], [16.6, -3, 2.2], [16, -7.4, 1.9], [13.8, -11.4, 1.4], [10.4, -14, .7], [7.4, -14.6, .2]];
-    for (var i = 0; i < C.length - 1; i++) wcap(r, h, ang, A(C[i][0]), A(C[i][1]), A(C[i + 1][0]), A(C[i + 1][1]), A(C[i][2]), A(C[i + 1][2]), M.METAL, plateOpt());
-    wcap(r, h, ang, A(15.4), A(.8), A(15.4), A(.8), A(1.6), A(1.6), M.METAL, plateOpt());
+    for (var i = 0; i < C.length - 1; i++) wcap(r, h, ang, A(C[i][0]), A(C[i][1]), A(C[i + 1][0]), A(C[i + 1][1]), A(C[i][2]), A(C[i + 1][2]), M.STEEL, plateOpt());
+    wcap(r, h, ang, A(15.4), A(.8), A(15.4), A(.8), A(1.6), A(1.6), M.STEEL, plateOpt());
   });
   r.part(function () {
     var C = [[15.6, .6, 1.9], [16.6, -3, 2.2], [16, -7.4, 1.9], [13.8, -11.4, 1.4], [10.4, -14, .7]];
@@ -497,14 +500,14 @@ bw('b_boneaxe', { name: '골왕의 척추 대도끼', style: 'swing', carry: 're
     for (var a = -6.8; a < 13.6; a += 1.7) { var p = W2(h, ang, A(a), 0); r.ell(p[0], p[1], A(1.05), A(.9), M.BONE, { rot: ang, hi: .75 }); }
   });
   r.part(function () {
-    wpoly(r, h, ang, [A(10.6), A(-.8), A(17.4), A(-.8), A(19.8), A(-4.4), A(19), A(-9.6), A(15.6), A(-7.8), A(12.2), A(-9.8), A(10.4), A(-4.8)], M.METAL, plateOpt({ n: [-.25, -.6, .78], bevel: 1, tex: function (u, v, sh, X, Y) { return hash2(X >> 1, Y >> 1, 9) < .12 ? sh - 2 : sh; } }));
-    wpoly(r, h, ang, [A(12), A(.8), A(16.4), A(.8), A(15.6), A(4.4), A(13), A(4.6)], M.METAL, plateOpt({ bevel: 1, bias: -.06 }));
+    wpoly(r, h, ang, [A(10.6), A(-.8), A(17.4), A(-.8), A(19.8), A(-4.4), A(19), A(-9.6), A(15.6), A(-7.8), A(12.2), A(-9.8), A(10.4), A(-4.8)], M.STEEL, plateOpt({ n: [-.25, -.6, .78], bevel: 1, tex: function (u, v, sh, X, Y) { return hash2(X >> 1, Y >> 1, 9) < .12 ? sh - 2 : sh; } }));
+    wpoly(r, h, ang, [A(12), A(.8), A(16.4), A(.8), A(15.6), A(4.4), A(13), A(4.6)], M.STEEL, plateOpt({ bevel: 1, bias: -.06 }));
   });
   r.part(function () {
     var c = W2(h, ang, A(14.2), A(-.6)); r.ell(c[0], c[1], A(2), A(1.8), M.BONE, { hi: .7 });
     r.put(round(c[0] - A(.7)), round(c[1]), M.GLOW, 7); r.put(round(c[0] + A(.5)), round(c[1]), M.GLOW, 6);
     r.line(round(c[0] - A(.6)), round(c[1] + A(1)), round(c[0] + A(.6)), round(c[1] + A(1)), M.OUT, 0);
-    wline(r, h, ang, A(19.6), A(-4.6), A(18.8), A(-9.4), M.METAL, 7, { only: 1 });
+    wline(r, h, ang, A(19.6), A(-4.6), A(18.8), A(-9.4), M.STEEL, 7, { only: 1 });
   });
 });
 /* 혈왕의 톱니 대검 */
@@ -519,7 +522,7 @@ bw('b_bloodsaw', { name: '혈왕의 톱니 대검', style: 'swing', carry: 'rest
     var pts = [A(1.8), A(-2.3)], a;
     for (a = 3; a < 20; a += 1.7) { pts.push(A(a), A(-2.3 + (a - 3) * .04), A(a + .85), A(-3.3 + (a - 3) * .05)); }
     pts.push(A(22.4), 0, A(20), A(1.9), A(1.8), A(2.2));
-    wpoly(r, h, ang, pts, M.METAL, plateOpt({ n: [-.25, -.5, .82], bevel: 1 }));
+    wpoly(r, h, ang, pts, M.STEEL, plateOpt({ n: [-.25, -.5, .82], bevel: 1 }));
   });
   r.part(function () {
     wline(r, h, ang, A(2.4), A(.3), A(19.6), A(.4), M.GLOW, 6, { only: 1 });

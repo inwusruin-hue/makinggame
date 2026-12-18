@@ -240,7 +240,8 @@ function drawSmear(r, P, C) {
       if (u < 1 - t * 1.15) continue;
       if (style === 'claw') { if (((rr * 2) | 0) % 3) continue; }
       var edge = u > 1 - edgeW;
-      r.fx(x, y, edge ? M.WHITE : glowMat, edge ? 7 : u > .55 ? 6 : 5, edge ? 255 : round(alpha * (.45 + u * .55)), false);
+      if (B.boss) r.fx(x, y, edge ? M.WHITE : glowMat, edge ? 7 : u > .82 ? 5 : u > .55 ? 4 : 3, edge ? 255 : round(alpha * (.25 + u * .75)), false);
+      else r.fx(x, y, edge ? M.WHITE : glowMat, edge ? 7 : u > .55 ? 6 : 5, edge ? 255 : round(alpha * (.45 + u * .55)), false);
     }
   }
 }

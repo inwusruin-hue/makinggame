@@ -72,6 +72,15 @@ function rampOf(hex, kind) {
             mixc(c, [255, 255, 255], .28), mixc(c, [255, 255, 255], .52), mixc(c, [255, 255, 255], .76), [255, 255, 255]];
   }
   var hsl = rgb2hsl(c), h = hsl[0], s = hsl[1], l = hsl[2];
+  if (kind === 'gold') {
+    /* 금·청동: 채도 유지, 그림자는 주황·붉은 쪽, 빛은 노란 쪽 */
+    var GL = [.08, .15, .24, .35, .47, .6, .75, .9], f = clamp(l / .5, .72, 1.08), outG = [];
+    for (var gi = 0; gi < 8; gi++) {
+      var gh = gi < 4 ? hueToward(h, 12, (4 - gi) * 4) : hueToward(h, 54, (gi - 4) * 3);
+      outG.push(hsl2rgb(gh, gi === 7 ? .5 : clamp(max(s, .5) + (gi < 2 ? -.1 : 0), 0, 1), min(.95, GL[gi] * (gi === 7 ? 1 : f))));
+    }
+    return outG;
+  }
   var metal = kind === 'metal', w = s < .12 ? .35 : 1;
   var Ls = metal ? [.12, .2, .3, .42, .56, .72, .86, .97] : null;
   var out = [];
@@ -81,9 +90,11 @@ function rampOf(hex, kind) {
   for (var i = 0; i < 8; i++) {
     var sp = specs[i], hh, ss, ll;
     if (i < 4) hh = hueToward(h, 248, -sp[0] * w); else hh = hueToward(h, 52, sp[0] * w);
-    ss = clamp(s + sp[1] * (s > .1 ? 1 : 0), 0, 1);
+    ss = clamp(s + sp[1] * (s > .1 ? 1 : 0) * (metal && s > .35 && i >= 5 && i < 7 ? .2 : 1), 0, 1);
     if (metal) {
       ll = Ls[i] * clamp(l * 1.9, .42, 1.15);
+      /* 흑철: 면은 어둡게, 모서리 반사광(6·7)만 밝게 */
+      if (l < .3) ll = [.05, .08, .115, .155, .2, .27, .5, .76][i] * (.8 + l);
       ll = clamp(ll, 0, i === 7 ? .98 : .95);
     } else if (i <= 4) ll = l * sp[2];
     else ll = l + (1 - l) * [0, 0, 0, 0, 0, .26, .5, .78][i];

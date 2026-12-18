@@ -24,7 +24,7 @@ ELEMENTS.forEach(function (e, i) { ELEMENT_INDEX[e.key] = i; });
 var BASE_COLORS = {
   skin: '#6f9a3c', skin2: '#c9b07a', cloth: '#6a3a2a', trim: '#c49a4a', leather: '#6e4a2e',
   metal: '#8e97aa', gold: '#d8a83e', bone: '#dcd2b4', hair: '#3a2a2a', dark: '#2a2236',
-  flesh: '#b8414e', stone: '#7e7c8c', wood: '#7c5634', gem: '#ff4060', white: '#f4f0e8', fur: '#8a6e52'
+  flesh: '#b8414e', stone: '#7e7c8c', wood: '#7c5634', gem: '#ff4060', white: '#f4f0e8', fur: '#8a6e52', steel: '#6f7889'
 };
 
 /* 팔레트 조립: body = 몸 색 정의, el = 속성, opt.elite */
@@ -41,7 +41,7 @@ function buildPalette(body, el, opt) {
   var cloth = el ? mixc(hex2rgb(C.cloth), hex2rgb(el.cloth), body && body.clothMix != null ? body.clothMix : body && body.keepCloth ? .35 : .8) : hex2rgb(C.cloth);
   /* 천이 피부와 너무 비슷하면 천을 어둡게 (실루엣 구분) */
   var hs = rgb2hsl(skin), hc = rgb2hsl(cloth), dh = abs(((hs[0] - hc[0] + 540) % 360) - 180);
-  if (dh < 50 && abs(hs[2] - hc[2]) < .24) cloth = hsl2rgb(hc[0] + (hc[0] > hs[0] ? 26 : -26), min(1, hc[1] + .05), min(hc[2], hs[2]) * .58);
+  if (!(body && body.noClothFix) && dh < 50 && abs(hs[2] - hc[2]) < .24) cloth = hsl2rgb(hc[0] + (hc[0] > hs[0] ? 26 : -26), min(1, hc[1] + .05), min(hc[2], hs[2]) * .58);
   var bm = function (k, d) { return body && body[k] != null ? body[k] : d; };
   var trim = el ? mixc(hex2rgb(C.trim), hex2rgb(el.trim), bm('trimMix', .55)) : hex2rgb(C.trim);
   var dark = el ? mixc(hex2rgb(C.dark), hex2rgb(el.dark), bm('darkMix', .55)) : hex2rgb(C.dark);
@@ -51,11 +51,12 @@ function buildPalette(body, el, opt) {
   if (opt.elite) { trim = mixc(trim, hex2rgb('#ffd56a'), .35); }
   var R = {};
   R[M.SKIN] = rampOf(skin); R[M.SKIN2] = rampOf(skin2); R[M.CLOTH] = rampOf(cloth); R[M.TRIM] = rampOf(trim);
-  R[M.LEATHER] = rampOf(C.leather); R[M.METAL] = rampOf(metal, 'metal'); R[M.GOLD] = rampOf(C.gold);
+  R[M.LEATHER] = rampOf(C.leather); R[M.METAL] = rampOf(metal, 'metal'); R[M.GOLD] = rampOf(C.gold, body && body.goldMetal ? 'gold' : null);
   R[M.BONE] = rampOf(C.bone); R[M.HAIR] = rampOf(hair); R[M.GLOW] = rampOf(glow, 'glow'); R[M.DARK] = rampOf(dark);
   R[M.FLESH] = rampOf(C.flesh); R[M.STONE] = rampOf(stone); R[M.WOOD] = rampOf(C.wood); R[M.AURA] = rampOf(aura, 'glow');
   R[M.GEM] = rampOf(C.gemGlow || (el ? el.glow : C.gem), 'glow'); R[M.EYE] = rampOf(C.eye || glow, 'glow'); R[M.WHITE] = rampOf(C.white);
   R[M.FUR] = rampOf(tinted(C.fur, tintAmt * .5));
+  R[M.STEEL] = rampOf(C.steel, 'metal');
   var out = mixc([13, 9, 21], el ? hex2rgb(el.dark) : [13, 9, 21], .25);
   if (C.out) out = hex2rgb(C.out);
   R[M.OUT] = [out, out, out, out, out, out, out, out];
