@@ -1,10 +1,11 @@
 <!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SIEGE 도트 에셋 팩 — 보기</title>
+<meta name="claude:search" content="2D 성 지키기 게임에 쓰는 도트 픽셀아트 몬스터와 레이드 보스 에셋 팩을 둘러보는 스프라이트 보기 페이지입니다. 체형·무기·방패·어깨·투구·속성을 골라 몬스터를 조합하고 걷기·대기·공격·막기·피격·쓰러짐 움직임을 재생하며, 이름 붙은 몬스터 3,420종 목록을 이름·체형·속성으로 찾아보고, 큰 보스 12종의 휘두르기와 필살 동작을 프레임별로 볼 수 있습니다. 어두운 남색 바탕 위에 뭉개짐 없는 또렷한 도트 그림이 크게 움직이는 에셋 뷰어이자 캐릭터 조합기입니다.">
 <style>
-:root{--bg:#0f141d;--panel:#171f2c;--card:#1d2636;--line:#2a364b;--text:#e8edf5;--dim:#94a1b5;--gold:#f2c86a;--pick:#3b6fd8}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 "Noto Sans KR","Malgun Gothic","Apple SD Gothic Neo",sans-serif}
+:root{color-scheme:dark;--bg:#0f141d;--panel:#171f2c;--card:#1d2636;--line:#2a364b;--text:#e8edf5;--dim:#94a1b5;--gold:#f2c86a;--pick:#3b6fd8}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 "Noto Sans KR","Malgun Gothic","Apple SD Gothic Neo",sans-serif;overflow-x:clip}
 header{padding:18px 20px 10px;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:baseline}
 h1{margin:0;font-size:22px;color:var(--gold)}
 .stat{color:var(--dim);font-size:13px}
@@ -27,7 +28,8 @@ code{display:block;background:#0b1018;border:1px solid var(--line);border-radius
 .card:hover{border-color:var(--gold)}
 .card canvas{display:block;margin:0 auto}
 .card div{font-size:11.5px;color:var(--text);line-height:1.3;min-height:30px}
-.pager{display:flex;gap:8px;align-items:center;margin-top:12px;color:var(--dim)}
+.pager{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px;color:var(--dim)}
+.chip,nav button,#l-page{flex:none;white-space:nowrap}
 .filters{display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:8px;align-items:end}
 @media (max-width:760px){.filters{grid-template-columns:1fr 1fr}}
 .hint{color:var(--dim);font-size:12px}
@@ -4950,7 +4952,7 @@ return PACK_API;
   var ANAME = { walk: '걷기', idle: '대기', attack: '공격', block: '막기', hurt: '피격', die: '쓰러짐', special: '필살' };
   var st = P.stats();
   $('stat').textContent = '체형 ' + st.bodies + ' · 속성 ' + st.elements + '+무속성 · 이름 붙은 몬스터 ' + st.catalog.toLocaleString() + '종 (정예 포함 ' + st.catalogWithElite.toLocaleString() + ') · 조합 전체 ' + st.combos.toLocaleString() + ' · 레이드 보스 ' + P.bosses.length;
-  document.querySelectorAll('nav button').forEach(function (b) { b.onclick = function () { document.querySelectorAll('nav button').forEach(function (x) { x.classList.toggle('on', x === b); }); document.querySelectorAll('.tab').forEach(function (t) { t.classList.toggle('on', t.id === 't-' + b.dataset.t); }); if (b.dataset.t === 'list') renderList(); if (b.dataset.t === 'boss' && !boss.sp) pickBoss(P.bosses[0].key); }; });
+  document.querySelectorAll('nav button').forEach(function (b) { b.onclick = function () { document.querySelectorAll('nav button').forEach(function (x) { x.classList.toggle('on', x === b); }); document.querySelectorAll('.tab').forEach(function (t) { t.classList.toggle('on', t.id === 't-' + b.dataset.t); }); if (b.dataset.t === 'list') renderList(); if (b.dataset.t === 'boss' && !boss.key) pickBoss(P.bosses[0].key); }; });
   function fit(c) { var w = c.clientWidth, h = c.clientHeight; if (c.width !== w * DPR || c.height !== h * DPR) { c.width = w * DPR; c.height = h * DPR; } var x = c.getContext('2d'); x.imageSmoothingEnabled = false; return x; }
   function opt(sel, list, val) { sel.innerHTML = ''; list.forEach(function (o) { var e = document.createElement('option'); e.value = o[0]; e.textContent = o[1]; sel.appendChild(e); }); if (val != null && list.some(function (o) { return o[0] === val; })) sel.value = val; }
   function ground(x, y, w) { x.fillStyle = 'rgba(120,150,200,.18)'; x.fillRect(0, y, w, DPR); }
@@ -4983,7 +4985,7 @@ return PACK_API;
   function loadEntry(e, elite) {
     $('b-body').value = e.body; gearOpts(e); $('b-element').value = e.element; $('b-elite').checked = !!elite; $('b-variant').checked = !!e.variant; build();
   }
-  ['walk', 'idle', 'attack', 'block', 'hurt', 'die'].forEach(function (a) { var b = document.createElement('button'); b.className = 'chip' + (a === B.anim ? ' on' : ''); b.textContent = ANAME[a]; b.onclick = function () { B.anim = a; B.t0 = performance.now(); document.querySelectorAll('#b-anims .chip').forEach(function (x) { x.classList.toggle('on', x === b); }); strip(); }; $('b-anims').appendChild(b); });
+  ['walk', 'idle', 'attack', 'block', 'hurt', 'die'].forEach(function (a) { var b = document.createElement('button'); b.className = 'chip' + (a === B.anim ? ' on' : ''); b.dataset.a = a; b.textContent = ANAME[a]; b.onclick = function () { B.anim = a; B.t0 = performance.now(); document.querySelectorAll('#b-anims .chip').forEach(function (x) { x.classList.toggle('on', x === b); }); strip(); }; $('b-anims').appendChild(b); });
   function strip() {
     var c = $('b-strip'), x = fit(c), n = B.sp.counts[B.anim], w = c.width / n;
     x.clearRect(0, 0, c.width, c.height);
@@ -4995,11 +4997,11 @@ return PACK_API;
   var L = { page: 0, per: 60, list: [], token: 0 };
   opt($('l-body'), [['', '전체']].concat(P.bodies.map(function (b) { return [b.key, b.name]; })));
   opt($('l-el'), [['', '전체'], ['none', '무속성']].concat(P.elements.map(function (e) { return [e.key, e.name]; })));
-  function filterList() {
+  function applyFilter() {
     var q = $('l-q').value.trim(), bd = $('l-body').value, el = $('l-el').value;
     L.list = P.catalog().filter(function (c) { return (!bd || c.body === bd) && (!el || c.element === el) && (!q || q.split(/\s+/).every(function (w) { return c.name.indexOf(w) >= 0; })); });
-    L.page = 0; renderList();
   }
+  function filterList() { applyFilter(); L.page = 0; renderList(); }
   ['l-q', 'l-body', 'l-el'].forEach(function (id) { $(id).oninput = filterList; });
   $('l-elite').onchange = renderList;
   $('l-prev').onclick = function () { if (L.page > 0) { L.page--; renderList(); } };
@@ -5027,7 +5029,7 @@ return PACK_API;
   /* ---------- 보스 ---------- */
   var boss = { key: null, sp: null, anim: 'idle', t0: 0 };
   P.bosses.forEach(function (b) { var e = document.createElement('button'); e.className = 'chip'; e.textContent = b.name; e.dataset.k = b.key; e.onclick = function () { pickBoss(b.key); }; $('s-list').appendChild(e); });
-  ['idle', 'walk', 'attack', 'special', 'hurt', 'die'].forEach(function (a) { var b = document.createElement('button'); b.className = 'chip' + (a === 'idle' ? ' on' : ''); b.textContent = ANAME[a]; b.onclick = function () { boss.anim = a; boss.t0 = performance.now(); document.querySelectorAll('#s-anims .chip').forEach(function (x) { x.classList.toggle('on', x === b); }); bossStrip(); }; $('s-anims').appendChild(b); });
+  ['idle', 'walk', 'attack', 'special', 'hurt', 'die'].forEach(function (a) { var b = document.createElement('button'); b.className = 'chip' + (a === 'idle' ? ' on' : ''); b.dataset.a = a; b.textContent = ANAME[a]; b.onclick = function () { boss.anim = a; boss.t0 = performance.now(); document.querySelectorAll('#s-anims .chip').forEach(function (x) { x.classList.toggle('on', x === b); }); bossStrip(); }; $('s-anims').appendChild(b); });
   function pickBoss(key) {
     boss.key = key; var info = P.bosses.filter(function (b) { return b.key === key; })[0];
     document.querySelectorAll('#s-list .chip').forEach(function (x) { x.classList.toggle('on', x.dataset.k === key); });
@@ -5057,9 +5059,38 @@ return PACK_API;
     }
     requestAnimationFrame(loop);
   }
-  gearOpts(); $('b-body').value = 'orc'; gearOpts({ weapon: 'axe', shield: 'round', shoulder: 'iron', helm: 'cap' }); $('b-element').value = 'fire'; build();
-  window.addEventListener('resize', function () { if (B.sp) strip(); bossStrip(); });
-  requestAnimationFrame(loop);
+  /* ---------- 시작 + 새 버전이 올라와도 고른 것 그대로 ---------- */
+  function setSel(id, v) { var e = $(id); e.value = v == null ? '' : v; if (e.selectedIndex < 0) e.selectedIndex = 0; }
+  function pressChip(sel, a) { var b = document.querySelector(sel + ' .chip[data-a="' + a + '"]'); if (b) b.click(); }
+  function curTab() { var b = document.querySelector('nav button.on'); return b ? b.dataset.t : 'build'; }
+  function snap() { return { tab: curTab(), b: spec(), anim: B.anim, l: { q: $('l-q').value, body: $('l-body').value, el: $('l-el').value, elite: $('l-elite').checked, page: L.page }, s: { key: boss.key, anim: boss.anim } }; }
+  var started = false;
+  function start(d) {
+    if (started) return; started = true; d = d || {};
+    var s = d.b && P.bodies.some(function (x) { return x.key === d.b.body; }) ? d.b : { body: 'orc', weapon: 'axe', shield: 'round', shoulder: 'iron', helm: 'cap', element: 'fire' };
+    setSel('b-body', s.body); gearOpts(s); setSel('b-element', s.element);
+    $('b-elite').checked = !!s.elite; $('b-variant').checked = !!s.variant; build();
+    if (d.anim) pressChip('#b-anims', d.anim);
+    if (d.l) {
+      $('l-q').value = d.l.q || ''; setSel('l-body', d.l.body); setSel('l-el', d.l.el); $('l-elite').checked = !!d.l.elite;
+      applyFilter(); L.page = Math.max(0, Math.min(d.l.page | 0, Math.ceil(L.list.length / L.per) - 1));
+    }
+    if (d.s) { if (d.s.anim) pressChip('#s-anims', d.s.anim); if (d.s.key && P.bosses.some(function (b) { return b.key === d.s.key; })) pickBoss(d.s.key); }
+    if (d.tab && d.tab !== 'build') { var nb = document.querySelector('nav button[data-t="' + d.tab + '"]'); if (nb) nb.click(); }
+    window.addEventListener('resize', function () { if (B.sp) strip(); bossStrip(); });
+    requestAnimationFrame(loop);
+  }
+  /* 페이지를 글로 내보낼 때는 목록 3,420종 전부 */
+  function pn(T, k) { return k === 'none' ? '' : (T[k] || k); }
+  window.addEventListener('claude:export', function (e) {
+    if (!e.detail || !e.detail.setRows) return;
+    e.detail.setRows('#l-grid', P.catalog().map(function (c) {
+      return { '번호': String(c.id), '이름': c.name, '체형': c.bodyName, '속성': c.elementName, '무기': pn(P.parts.weapons, c.weapon), '방패': pn(P.parts.shields, c.shield), '어깨': pn(P.parts.shoulders, c.shoulder), '투구': pn(P.parts.helms, c.helm), '등급': String(c.tier), '코드': c.code };
+    }));
+  });
+  var H = window.claude && window.claude.hot;
+  if (H && H.snapshot) H.snapshot(snap);
+  if (H && H.ready) H.ready(start); else start((H && H.data) || {});
 })();
 </script>
 </body></html>
