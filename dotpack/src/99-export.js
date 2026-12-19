@@ -1,7 +1,7 @@
 /* ==========================================================================
  * 99-export : 바깥에 보이는 이름표 (window.SiegeDotPack)
  * ========================================================================== */
-var PACK_VERSION = '1.0.0';
+var PACK_VERSION = '1.1.0';
 function listBodies() {
   return sortedBodies().map(function (B) {
     return { key: B.key, name: B.name, size: B.size, order: B.order || BODIES.indexOf(B) + 1, rig: B.rig, flying: !!B.flying, gear: B.gear, looks: bodyLooks(B).length };
@@ -36,6 +36,8 @@ var PACK_API = {
   /* DOM 없이 RGBA 로 (node·워커) */
   bake: { monster: function (x, opt) { return bakeSpec(resolveSpec(x), opt); }, boss: bakeBoss, uniform: uniformFrames },
   /* SIEGE R10.x 연결 */
+  /* 게임이 직접 부르는 연결 (R10.8-dotpack 합본) */
+  host: { install: hostInstall, wave: hostWave, picks: hostPicks, frame: hostFrame, death: hostDeath, name: hostName, bossName: hostBossName, bossReady: hostBossReady, bossKey: r10BossKey, drawBoss: hostDrawBoss, status: hostStatus, pools: HOST_POOLS, defaults: HOST_DEFAULT },
   r10: { install: r10Install, uninstall: r10Uninstall, status: r10Status, pick: r10Pick, drawBoss: r10DrawBoss, bossReady: r10BossReady, bossName: r10BossName, bossKey: r10BossKey, rows: R10_ROWS, bosses: R10_BOSSES, defaults: R10_DEFAULT },
   _serve: serveWorker
 };
