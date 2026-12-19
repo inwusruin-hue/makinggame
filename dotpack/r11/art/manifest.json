@@ -1,0 +1,14 @@
+{
+ "firedragon": {
+  "png": "firedragon-p.png",
+  "ax": 114,
+  "ay": 244,
+  "src": "Gemini 이미지 생성(12-19, 노트북 'SIEGE 무한 웨이브 (스팀 게임)' 안 대화) → 배경 빼기·270px 축소·40색·1px 외곽선"
+ },
+ "darkdragon": {
+  "png": "darkdragon-p.png",
+  "ax": 113,
+  "ay": 244,
+  "src": "Gemini 이미지 생성(12-19, 같은 대화) → 배경 빼기(가장자리에서 이어진 마젠타만)·270px 축소·40색·1px 외곽선, 목 뒤 배경 구멍 1곳 손질"
+ }
+}
